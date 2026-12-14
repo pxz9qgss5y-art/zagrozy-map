@@ -398,6 +398,13 @@ const LOCAL_CONFIG = {
     "Покровська СТГ",
     "Червоногригорівська СТГ"
   ],
+  "riversideAreas": [
+    "Новопавлівка",
+    "Стара частина",
+    "Пляжі",
+    "Рятувальна станція",
+    "дачі Чайка"
+  ],
   "reservoir": [
     [
       47.49,
@@ -739,31 +746,48 @@ async function loadRiver(force) {
   setTimeout(() => loadRiver(true), 10 * 60000);
 }
 // Перша точка загрози, названа лише громадою / містом / селом біля води, ставиться навпроти — над водосховищем.
-const FROM_WATER = { fpv: 1, mavic: 1, molniya: 1, lancet: 1, orlan: 1, zala: 1, supercam: 1, recon: 1, uav: 1, drone: 1, other: 1 }, WHOLE = ['громада', 'місто', 'село', 'центр'];
+
 gzInfo.river = RIVER.length ? (Array.isArray(loc.reservoir) ? 'своя лінія з налаштувань' : 'OpenStreetMap') : 'немає';
-function startOverWater(tr) {
-  const p = tr.pts[0];
-  if (!p || !FROM_WATER[tr.type] || !WHOLE.includes(p.acc) || !RIVER.length) return;
-  // лише прибережні громади (список "riverside" у налаштуваннях) — Томаківка, Мозолевська тощо не чіпаються
-  const RS = new Set((loc.riverside || []).map(norm));
-  if (RS.size && !(p.hrom && RS.has(norm(p.hrom)))) return;
-  // Найточніше: межа громади з півдня йде серединою колишнього водосховища (там межа з Запорізькою областю).
-  // Беремо найпівденнішу точку межі громади навпроти місця (та сама довгота ± кілька км).
-  const h = HROMS.find(x => x.key === p.hrom && x.lines);
+// Точка над колишнім водосховищем навпроти місця p. Найточніше — південна межа громади (вона йде серединою водосховища,
+// там межа з Запорізькою областю): найпівденніша точка межі на тій самій довготі. Запасний варіант — лінія з налаштувань.
+function waterOpposite(p, hromKey) {
+  const h = HROMS.find(x => x.lines && (x.key === hromKey || (!hromKey && pip(p, x.lines))));
   if (h) {
     const vs = h.lines.flat().map(v => ({ lat: v[0], lon: v[1] }));
-    for (const w of [0.04, 0.08, 0.15]) {
-      const near = vs.filter(v => Math.abs(v.lon - p.lon) < w && v.lat < p.lat - 0.01);
+    for (const w of [0.03, 0.06, 0.12]) {
+      const near = vs.filter(v => Math.abs(v.lon - p.lon) < w && v.lat < p.lat - 0.005);
       if (!near.length) continue;
       const sv = near.reduce((a, b) => b.lat < a.lat ? b : a);
       if (km(sv, p) > 30) break;
-      Object.assign(p, { lat: sv.lat + 0.004, lon: sv.lon, label: p.label + ' — над водосховищем', acc: 'водосховище' });
-      return;
+      return { lat: sv.lat + 0.004, lon: sv.lon };
     }
   }
-  const q = nearestOnRiver(p);   // запасний варіант — приблизна лінія з налаштувань
-  if (!q || q.d > (loc.reservoirKm || 15)) return;
-  Object.assign(p, { lat: q.lat, lon: q.lon, label: p.label + ' — над водосховищем', acc: 'водосховище' });
+  const q = nearestOnRiver(p);
+  return q && q.d <= (loc.reservoirKm || 15) ? { lat: q.lat, lon: q.lon } : null;
+}
+// Початок загрози біля води:
+//  • прибережний район/місце (Новопавлівка, Стара частина, Пляжі…) — дрон з'являється над водою навпроти саме цього району;
+//  • лише громада / місто / село прибережної громади — над водою навпроти нього.
+const FROM_WATER = { fpv: 1, mavic: 1, molniya: 1, lancet: 1, orlan: 1, zala: 1, supercam: 1, recon: 1, uav: 1, drone: 1, other: 1 }, WHOLE = ['громада', 'місто', 'село', 'центр'];
+function startOverWater(tr) {
+  const p = tr.pts[0];
+  if (!p || !FROM_WATER[tr.type] || (!RIVER.length && !HROMS.some(h => h.lines))) return;
+  const RA = (loc.riversideAreas || []).map(norm);
+  const isRA = q => q && q.acc !== 'водосховище' && RA.some(k => norm(q.label).startsWith(k));
+  const ai = tr.pts.slice(0, 3).findIndex(isRA), anchor = ai >= 0 ? tr.pts[ai] : null;
+  const RS = new Set((loc.riverside || []).map(norm));
+  const wholeRiverside = WHOLE.includes(p.acc) && (!RS.size || (p.hrom && RS.has(norm(p.hrom))));
+  if (anchor && (ai === 0 || wholeRiverside)) {
+    const w = waterOpposite(anchor);
+    if (!w) return;
+    const name = anchor.label.split(',')[0];
+    if (ai === 0) tr.pts.unshift({ ...w, t: p.t - 1, label: 'над водосховищем навпроти: ' + name, acc: 'водосховище' });
+    else Object.assign(p, w, { label: p.label + ' — над водосховищем навпроти: ' + name, acc: 'водосховище' });
+    return;
+  }
+  if (!wholeRiverside) return;
+  const w = waterOpposite(p, p.hrom);
+  if (w) Object.assign(p, w, { label: p.label + ' — над водосховищем', acc: 'водосховище' });
 }
 
 // ---------- Пошук місця в рядку ----------
@@ -1105,6 +1129,7 @@ function parsePost(post, postT, text) {
     });
     bestPath(tr.pts, tr.type);
     dropOutliers(tr, dbg, unres);
+    tr.pts = tr.pts.filter((p, i) => i === 0 || p.cur || !['місто', 'громада'].includes(p.acc) || !tr.pts.slice(0, i).some(q => km(q, p) < 10));
     startOverWater(tr);
     tr.pts = tr.pts.map(({ seg, alts, hrom, ...p }) => p);
     return { id: post + '#' + k, type: tr.type, status: tr.status, count: tr.count, t: tr.pts[tr.pts.length - 1].t, pts: tr.pts,
@@ -1167,29 +1192,35 @@ setInterval(() => { for (const [k, p] of posts) if (Date.now() - p.t > TTL + 30 
 const GENERIC_T = new Set(['uav', 'other']);
 const baseL = l => String(l).split(' — ')[0].replace(/ \(або .*$/, '').replace(/ \(громада\)$/, '');
 const sameKind = (a, b) => a === b || GENERIC_T.has(a) || GENERIC_T.has(b);
+// Кожен допис каналу — окрема загроза (канали пишуть новий допис на кожен дрон, а оновлення — правками того ж допису).
+// Дописи різних каналів зливаються, лише якщо це явно той самий дрон: сумісний тип, час перетинається (±6 хв),
+// є спільне місце, і жодна з загроз не завершилась раніше, ніж почалась інша. Від кожного каналу — максимум один допис у загрозі.
 function events() {
-  const now = Date.now();
+  const now = Date.now(), W6 = 6 * 60000;
   const ev = [...posts.values()].flatMap(p => p.tracks).filter(tr => now - tr.t < TTL);
-  const loc_ = ev.filter(e => !e.nopos).sort((a, b) => b.pts.length - a.pts.length || b.t - a.t);
+  const first = x => x.pts.length ? x.pts[0].t : x.t;
   const out = [];
-  for (const e of loc_) {
-    const share = o => o.pts.some(p => e.pts.some(q => baseL(p.label) === baseL(q.label) || km(p, q) < 1.5));
-    const first = x => x.pts[0].t;
-    const m = out.find(o => sameKind(o.type, e.type) && e.t >= first(o) - 6 * 60000 && first(e) <= o.t + 6 * 60000 && share(o));
+  const fits = (o, e) => sameKind(o.type, e.type) && !o.srcs.includes(e.src) &&
+    first(e) <= o.t + W6 && first(o) <= e.t + W6 &&
+    !(o.status === 'ended' && o.t < first(e) - 60000) && !(e.status === 'ended' && e.t < first(o) - 60000);
+  for (const e of ev.filter(e => !e.nopos).sort((a, b) => first(a) - first(b))) {
+    const lastE = e.pts[e.pts.length - 1];
+    const cands = out.filter(o => !o.nopos && fits(o, e) && o.pts.some(p => e.pts.some(q => baseL(p.label) === baseL(q.label) || km(p, q) < 1.5)));
+    const score = o => km(o.pts[o.pts.length - 1], lastE) + Math.abs(o.t - e.t) / 60000;
+    const m = cands.sort((a, b) => score(a) - score(b))[0];
     if (!m) { out.push({ ...e, srcs: [e.src], links: [e.link] }); continue; }
-    if (!m.srcs.includes(e.src)) { m.srcs.push(e.src); m.links.push(e.link); }
+    m.srcs.push(e.src); m.links.push(e.link);
     if (GENERIC_T.has(m.type) && !GENERIC_T.has(e.type)) m.type = e.type;          // конкретний тип важливіший
     m.count = Math.max(m.count, e.count);
     const lastM = m.pts[m.pts.length - 1];
-    const newer = e.pts.filter(p => p.t > lastM.t && km(p, lastM) > 0.2);         // свіжіші точки з іншого допису
+    const vague = p => ['місто', 'громада', 'водосховище'].includes(p.acc);
+    const newer = e.pts.filter(p => p.t > lastM.t && km(p, lastM) > 0.2 && !(vague(p) && m.pts.some(q => km(q, p) < 10)));
     if (newer.length) m.pts = m.pts.concat(newer);
-    if (e.t > m.t) { m.t = e.t; m.status = e.status; } else if (e.t === m.t && e.status === 'ended') m.status = 'ended';
+    if (e.t > m.t) { m.t = e.t; m.status = e.status; } else if (Math.abs(e.t - m.t) < 60000 && e.status === 'ended') m.status = 'ended';
   }
   for (const e of ev.filter(e => e.nopos)) {   // «без точки»: приєднується, лише якщо є рівно одна схожа загроза
-    const c = out.filter(o => sameKind(o.type, e.type) && Math.abs(o.t - e.t) < 6 * 60000);
-    if (c.length === 1) { const m = c[0]; if (!m.srcs.includes(e.src)) { m.srcs.push(e.src); m.links.push(e.link); } continue; }
-    const dup = out.find(o => o.nopos && sameKind(o.type, e.type) && Math.abs(o.t - e.t) < 6 * 60000);
-    if (dup) { if (!dup.srcs.includes(e.src)) { dup.srcs.push(e.src); dup.links.push(e.link); } continue; }
+    const c = out.filter(o => fits(o, e));
+    if (c.length === 1) { c[0].srcs.push(e.src); c[0].links.push(e.link); continue; }
     out.push({ ...e, srcs: [e.src], links: [e.link] });
   }
   return out.sort((a, b) => b.t - a.t);
