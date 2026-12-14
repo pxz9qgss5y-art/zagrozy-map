@@ -676,7 +676,14 @@ function buildHroms() {
     h.lines = b ? b.lines : null;
     const cands = GZ.places.filter(p => p.r >= 2 && p.n.some(x => norm(x) === norm(h.centreName || '')));
     const fit = p => h.kind === 'm' ? p.r >= 4 : h.kind === 's' ? p.r === 3 || p.r === 4 : true;   // МТГ — місто, СТГ — село/селище
-    h.centre = (h.lines && cands.find(p => pip(p, h.lines))) || cands.sort((a, b) => fit(b) - fit(a))[0] || null;
+    const own = (loc.hromadas || {})[h.key] || {};
+    if (Array.isArray(own.centreLL)) h.centre = { name: h.centreName, n: [h.centreName], lat: +own.centreLL[0], lon: +own.centreLL[1], r: 3 };
+    else h.centre = (h.lines && cands.find(p => pip(p, h.lines))) || cands.sort((a, b) => fit(b) - fit(a))[0] || null;
+    if (!h.centre) {   // центр не знайдено за назвою — середина сіл громади, які є в базі
+      const mem = GZ.places.filter(p => p.r >= 3 && p.n.some(x => h.members.has(norm(x))) && km(p, DEF) < 60);
+      if (mem.length >= 1) h.centre = { name: h.centreName || h.label, n: [h.centreName || h.label], r: 3,
+        lat: mem.reduce((a, q) => a + q.lat, 0) / mem.length, lon: mem.reduce((a, q) => a + q.lon, 0) / mem.length };
+    }
     if (!h.centre && h.lines) { const all = h.lines.flat(); h.centre = { name: h.label, lat: all.reduce((a, q) => a + q[0], 0) / all.length, lon: all.reduce((a, q) => a + q[1], 0) / all.length, r: 3 }; }
   }
   HROMS = list; gzInfo.hroms = list.filter(h => h.lines).length;
@@ -862,8 +869,10 @@ function hromadaTown(adj, kind) {
   for (const t of GZ.towns) for (const x of t.n) {
     const nx = norm(x); let k = 0; while (k < nx.length && nx[k] === adj[k]) k++;
     if (k < 5) continue;
-    const fits = kind === 'm' ? t.r >= 4 : kind === 's' ? t.r <= 4 && !(t.r === 5) : true;  // місто для МТГ; село/селище для СТГ
-    const sc = (fits ? 100 : 0) + k;
+    const mCentre = HROMS.some(h => h.kind === 'm' && t.n.some(y => norm(y) === norm(h.centreName || '')));
+    const fits = kind === 'm' ? t.r >= 4 : kind === 's' ? t.r <= 4 && !mCentre : true;  // місто для МТГ; село/селище для СТГ (не Покров)
+    if (kind && !fits) continue;                 // краще «не знайдено», ніж не те місто
+    const sc = k;
     if (sc > score) { score = sc; best = t; }
   }
   return best;
@@ -997,12 +1006,12 @@ function itemTime(postT, hh, mm) {
 function townOfLine(l) {
   let t = norm(l);
   for (const h of hitsIn(t, GZ.points)) t = blank(t, h);          // «траса на Марганець» — не Марганець
+  const m = HR.exec(t);
+  if (m) { const hi = hromadaInfo(m[1], hrKind(m[2])); return hi && hi.centre && hi.centre.n ? hi.centre : hromadaTown(m[1], hrKind(m[2])); }
   const hs = noOverlap(hitsIn(t, GZ.towns, h => !h.e.amb), t);
   if (hs.length === 1) return hs[0].e;
   if (hs.length > 1) return undefined;                               // «Нікополь/Марганець» — заголовок, не контекст
-  const m = HR.exec(t); if (!m) return null;
-  const hi = hromadaInfo(m[1], hrKind(m[2]));
-  return hi && hi.centre && hi.centre.n ? hi.centre : hromadaTown(m[1], hrKind(m[2]));
+  return null;
 }
 // ---------- Вибір маршруту серед усіх варіантів ----------
 // Кожен неоднозначний пункт має кілька варіантів (дві СЕС, кілька кладовищ…). Перебираються ВСІ комбінації варіантів
