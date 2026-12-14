@@ -458,7 +458,7 @@ const LOCAL_CONFIG = {
 };
 // ======================= КІНЕЦЬ НАЛАШТУВАНЬ =======================
 
-const VERSION = '2026-12-14.8';   // версія файлу — видно в /debug і в налаштуваннях карти
+const VERSION = '2026-12-14.11';   // версія файлу — видно в /debug і в налаштуваннях карти
 const http = require('http'), fs = require('fs'), path = require('path');
 const DIR = __dirname;
 const cfg = CHANNELS_CONFIG, loc = LOCAL_CONFIG;
@@ -529,7 +529,46 @@ const countOf = nb => {
 };
 
 // ---------- База місць з OpenStreetMap (населені пункти, вулиці, об'єкти, громади) ----------
-const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+// Запит до Overpass. Перевантажений сервер відповідає не JSON, а XML/HTML з помилкою — показуємо зрозуміло.
+async function overpassJSON(ep, q) {
+  const r = await fetch(ep, { method: 'POST', headers: { 'user-agent': UA, 'content-type': 'application/x-www-form-urlencoded' },
+    body: 'data=' + encodeURIComponent(q), signal: AbortSignal.timeout(240000) });
+  const t = await r.text();
+  if (!r.ok || t.trimStart()[0] === '<') {
+    const why = (t.match(/<remark>\s*([\s\S]*?)\s*<\/remark>/) || t.match(/<strong[^>]*>([\s\S]*?)<\/strong>/) || [])[1];
+    throw new Error('сервер OSM ' + new URL(ep).host + ' зайнятий' + (r.ok ? '' : ' (HTTP ' + r.status + ')') + (why ? ': ' + why.replace(/<[^>]+>/g, '').slice(0, 120) : ''));
+  }
+  return JSON.parse(t);
+}
+// Кеш бази: файл на диску + копія в «Збережених» акаунта Telegram (диск безкоштовного Render стирається при кожному оновленні,
+// а Overpass часто перевантажений — тож після перезапуску база береться з Telegram за кілька секунд).
+const zlib = require('zlib');
+const waitTG = ms => new Promise(r => { const t0 = Date.now(); const k = () => (typeof TG !== 'undefined' && TG.ok) || Date.now() - t0 > ms ? r() : setTimeout(k, 500); k(); });
+async function readCache(file) {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { }
+  try {
+    await waitTG(25000); if (!TG.ok) return null;
+    const tag = '#zagrozy_cache ' + path.basename(file);
+    const m = (await TG.client.getMessages('me', { limit: 100 })).find(x => x.message === tag && x.media);
+    if (!m) return null;
+    const o = JSON.parse(zlib.gunzipSync(await TG.client.downloadMedia(m, {})).toString('utf8'));
+    fs.writeFile(file, JSON.stringify(o), () => { });
+    log('кеш з Telegram:', path.basename(file)); return o;
+  } catch (e) { log('кеш з Telegram', file, e.message); return null; }
+}
+async function writeCache(file, o) {
+  fs.writeFile(file, JSON.stringify(o), () => { });
+  try {
+    await waitTG(25000); if (!TG.ok) return;
+    const tag = '#zagrozy_cache ' + path.basename(file), buf = zlib.gzipSync(JSON.stringify(o));
+    const old = (await TG.client.getMessages('me', { limit: 100 })).filter(x => x.message === tag).map(x => x.id);
+    const { CustomFile } = require('telegram/client/uploads');
+    await TG.client.sendFile('me', { file: new CustomFile(path.basename(file) + '.gz', buf.length, '', buf), caption: tag, forceDocument: true });
+    if (old.length) await TG.client.deleteMessages('me', old, { revoke: true });
+    log('кеш збережено в Telegram:', path.basename(file));
+  } catch (e) { log('кеш у Telegram', file, e.message); }
+}
 const BB = `(${S},${W},${N},${E})`;
 const OQ = `[out:json][timeout:180];(
 node["place"~"^(city|town|village|hamlet|suburb|quarter|neighbourhood|locality|isolated_dwelling)$"]${BB};
@@ -630,26 +669,27 @@ function compile(g) {
   for (const p of posts.values()) p.dirty = true;
 }
 
+let gzTry = 0, bndTry = 0;
 async function loadGazetteer(force) {
+  let old = null;
   if (!force) try {
-    const g = JSON.parse(fs.readFileSync(GZFILE, 'utf8'));
-    if (Date.now() - g.at < 7 * 864e5 && g.places.length) { compile(g); gzInfo.at = g.at; log('база з кешу:', gzInfo.places, 'н.п.,', gzInfo.streets, 'вулиць'); return; }
+    const g = old = await readCache(GZFILE);
+    if (g && g.places.length) { compile(g); gzInfo.at = g.at; gzInfo.err = null; log('база з кешу:', gzInfo.places, 'н.п.,', gzInfo.streets, 'вулиць');
+      if (Date.now() - g.at < 7 * 864e5) return; }
   } catch { }
   for (const ep of OVERPASS) {
     try {
       log('завантажую базу OSM…', ep);
-      const r = await fetch(ep, { method: 'POST', headers: { 'user-agent': UA, 'content-type': 'application/x-www-form-urlencoded' },
-        body: 'data=' + encodeURIComponent(OQ), signal: AbortSignal.timeout(240000) });
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      const g = extract((await r.json()).elements);
+      const g = extract((await overpassJSON(ep, OQ)).elements);
       if (!g.places.length) throw new Error('порожня відповідь');
-      fs.writeFile(GZFILE, JSON.stringify(g), () => { });
+      writeCache(GZFILE, g);
       compile(g); gzInfo.at = g.at; gzInfo.err = null;
       log('база OSM:', gzInfo.places, 'н.п.,', gzInfo.streets, 'вулиць,', gzInfo.pois, "об'єктів");
       return;
-    } catch (e) { gzInfo.err = e.message; log('overpass', ep, e.message); }
+    } catch (e) { if (!old) gzInfo.err = e.message; log('overpass', ep, e.message); }
   }
-  setTimeout(() => loadGazetteer(true), 5 * 60000);   // повторити через 5 хв
+  gzTry = Math.min((gzTry || 1) * 2, 30);
+  setTimeout(() => loadGazetteer(true), gzTry * 60000);   // повторити через 2, 4, 8… до 30 хв
 }
 
 // ---------- Громади: склад (local.json, з decentralization.gov.ua) і межі (OpenStreetMap) ----------
@@ -685,6 +725,11 @@ function buildHroms() {
       if (mem.length >= 1) h.centre = { name: h.centreName || h.label, n: [h.centreName || h.label], r: 3,
         lat: mem.reduce((a, q) => a + q.lat, 0) / mem.length, lon: mem.reduce((a, q) => a + q.lon, 0) / mem.length };
     }
+    if (!h.centre && h.centreName) try {   // бази OSM ще немає — центр громади з пошуку Nominatim
+      const g = GEO[norm(h.centreName)];
+      if (g && g.lat != null) h.centre = { name: h.centreName, n: [h.centreName], lat: g.lat, lon: g.lon, r: h.kind === 'm' ? 4 : 3 };
+      else geocodeLater(norm(h.centreName), h.centreName);
+    } catch { }
     if (!h.centre && h.lines) { const all = h.lines.flat(); h.centre = { name: h.label, lat: all.reduce((a, q) => a + q[0], 0) / all.length, lon: all.reduce((a, q) => a + q[1], 0) / all.length, r: 3 }; }
   }
   HROMS = list; gzInfo.hroms = list.filter(h => h.lines).length;
@@ -704,27 +749,25 @@ function buildHroms() {
 }
 async function loadBoundaries(force) {
   if (!force) try {
-    const b = JSON.parse(fs.readFileSync(BFILE, 'utf8'));
-    if (Date.now() - b.at < 30 * 864e5 && b.list.length) { BND = b.list; buildHroms(); for (const p of posts.values()) p.dirty = true; log('межі громад з кешу:', BND.length); return; }
+    const b = await readCache(BFILE);
+    if (b && b.list.length) { BND = b.list; buildHroms(); for (const p of posts.values()) p.dirty = true; log('межі громад з кешу:', BND.length); return; }
   } catch { }
   for (const ep of OVERPASS) {
     try {
-      const r = await fetch(ep, { method: 'POST', headers: { 'user-agent': UA, 'content-type': 'application/x-www-form-urlencoded' },
-        body: 'data=' + encodeURIComponent(BQ), signal: AbortSignal.timeout(240000) });
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      const els = (await r.json()).elements || [];
+      const els = (await overpassJSON(ep, BQ)).elements || [];
       const list = els.filter(e => e.tags && e.tags.name).map(e => ({ name: e.tags['name:uk'] || e.tags.name, n: namesOf(e.tags),
         lines: (e.members || []).filter(m => m.type === 'way' && m.geometry && m.role !== 'inner')
           .map(m => m.geometry.filter((q, i, a) => i % 2 === 0 || i === a.length - 1).map(q => [+q.lat.toFixed(5), +q.lon.toFixed(5)])) }))
         .filter(x => x.lines.length);
       if (!list.length) throw new Error('порожня відповідь');
-      BND = list; fs.writeFile(BFILE, JSON.stringify({ at: Date.now(), list }), () => { });
+      BND = list; writeCache(BFILE, { at: Date.now(), list });
       buildHroms(); for (const p of posts.values()) p.dirty = true;
       gzInfo.hroms = HROMS.filter(h => h.lines).length; gzInfo.bndErr = null; log('межі громад:', list.length);
       return;
     } catch (e) { gzInfo.bndErr = e.message; log('межі громад', ep, e.message); }
   }
-  setTimeout(() => loadBoundaries(true), 10 * 60000);
+  bndTry = Math.min((bndTry || 1) * 2, 30);
+  setTimeout(() => loadBoundaries(true), bndTry * 60000);
 }
 
 // ---------- Колишнє Каховське водосховище: звідки заходять дрони ----------
@@ -902,7 +945,8 @@ function hromada(adj, kindWord) {
 const GCF = path.join(DIR, 'geocache.json');
 let GEO = {}; try { GEO = JSON.parse(fs.readFileSync(GCF, 'utf8')); } catch { }
 const gq = new Map(); let gbusy = false;
-function geocodeLater(key, q) { if (key in GEO || gq.has(key) || gq.size > 100) return; gq.set(key, q); drainGeo(); }
+const geoKnown = key => key in GEO && !(GEO[key] == null || (GEO[key].miss != null && Date.now() - GEO[key].miss > 6 * 3600e3));
+function geocodeLater(key, q) { if (geoKnown(key) || gq.has(key) || gq.size > 100) return; gq.set(key, q); drainGeo(); }
 async function drainGeo() {
   if (gbusy) return; gbusy = true;
   while (gq.size) {
@@ -913,8 +957,9 @@ async function drainGeo() {
       const r = await fetch(u, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(15000) });
       if (r.ok) {
         const a = await r.json();
-        GEO[key] = a[0] ? { lat: +a[0].lat, lon: +a[0].lon, name: String(a[0].display_name).split(',')[0] } : null;
+        GEO[key] = a[0] ? { lat: +a[0].lat, lon: +a[0].lon, name: String(a[0].display_name).split(',')[0] } : { miss: Date.now() };   // «не знайдено» — повторимо через 6 год
         fs.writeFile(GCF, JSON.stringify(GEO), () => { });
+        if (HROMS.some(h => norm(h.centreName || '') === key)) { buildHroms(); for (const p of posts.values()) p.dirty = true; }
         for (const p of posts.values()) if (p.pending) p.dirty = true;
       }
     } catch (e) { log('nominatim', e.message); }
@@ -986,9 +1031,12 @@ function locate(body, isItem, ctx, hint) {
     else {
       const q = body.replace(/(^|\s)(с|смт|м|с-ще|сел)\.\s*/gi, '$1').replace(/(^|\s)МТГ(?=\s|$)/gi, '$1міська громада')
         .replace(/(^|\s)СТГ(?=\s|$)/gi, '$1селищна громада').replace(/(^|\s)(ОТГ|ТГ)(?=\s|$)/gi, '$1громада').trim();
-      const q2 = lctx && lctx.name && !norm(q).includes(norm(lctx.name).slice(0, 5)) ? q + ', ' + lctx.name : q;   // «Медичний коледж, Нікополь»
-      const key = norm(q2), lim = lctx && lctx.r >= 4 ? 8 : 12;
-      if (key in GEO) { const g = GEO[key]; if (g && km(g, lctx) < lim) res.push({ lat: g.lat, lon: g.lon, label: body.trim(), acc: 'пошук OSM', i: 0 }); }
+      // Село/селище (є «с.», «смт» або назва зі складу громади) шукаємо саме по собі в межах району — не прив'язуючи до міста
+      const nm = norm(q).replace(/ \(.*$/, '');
+      const settl = /(^|\s)(с|смт|с-ще|сел|село|селище)\.?\s/i.test(body) || HROMS.some(h => h.members.has(nm));
+      const q2 = !settl && lctx && lctx.name && !norm(q).includes(norm(lctx.name).slice(0, 5)) ? q + ', ' + lctx.name : q;   // «Медичний коледж, Нікополь»
+      const key = norm(q2), lim = settl ? 45 : lctx && lctx.r >= 4 ? 8 : 12;
+      if (geoKnown(key)) { const g = GEO[key]; if (g && g.lat != null && (!lctx || km(g, lctx) < lim)) res.push({ lat: g.lat, lon: g.lon, label: body.trim(), acc: 'пошук OSM', i: 0 }); }
       else { geocodeLater(key, q2); pending = true; }
     }
   }
@@ -1437,7 +1485,7 @@ http.createServer((req, res) => {
 }).listen(process.env.PORT || 3000, () => log('карта: http://localhost:' + (process.env.PORT || 3000)));
 
 compile({});
-loadGazetteer(false).catch(e => log(e.message)).then(() => loadBoundaries(false)).catch(e => log(e.message)).then(() => loadRiver(false)).catch(e => log(e.message));
+loadGazetteer(false).catch(e => log(e.message)).then(() => { if (!HROMS.length || HROMS.some(h => !h.centre)) buildHroms(); }).then(() => loadBoundaries(false)).catch(e => log(e.message)).then(() => loadRiver(false)).catch(e => log(e.message));
 if (!CHANNELS.length) log('УВАГА: у channels.json не вказано ім\'я каналу');
 CHANNELS.forEach((ch, i) => setTimeout(() => pollLoop(ch), 1500 + i * Math.round(POLL / Math.max(1, CHANNELS.length))));
 
