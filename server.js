@@ -458,7 +458,7 @@ const LOCAL_CONFIG = {
 };
 // ======================= КІНЕЦЬ НАЛАШТУВАНЬ =======================
 
-const VERSION = '2026-12-14.11';   // версія файлу — видно в /debug і в налаштуваннях карти
+const VERSION = '2026-12-14.13';   // версія файлу — видно в /debug і в налаштуваннях карти
 const http = require('http'), fs = require('fs'), path = require('path');
 const DIR = __dirname;
 const cfg = CHANNELS_CONFIG, loc = LOCAL_CONFIG;
@@ -587,6 +587,13 @@ nwr["emergency"~"^(water_rescue|lifeguard_base|lifeguard)$"]${BB};
 nwr["power"="plant"]["name"]${BB};
 relation["boundary"="administrative"]["admin_level"~"^(6|7|8|9)$"]${BB};
 );out tags center qt;`;
+// Та сама база трьома меншими запитами: перевантажений Overpass охочіше віддає маленькі. Населені пункти — першими.
+const OQ_PARTS = (() => {
+  const body = OQ.slice(OQ.indexOf('(') + 2, OQ.lastIndexOf(');out')).trim().split('\n');
+  const wrap = ls => `[out:json][timeout:120];(\n${ls.join('\n')}\n);out tags center qt;`;
+  return [wrap(body.filter(l => /^node\["place"|^relation\["boundary"/.test(l))), wrap(body.filter(l => /^way\["highway"/.test(l))),
+    wrap(body.filter(l => !/^node\["place"|^relation\["boundary"|^way\["highway"/.test(l)))];
+})();
 const NAMEKEYS = ['name', 'name:uk', 'name:ru', 'old_name', 'old_name:uk', 'old_name:ru', 'alt_name', 'alt_name:uk', 'alt_name:ru', 'loc_name', 'short_name', 'official_name'];
 const namesOf = tg => [...new Set(NAMEKEYS.flatMap(k => String(tg[k] || '').split(';')).map(s => s.trim()).filter(Boolean))];
 // Об'єкти без назви отримують загальну: «кладовище», «ферма», «пляж», «насосна»…
@@ -677,17 +684,28 @@ async function loadGazetteer(force) {
     if (g && g.places.length) { compile(g); gzInfo.at = g.at; gzInfo.err = null; log('база з кешу:', gzInfo.places, 'н.п.,', gzInfo.streets, 'вулиць');
       if (Date.now() - g.at < 7 * 864e5) return; }
   } catch { }
-  for (const ep of OVERPASS) {
-    try {
-      log('завантажую базу OSM…', ep);
-      const g = extract((await overpassJSON(ep, OQ)).elements);
-      if (!g.places.length) throw new Error('порожня відповідь');
-      writeCache(GZFILE, g);
-      compile(g); gzInfo.at = g.at; gzInfo.err = null;
-      log('база OSM:', gzInfo.places, 'н.п.,', gzInfo.streets, 'вулиць,', gzInfo.pois, "об'єктів");
-      return;
-    } catch (e) { if (!old) gzInfo.err = e.message; log('overpass', ep, e.message); }
+  // частинами: населені пункти → вулиці → об'єкти; кожну частину пробуємо на всіх серверах
+  const els = [], got = []; let lastErr = '';
+  for (let i = 0; i < OQ_PARTS.length; i++) {
+    for (const ep of OVERPASS) {
+      try {
+        log('завантажую базу OSM, частина', i + 1, ep);
+        els.push(...((await overpassJSON(ep, OQ_PARTS[i])).elements || [])); got.push(i);
+        break;
+      } catch (e) { lastErr = e.message; log('overpass', ep, e.message); }
+    }
+    if (i === 0 && !got.includes(0)) break;            // без населених пунктів далі немає сенсу
+    if (got.length && (!old || got.length === OQ_PARTS.length)) {   // показати те, що вже є, не чекаючи решти
+      const g = extract(els);
+      if (g.places.length) { compile(g); gzInfo.at = g.at; gzInfo.err = got.length < i + 1 ? 'частина бази не завантажилась: ' + lastErr : null; }
+    }
   }
+  if (got.length === OQ_PARTS.length) {
+    const g = extract(els); writeCache(GZFILE, g); gzInfo.err = null; gzTry = 0;
+    log('база OSM:', gzInfo.places, 'н.п.,', gzInfo.streets, 'вулиць,', gzInfo.pois, "об'єктів");
+    return;
+  }
+  if (!old) gzInfo.err = (got.length ? 'завантажено частину бази; ' : '') + lastErr;
   gzTry = Math.min((gzTry || 1) * 2, 30);
   setTimeout(() => loadGazetteer(true), gzTry * 60000);   // повторити через 2, 4, 8… до 30 хв
 }
@@ -747,6 +765,17 @@ function buildHroms() {
     p.hrom = byList ? byList.key : null;
   }
 }
+function setBoundaries(els) {
+  const list = els.filter(e => e.tags && e.tags.name).map(e => ({ name: e.tags['name:uk'] || e.tags.name, n: namesOf(e.tags),
+    lines: (e.members || []).filter(m => m.type === 'way' && m.geometry && m.role !== 'inner')
+      .map(m => m.geometry.filter((q, i, a) => i % 2 === 0 || i === a.length - 1).map(q => [+q.lat.toFixed(5), +q.lon.toFixed(5)])) }))
+    .filter(x => x.lines.length);
+  if (!list.length) throw new Error('порожня відповідь');
+  BND = list; writeCache(BFILE, { at: Date.now(), list });
+  buildHroms(); for (const p of posts.values()) p.dirty = true;
+  gzInfo.hroms = HROMS.filter(h => h.lines).length; gzInfo.bndErr = null; log('межі громад:', list.length);
+  return list.length;
+}
 async function loadBoundaries(force) {
   if (!force) try {
     const b = await readCache(BFILE);
@@ -754,15 +783,7 @@ async function loadBoundaries(force) {
   } catch { }
   for (const ep of OVERPASS) {
     try {
-      const els = (await overpassJSON(ep, BQ)).elements || [];
-      const list = els.filter(e => e.tags && e.tags.name).map(e => ({ name: e.tags['name:uk'] || e.tags.name, n: namesOf(e.tags),
-        lines: (e.members || []).filter(m => m.type === 'way' && m.geometry && m.role !== 'inner')
-          .map(m => m.geometry.filter((q, i, a) => i % 2 === 0 || i === a.length - 1).map(q => [+q.lat.toFixed(5), +q.lon.toFixed(5)])) }))
-        .filter(x => x.lines.length);
-      if (!list.length) throw new Error('порожня відповідь');
-      BND = list; writeCache(BFILE, { at: Date.now(), list });
-      buildHroms(); for (const p of posts.values()) p.dirty = true;
-      gzInfo.hroms = HROMS.filter(h => h.lines).length; gzInfo.bndErr = null; log('межі громад:', list.length);
+      setBoundaries((await overpassJSON(ep, BQ)).elements || []);
       return;
     } catch (e) { gzInfo.bndErr = e.message; log('межі громад', ep, e.message); }
   }
@@ -1029,7 +1050,8 @@ function locate(body, isItem, ctx, hint) {
     const r = poiMatch(T0, lctx);
     if (r) res.push({ ...r, i: 0 });
     else {
-      const q = body.replace(/(^|\s)(с|смт|м|с-ще|сел)\.\s*/gi, '$1').replace(/(^|\s)МТГ(?=\s|$)/gi, '$1міська громада')
+      const br = (body.match(/\(([^)]{3,40})\)/) || [])[1];   // «с. Грушівка (Іллінка)» — у дужках офіційна назва, шукаємо її
+      const q = (br && !/або|район|громад/i.test(br) ? br : body.replace(/\s*\([^)]*\)/g, '')).replace(/(^|\s)(с|смт|м|с-ще|сел)\.\s*/gi, '$1').replace(/(^|\s)МТГ(?=\s|$)/gi, '$1міська громада')
         .replace(/(^|\s)СТГ(?=\s|$)/gi, '$1селищна громада').replace(/(^|\s)(ОТГ|ТГ)(?=\s|$)/gi, '$1громада').trim();
       // Село/селище (є «с.», «смт» або назва зі складу громади) шукаємо саме по собі в межах району — не прив'язуючи до міста
       const nm = norm(q).replace(/ \(.*$/, '');
@@ -1370,6 +1392,47 @@ async function handleLogin(req, res) {
   }
 }
 
+// ---------- Завантаження бази OSM через телефон ----------
+// Якщо Overpass не віддає дані серверу Render (спільні IP часто блокуються), базу завантажує браузер телефона
+// (інша мережа) і пересилає серверу. Сервер зберігає її в Telegram — робиться один раз.
+function importPage() {
+  return `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><meta charset="utf-8"><title>База OSM</title>
+<style>body{font:16px -apple-system,system-ui;background:#0f1117;color:#e8e8ee;margin:0;padding:20px;max-width:560px}input{width:100%;box-sizing:border-box;font:16px monospace;padding:12px;border-radius:10px;border:1px solid #333;background:#1a1d26;color:#fff;margin:6px 0 14px}
+button{width:100%;padding:14px;border:0;border-radius:12px;background:#2f7cf6;color:#fff;font-size:17px}label{color:#9a9bb0;font-size:14px}#log{white-space:pre-wrap;background:#1a1d26;padding:12px;border-radius:10px;margin-top:16px;font-size:14px;line-height:1.5}</style>
+<h2>Завантажити базу OSM через телефон</h2>
+<p style="color:#9a9bb0">Займе 1–5 хв. Не закривай сторінку і не блокуй телефон, поки не з'явиться ✅. Краще через Wi-Fi.</p>
+<label>api_hash (з my.telegram.org — як пароль)</label><input id="k" type="password">
+<button id="go">Почати</button><div id="log"></div>
+<script>
+const EPS=${JSON.stringify(OVERPASS)}, PARTS=${JSON.stringify([...OQ_PARTS, BQ])}, NAMES=['населені пункти','вулиці',"об'єкти",'межі громад'];
+const L=t=>{document.getElementById('log').textContent+=t+'\\n'};
+async function q(i){for(let a=0;a<2;a++)for(const ep of EPS){try{L('⏳ '+NAMES[i]+' ← '+new URL(ep).host);
+  const r=await fetch(ep,{method:'POST',body:'data='+encodeURIComponent(PARTS[i]),headers:{'content-type':'application/x-www-form-urlencoded'}});
+  const t=await r.text(); if(!r.ok||t.trim()[0]==='<')throw new Error('сервер зайнятий'); const j=JSON.parse(t);L('   ✓ '+(j.elements||[]).length+' записів');return j.elements||[];}
+  catch(e){L('   ✗ '+e.message)}} throw new Error('не вдалося: '+NAMES[i]);}
+document.getElementById('go').onclick=async()=>{const b=document.getElementById('go');b.disabled=true;b.textContent='Завантажую…';
+ try{const base=[];for(let i=0;i<3;i++)base.push(...await q(i));const bnd=await q(3);
+  L('⏳ надсилаю на сервер…');const r=await fetch('api/osm-upload',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key:document.getElementById('k').value.trim(),base,bnd})});
+  const j=await r.json(); if(!j.ok)throw new Error(j.err); L('✅ Готово! Населених пунктів: '+j.places+', вулиць: '+j.streets+", об'єктів: "+j.pois+', меж громад: '+j.hroms+'. Можна закривати.');b.textContent='Готово';}
+ catch(e){L('❌ '+e.message);b.disabled=false;b.textContent='Спробувати ще раз';}};
+</script>`;
+}
+function readRaw(req, max) { return new Promise((ok, no) => { const ch = []; let n = 0; req.on('data', d => { n += d.length; if (n > max) { no(new Error('завеликий файл')); req.destroy(); } else ch.push(d); }); req.on('end', () => ok(Buffer.concat(ch).toString('utf8'))); }); }
+async function handleUpload(req, res) {
+  const out = o => { res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(o)); };
+  try {
+    if (req.method !== 'POST') return out({ ok: false, err: 'POST' });
+    const b = JSON.parse(await readRaw(req, 80e6));
+    if (!TG.hash || b.key !== TG.hash) return out({ ok: false, err: 'невірний api_hash' });
+    const g = extract(b.base || []);
+    if (!g.places.length) return out({ ok: false, err: 'у базі немає населених пунктів' });
+    compile(g); gzInfo.at = g.at; gzInfo.err = null; gzTry = 0; writeCache(GZFILE, g);
+    let hroms = 0; try { setBoundaries(b.bnd || []); hroms = gzInfo.hroms; } catch (e) { gzInfo.bndErr = e.message; }
+    log('база OSM з телефона:', gzInfo.places, 'н.п.,', gzInfo.streets, 'вулиць');
+    out({ ok: true, places: gzInfo.places, streets: gzInfo.streets, pois: gzInfo.pois, hroms });
+  } catch (e) { out({ ok: false, err: e.message }); }
+}
+
 // ---------- HTTP ----------
 // Одна загроза з кількох каналів → один маркер (той самий тип, ±6 хв, спільне місце в межах 1,5 км)
 // Одна загроза з кількох каналів (або кілька дописів одного каналу про той самий дрон) → один маркер.
@@ -1449,7 +1512,7 @@ function debugPage() {
 .bad{color:#ff6b81!important}a{color:#9ad}</style><h3>Що розпізнано</h3>
 <p>Версія сервера: <b>${VERSION}</b> · Telegram API: ${apiOK() ? '<b style="color:#3ddc84">підключено</b>' : '<span class="bad">не працює</span> — ' + esc(TG.err || 'запуск…') + ' (<a href="login">вхід</a>)'} · зараз ${new Date().toLocaleTimeString('uk-UA', { timeZone: TZ })}</p>
 <p>База OSM: ${gzInfo.places} н.п., ${gzInfo.streets} вулиць, ${gzInfo.pois} об'єктів${gzInfo.err ? ' · помилка: ' + esc(gzInfo.err) : ''}</p>
-<p>Межі громад: ${gzInfo.hroms || 0} з ${HROMS.length}${gzInfo.bndErr ? ' · помилка: ' + esc(gzInfo.bndErr) : ''} · Лінія водосховища: ${esc(gzInfo.river || 'немає')}</p>${CHANNELS.length ? st : '<p class="bad">У channels.json не вказано канал.</p>'}
+<p>Межі громад: ${gzInfo.hroms || 0} з ${HROMS.length}${gzInfo.bndErr ? ' · помилка: ' + esc(gzInfo.bndErr) : ''} · Лінія водосховища: ${esc(gzInfo.river || 'немає')}</p>${gzInfo.streets < 100 || !gzInfo.hroms ? '<p class="bad">База OSM неповна — <a href="osm">завантажити через телефон</a></p>' : ''}${CHANNELS.length ? st : '<p class="bad">У channels.json не вказано канал.</p>'}
 <p><a href="api/unresolved">Список не знайдених назв</a></p>
 ${list.map(([k, p]) => `<div class="p"><a href="https://t.me/${esc(k)}" target="_blank">${esc(k)} · ${new Date(p.t).toLocaleString('uk-UA', { timeZone: TZ })}</a> <small style="color:#8e8fa3">· правок побачено: ${p.edits || 0}, остання зміна о ${new Date(p.changed || p.t).toLocaleTimeString('uk-UA', { timeZone: TZ })}</small>
 ${p.dbg.map(([a, b]) => `<div class="l"><span>${esc(a)}</span><span class="${/НЕ ЗНАЙДЕНО/.test(b) ? 'bad' : ''}">${esc(b)}</span></div>`).join('')}</div>`).join('') || '<p>Поки що немає повідомлень.</p>'}`;
@@ -1478,6 +1541,8 @@ http.createServer((req, res) => {
     return json(Object.entries(c).sort((a, b) => b[1] - a[1]).map(([name, count]) => ({ name, count })));
   }
   if (p === '/login') { handleLogin(req, res); return; }
+  if (p === '/osm') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); return res.end(importPage()); }
+  if (p === '/api/osm-upload') { handleUpload(req, res); return; }
   if (p === '/debug') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); return res.end(debugPage()); }
   if (p === '/healthz') { res.writeHead(200); return res.end('ok'); }
   if (p === '/' || p === '/index.html') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' }); return res.end(INDEX_HTML); }
