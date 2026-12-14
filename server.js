@@ -458,7 +458,7 @@ const LOCAL_CONFIG = {
 };
 // ======================= КІНЕЦЬ НАЛАШТУВАНЬ =======================
 
-const VERSION = '2026-12-14.16';   // версія файлу — видно в /debug і в налаштуваннях карти
+const VERSION = '2026-12-14.19';   // версія файлу — видно в /debug і в налаштуваннях карти
 const http = require('http'), fs = require('fs'), path = require('path');
 const DIR = __dirname;
 const cfg = CHANNELS_CONFIG, loc = LOCAL_CONFIG;
@@ -669,13 +669,13 @@ function compile(g) {
   const pt = (raw, lat, lon, extra) => { const [key, town] = raw.split('|').map(x => x.trim());
     return { kind: 'point', key, town: town || null, name: town ? key + ', ' + town : key, lat, lon, res: [makeRe(key, 2)].filter(Boolean), ...extra }; };
   const points = [
-    ...Object.entries(loc.points || {}).filter(([, v]) => Array.isArray(v)).map(([raw, v]) => pt(raw, +v[0], +v[1])),
+    ...Object.entries({ ...(loc.points || {}), ...(typeof USER !== 'undefined' ? USER.points : {}) }).filter(([, v]) => Array.isArray(v)).map(([raw, v]) => pt(raw, +v[0], +v[1])),
     ...Object.entries(loc.areas || {}).filter(([, v]) => Array.isArray(v) && v.length).map(([raw, v]) =>   // район: центр меж
       pt(raw, v.reduce((a, p) => a + +p[0], 0) / v.length, v.reduce((a, p) => a + +p[1], 0) / v.length, { area: v })),
     ...Object.entries(loc.routes || {}).filter(([, v]) => Array.isArray(v) && v.length === 2).map(([raw, v]) =>  // траса: відрізок
       pt(raw, (+v[0][0] + +v[1][0]) / 2, (+v[0][1] + +v[1][1]) / 2, { seg: v.map(p => ({ lat: +p[0], lon: +p[1] })) })),
   ];
-  const aliases = Object.entries(loc.aliases || {}).map(([k, target]) => ({ re: makeRe(k, 2), target })).filter(a => a.re);
+  const aliases = Object.entries({ ...(loc.aliases || {}), ...(typeof USER !== 'undefined' ? USER.aliases : {}) }).map(([k, target]) => ({ re: makeRe(k, 2), target })).filter(a => a.re);
   GZ = { places, towns, streets, pois, admins, points, aliases };
   const d = norm(loc.default || 'Нікополь');
   const dt = towns.find(t => t.n.some(x => norm(x) === d)) || points.find(p => norm(p.name) === d);
@@ -1012,7 +1012,7 @@ const toks = s => norm(String(s).replace(/корп\S*\s*№?\s*\d+/gi, ' ')).spl
   .filter(w => /^\d+$/.test(w) || w.length >= 4).map(w => /^\d+$/.test(w) ? w : stem(w));
 const accOf = p => p.accO ? p.accO : p.seg ? 'траса' : p.area ? 'район' : p.approx ? 'місто' : p.kind === 'street' ? 'вулиця' : p.kind === 'poi' ? "об'єкт" : p.kind === 'point' ? 'точка' :
   p.kind === 'admin' ? 'громада' : p.r >= 4 ? 'місто' : p.r === 3 ? 'село' : 'місцевість';
-const mk = (p, label) => ({ lat: p.lat, lon: p.lon, acc: accOf(p), hrom: p.hrom || undefined,
+const mk = (p, label) => ({ lat: p.lat, lon: p.lon, acc: accOf(p), hrom: p.hrom || undefined, src: p.src || undefined,
   label: label || ((p.kind === 'street' || p.kind === 'poi') && p.town ? (p.g ? p.name[0].toUpperCase() + p.name.slice(1) : p.name) + ', ' + p.town.name : p.name) });
 
 function poiMatch(n, ctx) {
@@ -1272,17 +1272,25 @@ const SURE = new Set(['точка', 'вулиця', 'район', 'траса', 
 function dropOutliers(tr, dbg, unres) {
   const v = VMAX[tr.type] || 200;
   for (let pass = 0; pass < 3 && tr.pts.length > 1; pass++) {
-    const bad = tr.pts.findIndex((p, i) => {
-      if (SURE.has(p.acc)) return false;
-      const nb = [tr.pts[i - 1], tr.pts[i + 1]].filter(Boolean);
-      const tooFast = nb.some(q => km(p, q) > v * Math.max(Math.abs(p.t - q.t), 60000) / 3600e3 + 2);
-      const spike = nb.length === 2 && km(nb[0], nb[1]) < 6 && nb.every(q => km(p, q) > 8);
+    // Із двох точок, між якими «неможливий стрибок», прибираємо ту, без якої маршрут стає нормальним
+    // (а не просто першу по черзі): «ЗОШ №12 → Вакулове» — прибрати Вакулове, а не школу.
+    const lim = (a, b) => v * Math.max(Math.abs(a.t - b.t), 60000) / 3600e3 + 2;
+    const cand = [];
+    tr.pts.forEach((p, i) => {
+      if (SURE.has(p.acc) && !p.src) return;   // з додаткових баз (GeoNames/Wikidata) — можна прибрати
+      const pr = tr.pts[i - 1], nx = tr.pts[i + 1], nb = [pr, nx].filter(Boolean);
+      const excess = nb.reduce((a, q) => a + Math.max(0, km(p, q) - lim(p, q)), 0);
+      const spike = nb.length === 2 && km(pr, nx) < 6 && nb.every(q => km(p, q) > 8);
       const lone = nb.length === 1 && km(p, nb[0]) > 12;
-      return tooFast || spike || lone;
+      if (!(excess > 0 || spike || lone)) return;
+      const fixes = !(pr && nx) || km(pr, nx) <= lim(pr, nx);          // без цієї точки сусіди узгоджені
+      const far = tr.pts.filter(q => q !== p).every(q => km(p, q) > 6) ? 1 : 0;   // далеко від усіх інших точок
+      cand.push({ i, score: (fixes ? 100 : 0) + far * 50 + (/село|н\.п|місто/.test(p.acc) ? 5 : 0) + Math.min(excess, 40) });
     });
-    if (bad < 0) break;
+    if (!cand.length) break;
+    const bad = cand.sort((a, b) => b.score - a.score)[0].i;
     const p = tr.pts.splice(bad, 1)[0];
-    dbg.push([p.label, 'прибрано: неможливий стрибок маршруту (' + p.acc + ')']); unres.push(p.label.split(',')[0]);
+    dbg.push([p.label, 'прибрано: неможливий стрибок маршруту (' + p.acc + ')']); if (QC) QC.push({ name: p.raw || p.label, status: 'під питанням', guess: 'прибрано з маршруту: було ' + p.label, near: [tr.pts[bad - 1], tr.pts[bad]].filter(Boolean) }); unres.push(p.label.split(',')[0]);
   }
 }
 
@@ -1307,6 +1315,8 @@ function parsePost(post, postT, text) {
   const hint = lines.filter((l, k) => lineTown[k] !== undefined).map(norm).join(' ') + ' ' + norm(DEF.name || '');
   const ctxAt = k => { for (let d = 0; d < lines.length; d++) { if (lineTown[k - d]) return lineTown[k - d]; if (lineTown[k + d]) return lineTown[k + d]; } return ctx; };
   const tracks = [], dbg = [], unres = [];
+  const lineLoc = [];
+  QC = []; const twn = k => { const c = tm0 => (tm0 && tm0.name) || ''; return c(lineTown[k] || ctxAt(k) || ctx); };
   let cur = null, pending = false;
   const newTrack = (type, status, header) => { cur = { type, status, count: 1, pts: [], header: header || '' }; tracks.push(cur); return cur; };
   const addPt = (tr, x, at, isCur) => { const l = tr.pts[tr.pts.length - 1]; if (!l || l.label !== x.label) tr.pts.push({ ...x, t: at, cur: !!isCur }); };
@@ -1344,8 +1354,9 @@ function parsePost(post, postT, text) {
     if (L.town) ctx = L.town;
     if (L.vague) { dbg.push([raw, 'загальне місце — без точки']); continue; }
     cur.lastT = Math.max(cur.lastT || 0, at);
-    if (L.locs.length) { addPt(cur, L.locs[0], at, /🔺|▲|📍|➡|🔻/u.test(raw)); dbg.push([raw, '→ ' + L.locs[0].label + ' (' + L.locs[0].acc + ')']); }
-    else if (tm) { pending = pending || L.pending; unres.push(body); (cur.unres = cur.unres || []).push(body); dbg.push([raw, L.pending ? 'шукаю в OpenStreetMap…' : 'НЕ ЗНАЙДЕНО']); }
+    if (L.locs.length) { addPt(cur, { ...L.locs[0], raw: body }, at, /🔺|▲|📍|➡|🔻/u.test(raw)); lineLoc[li] = L.locs[0]; dbg.push([raw, '→ ' + L.locs[0].label + ' (' + L.locs[0].acc + ')']);
+      if (L.locs[0].src || /^пошук/.test(L.locs[0].acc)) QC.push({ name: body, town: twn(li), li, status: 'під питанням', guess: L.locs[0].label + ' (' + (L.locs[0].src || L.locs[0].acc) + ')', sample: raw }); }
+    else if (tm) { pending = pending || L.pending; unres.push(body); if (!L.pending) QC.push({ name: body, town: twn(li), li, status: 'не знайдено', sample: raw }); (cur.unres = cur.unres || []).push(body); dbg.push([raw, L.pending ? 'шукаю в OpenStreetMap…' : 'НЕ ЗНАЙДЕНО']); }
     else dbg.push([raw, '—']);
   }
   const onSeg = (p, a, b) => { const kx = Math.cos(a.lat * R), dx = (b.lon - a.lon) * kx, dy = b.lat - a.lat;
@@ -1362,7 +1373,7 @@ function parsePost(post, postT, text) {
     dropOutliers(tr, dbg, unres);
     tr.pts = tr.pts.filter((p, i) => i === 0 || p.cur || !['місто', 'громада'].includes(p.acc) || !tr.pts.slice(0, i).some(q => km(q, p) < 10));
     startOverWater(tr);
-    tr.pts = tr.pts.map(({ seg, alts, hrom, ...p }) => p);
+    tr.pts = tr.pts.map(({ seg, alts, hrom, raw, ...p }) => p);
     return { id: post + '#' + k, type: tr.type, status: tr.status, count: tr.count, t: tr.status === 'ended' ? Math.max(tr.pts[tr.pts.length - 1].t, tr.lastT || 0) : tr.pts[tr.pts.length - 1].t, pts: tr.pts,
       header: tr.header, src: ch, link: 'https://t.me/' + post };
   });
@@ -1372,6 +1383,13 @@ function parsePost(post, postT, text) {
     out.push({ id: post + '#n' + k, type: tr.type, status: tr.status, count: tr.count, t: tr.lastT || postT, pts: [], nopos: true,
       lines: (tr.unres || []).slice(0, 4), header: tr.header, src: ch, link: 'https://t.me/' + post });
   });
+  for (const q of QC) if (!q.near && q.li != null) {   // сусідні знайдені рядки того ж допису — щоб було зрозуміло, де шукати
+    const vg = x => ['місто', 'громада', 'водосховище', 'центр'].includes(x.acc);   // загальні місця — лише якщо нічого точнішого
+    const find = (from, step) => { let fb = null; for (let k = from; k >= 0 && k < lines.length; k += step) if (lineLoc[k]) { if (!vg(lineLoc[k])) return lineLoc[k]; fb = fb || lineLoc[k]; } return fb; };
+    const a = find(q.li - 1, -1), b = find(q.li + 1, 1);     // вище = пізніше, нижче = раніше
+    q.near = [b, a].filter(Boolean);
+  }
+  const qs = QC; QC = null; noteQ(post, qs);
   return { tracks: out, dbg, unres, pending };
 }
 const TYPESN = { kab: 'КАБ', missile: 'ракета', fpv: 'FPV', molniya: 'Молнія', lancet: 'Ланцет', orlan: 'Орлан', zala: 'ZALA', supercam: 'Supercam', mavic: 'Мавік/скиди', drone: 'шахед', recon: 'розвідник', uav: 'БпЛА (тип не визначено)', other: 'загроза' };
@@ -1582,6 +1600,197 @@ async function handleUpload(req, res) {
   } catch (e) { out({ ok: false, err: e.message }); }
 }
 
+// ---------- Невідомі назви → Excel → твої координати ----------
+// Сервер збирає назви, які не знайшов або знайшов сумнівно, у таблицю /unknown.xlsx.
+// Ти дописуєш координати (з Google Maps) і завантажуєш файл назад на /points — точки одразу працюють
+// (найвищий пріоритет) і зберігаються в «Збережених» Telegram.
+var USER = { points: {}, aliases: {}, ok: [] };
+const UFILE = path.join(DIR, 'userdata.json'), QFILE = path.join(DIR, 'questions.json');
+var QLOG = {}, qDirty = false, QC = null;
+// Де шукати невідому назву: між якими знайденими точками вона стоїть, найближчий населений пункт і громада
+function whereInfo(near) {
+  const c = { lat: near.reduce((a, p) => a + p.lat, 0) / near.length, lon: near.reduce((a, p) => a + p.lon, 0) / near.length };
+  let pl = null, d = 1e9;
+  for (const t of GZ.places) { if (t.r < 2) continue; const x = km(c, t) - (t.r >= 4 ? 3 : 0); if (x < d) { d = x; pl = t; } }
+  const h = HROMS.find(h => h.lines && pip(c, h.lines)) || (pl && pl.hrom && HROMS.find(x => x.key === pl.hrom));
+  const lbl = p => String(p.label).split(' — ')[0];
+  return { place: pl ? pl.name.split(',')[0] : '', hromada: h ? h.label : '', ll: [+c.lat.toFixed(5), +c.lon.toFixed(5)],
+    between: near.length === 2 ? 'після «' + lbl(near[0]) + '», перед «' + lbl(near[1]) + '»' + ' (між ними ' + km(near[0], near[1]).toFixed(1) + ' км)' : 'поруч із «' + lbl(near[0]) + '»' };
+}
+const qKey = (name, town) => norm(name) + '|' + norm(town || '');
+function noteQ(post, list) {
+  const now = Date.now();
+  for (const q of list || []) {
+    if (!q.name || q.name.length > 80) continue;
+    const k = qKey(q.name, q.town);
+    if (USER.ok.includes(k)) continue;
+    const e = QLOG[k] || (QLOG[k] = { name: q.name, town: q.town || '', first: now, posts: [] });
+    Object.assign(e, { status: q.status, guess: q.guess || '', sample: q.sample || e.sample || '', last: now });
+    if (q.near && q.near.length) Object.assign(e, whereInfo(q.near));
+    if (!e.posts.includes(post)) { e.posts.push(post); if (e.posts.length > 50) e.posts.shift(); }
+    qDirty = true;
+  }
+}
+setInterval(() => { if (qDirty) { qDirty = false; writeCache(QFILE, QLOG); } }, 20 * 60000);
+const mainName = s => String(s).replace(/\s*\([^)]*\)/g, '').replace(/\s+/g, ' ').trim() || String(s).trim();
+function townAt(ll) {   // місто для точки — за координатами (найближче місто до 8 км, інакше село до 3 км)
+  let b = null, d = 1e9;
+  for (const t of GZ.towns) { const x = km({ lat: ll[0], lon: ll[1] }, t); if (x < d) { d = x; b = t; } }
+  if (b && d < 8) return b.name;
+  let v = null, dv = 1e9; for (const t of GZ.places) { if (t.r < 3) continue; const x = km({ lat: ll[0], lon: ll[1] }, t); if (x < dv) { dv = x; v = t; } }
+  return v && dv < 3 ? v.name : '';
+}
+function userResolved(e) {
+  const n = norm(mainName(e.name)), t = norm(e.town || '');
+  return Object.keys(USER.points).some(k => { const [a, b] = k.split('|').map(x => norm(x || '')); return a === n && (!b || !t || b === t); }) ||
+    Object.keys(USER.aliases).some(k => norm(k) === n);
+}
+// --- мінімальний запис/читання .xlsx без бібліотек ---
+const CRC = (() => { const t = new Int32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c; } return t; })();
+const crc32 = b => { let c = -1; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ -1) >>> 0; };
+function zipFiles(files) {
+  const parts = [], cen = []; let off = 0;
+  for (const [name, str] of files) {
+    const data = Buffer.from(str, 'utf8'), z = zlib.deflateRawSync(data), nm = Buffer.from(name, 'utf8'), crc = crc32(data);
+    const h = Buffer.alloc(30); h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(20, 4); h.writeUInt16LE(0x0800, 6); h.writeUInt16LE(8, 8);
+    h.writeUInt32LE(crc, 14); h.writeUInt32LE(z.length, 18); h.writeUInt32LE(data.length, 22); h.writeUInt16LE(nm.length, 26);
+    const c = Buffer.alloc(46); c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6); c.writeUInt16LE(0x0800, 8); c.writeUInt16LE(8, 10);
+    c.writeUInt32LE(crc, 16); c.writeUInt32LE(z.length, 20); c.writeUInt32LE(data.length, 24); c.writeUInt16LE(nm.length, 28); c.writeUInt32LE(off, 42);
+    parts.push(h, nm, z); cen.push(c, nm); off += 30 + nm.length + z.length;
+  }
+  const cd = Buffer.concat(cen), e = Buffer.alloc(22); e.writeUInt32LE(0x06054b50, 0); e.writeUInt16LE(files.length, 8); e.writeUInt16LE(files.length, 10);
+  e.writeUInt32LE(cd.length, 12); e.writeUInt32LE(off, 16);
+  return Buffer.concat([...parts, cd, e]);
+}
+function unzipAll(buf) {
+  const e = buf.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06])); if (e < 0) throw new Error('це не Excel-файл (.xlsx)');
+  let p = buf.readUInt32LE(e + 16); const n = buf.readUInt16LE(e + 10), out = {};
+  for (let i = 0; i < n; i++) {
+    const meth = buf.readUInt16LE(p + 10), cs = buf.readUInt32LE(p + 20), fl = buf.readUInt16LE(p + 28), xl = buf.readUInt16LE(p + 30), cl = buf.readUInt16LE(p + 32), lh = buf.readUInt32LE(p + 42);
+    const fn = buf.toString('utf8', p + 46, p + 46 + fl);
+    const d = buf.subarray(lh + 30 + buf.readUInt16LE(lh + 26) + buf.readUInt16LE(lh + 28)).subarray(0, cs);
+    out[fn] = meth === 8 ? zlib.inflateRawSync(d) : d; p += 46 + fl + xl + cl;
+  }
+  return out;
+}
+const xesc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '');
+const unx = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&amp;/g, '&');
+const COLS = ['Назва (як пише канал)', 'Населений пункт поруч', 'Громада', 'Де саме (сусідні точки маршруту)', 'Відкрити район на карті', 'Статус', 'Що знайшов сервер', 'Скільки дописів', 'Останній раз', 'Приклад рядка',
+  'КООРДИНАТИ (встав з Google Maps, напр. 47.6318, 34.6245)', 'АБО це те саме, що… (назва, яку карта знає)', 'Правильно? (напиши «так», якщо сервер знайшов вірно)'];
+function buildXlsx() {
+  const rows = Object.values(QLOG).filter(e => !userResolved(e) && Date.now() - e.last < 30 * 864e5)
+    .sort((a, b) => (a.status === 'не знайдено' ? 0 : 1) - (b.status === 'не знайдено' ? 0 : 1) || b.posts.length - a.posts.length);
+  const col = i => String.fromCharCode(65 + i);
+  const cell = (r, i, v, st) => v && v.url ? `<c r="${col(i)}${r}" t="str"${st ? ` s="${st}"` : ''}><f>${xesc('HYPERLINK("' + v.url + '","' + v.text + '")')}</f><v>${xesc(v.text)}</v></c>` : typeof v === 'number' ? `<c r="${col(i)}${r}"${st ? ` s="${st}"` : ''}><v>${v}</v></c>` :
+    `<c r="${col(i)}${r}" t="inlineStr"${st ? ` s="${st}"` : ''}><is><t xml:space="preserve">${xesc(v)}</t></is></c>`;
+  const F = 10;   // з цієї колонки — те, що заповнюєш ти
+  const data = [COLS.map((h, i) => cell(1, i, h, i >= F ? 2 : 1)).join('')];
+  rows.forEach((e, k) => { const r = k + 2;
+    const map = e.ll ? { url: 'https://www.google.com/maps/search/?api=1&query=' + e.ll[0] + ',' + e.ll[1], text: '🗺 ' + (e.place || 'відкрити') } : '';
+    data.push([e.name, e.place || e.town || '', e.hromada || '', e.between || '(сусідніх точок немає — дивись приклад рядка)', map, e.status, e.guess, e.posts.length,
+      new Date(e.last).toLocaleString('uk-UA', { timeZone: TZ }), e.sample, '', '', '']
+      .map((v, i) => cell(r, i, v, i >= F ? 3 : 0)).join('')); });
+  const widths = [26, 18, 24, 44, 16, 13, 30, 9, 17, 36, 30, 26, 22];
+  const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${data.map((d, i) => `<row r="${i + 1}">${d}</row>`).join('')}</sheetData></worksheet>`;
+  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFF2CC"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE2EFDA"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="4"><xf/><xf fontId="1" applyFont="1"><alignment wrapText="1"/></xf><xf fontId="1" fillId="2" applyFont="1" applyFill="1"><alignment wrapText="1"/></xf><xf fillId="3" applyFill="1"/></cellXfs></styleSheet>`;
+  return zipFiles([
+    ['[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'],
+    ['_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+    ['xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Невідомі місця" sheetId="1" r:id="rId1"/></sheets></workbook>'],
+    ['xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'],
+    ['xl/worksheets/sheet1.xml', sheet], ['xl/styles.xml', styles]]);
+}
+function readTable(buf) {           // .xlsx (Excel / Numbers) або .csv → масив рядків
+  if (buf[0] === 0x50 && buf[1] === 0x4b) {
+    const f = unzipAll(buf);
+    const ss = f['xl/sharedStrings.xml'] ? [...f['xl/sharedStrings.xml'].toString('utf8').matchAll(/<si>([\s\S]*?)<\/si>/g)]
+      .map(m => unx([...m[1].matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)].map(x => x[1]).join(''))) : [];
+    const sh = Object.keys(f).filter(k => /^xl\/worksheets\/sheet\d+\.xml$/.test(k)).sort()[0];
+    if (!sh) throw new Error('у файлі немає аркуша');
+    const rows = [];
+    for (const m of f[sh].toString('utf8').matchAll(/<row[^>]*>([\s\S]*?)<\/row>/g)) {
+      const r = [];
+      for (const c of m[1].matchAll(/<c ([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+        const ref = (c[1].match(/r="([A-Z]+)\d+"/) || [])[1]; if (!ref) continue;
+        const i = [...ref].reduce((a, ch) => a * 26 + ch.charCodeAt(0) - 64, 0) - 1, t = (c[1].match(/t="(\w+)"/) || [])[1], body = c[2] || '';
+        const v = (body.match(/<v>([\s\S]*?)<\/v>/) || [])[1];
+        r[i] = t === 's' ? ss[+v] ?? '' : t === 'inlineStr' ? unx([...body.matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)].map(x => x[1]).join('')) : v != null ? unx(v) : '';
+      }
+      rows.push(r);
+    }
+    return rows;
+  }
+  const txt = buf.toString('utf8').replace(/^﻿/, ''), sep = (txt.split('\n')[0].match(/;/g) || []).length > (txt.split('\n')[0].match(/,/g) || []).length ? ';' : txt.includes('\t') ? '\t' : ',';
+  return txt.split(/\r?\n/).map(l => { const out = []; let cur = '', q = false;
+    for (let i = 0; i < l.length; i++) { const ch = l[i]; if (q) { if (ch === '"' && l[i + 1] === '"') { cur += '"'; i++; } else if (ch === '"') q = false; else cur += ch; }
+      else if (ch === '"') q = true; else if (ch === sep) { out.push(cur); cur = ''; } else cur += ch; }
+    out.push(cur); return out; });
+}
+const parseLL = s => { const m = String(s || '').match(/(4[6-9][.,]\d{2,})[^\d]+?(3[2-6][.,]\d{2,})/) || String(s || '').match(/(3[2-6][.,]\d{2,})[^\d]+?(4[6-9][.,]\d{2,})/);
+  if (!m) return null; let a = +m[1].replace(',', '.'), b = +m[2].replace(',', '.'); if (a < 40) [a, b] = [b, a]; return inArea(a, b) || inBox(a, b) ? [+a.toFixed(6), +b.toFixed(6)] : null; };
+function applyTable(rows) {
+  const head = (rows[0] || []).map(x => norm(x || ''));
+  const ci = re => head.findIndex(h => re.test(h));
+  const cN = Math.max(0, ci(/^назва/)), cT = ci(/^(населении|мисто)/), cLL = ci(/координат/), cA = ci(/те саме|alias/), cOk = ci(/правильно/);
+  let pts = 0, als = 0, oks = 0; const bad = [];
+  for (const r of rows.slice(1)) {
+    const name = String(r[cN] || '').trim(); if (!name) continue;
+    const town = cT >= 0 ? String(r[cT] || '').trim() : '';
+    const llRaw = cLL >= 0 ? r[cLL] : '', al = cA >= 0 ? String(r[cA] || '').trim() : '', ok = cOk >= 0 && /^(так|да|yes|\+|ок|ok|вірно)/i.test(String(r[cOk] || '').trim());
+    if (String(llRaw || '').trim()) {
+      const ll = parseLL(llRaw);
+      if (!ll) { bad.push(name + ': «' + llRaw + '»'); continue; }
+      const tw = townAt(ll) || town, main = mainName(name), inner = (name.match(/\(([^)]{3,40})\)/) || [])[1];
+      for (const k of Object.keys(USER.points)) if (norm(mainName(k.split('|')[0])) === norm(main) && norm(k.split('|')[1] || '') === norm(tw)) delete USER.points[k];
+      USER.points[tw ? main + ' | ' + tw : main] = ll; pts++;
+      if (inner && !/або|район|громад/i.test(inner)) USER.points[tw ? inner.trim() + ' | ' + tw : inner.trim()] = ll;   // «Жовтневе (стара 3-я школа)» — обидві назви
+    }
+    else if (al) { USER.aliases[name] = al; als++; }
+    else if (ok) { const k = qKey(name, town); if (!USER.ok.includes(k)) USER.ok.push(k); oks++; }
+  }
+  for (const k of Object.keys(QLOG)) { const e = QLOG[k]; if (userResolved(e) || USER.ok.includes(k)) delete QLOG[k]; }
+  writeCache(UFILE, USER); writeCache(QFILE, QLOG);
+  compile(lastG || {}); for (const p of posts.values()) p.dirty = true;
+  return { pts, als, oks, bad };
+}
+async function loadUser() {
+  const u = await readCache(UFILE); if (u && u.points) { USER = { points: {}, aliases: {}, ok: [], ...u }; compile(lastG || {}); for (const p of posts.values()) p.dirty = true; log('твої точки:', Object.keys(USER.points).length); }
+  const q = await readCache(QFILE); if (q) QLOG = { ...q, ...QLOG };
+}
+setTimeout(() => loadUser().catch(e => log('твої точки', e.message)), 2000);
+function pointsPage(msg) {
+  return `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><meta charset="utf-8"><title>Мої точки</title>
+<style>body{font:16px -apple-system,system-ui;background:#0f1117;color:#e8e8ee;margin:0;padding:20px;max-width:560px}input{width:100%;box-sizing:border-box;font:16px monospace;padding:12px;border-radius:10px;border:1px solid #333;background:#1a1d26;color:#fff;margin:6px 0 14px}
+a.b,button{display:block;text-align:center;text-decoration:none;width:100%;box-sizing:border-box;padding:14px;border:0;border-radius:12px;background:#2f7cf6;color:#fff;font-size:17px;margin:8px 0}label{color:#9a9bb0;font-size:14px}.m{background:#1a1d26;padding:12px;border-radius:10px;margin:12px 0;white-space:pre-wrap}ol{color:#c8c9d6;padding-left:20px;line-height:1.5}</style>
+<h2>Невідомі місця → мої координати</h2>
+<ol><li>Завантаж таблицю: у ній усі назви, які карта не знайшла або знайшла під питанням.</li>
+<li>Відкрий її в Excel або Numbers. У жовтій колонці <b>КООРДИНАТИ</b> встав координати з Google Maps (затисни місце на карті → скопіюй цифри). Або в колонці «те саме, що» напиши назву, яку карта вже знає. Або «так», якщо сервер знайшов правильно.</li>
+<li>Збережи як .xlsx і завантаж нижче.</li></ol>
+<a class="b" href="unknown.xlsx">📥 Завантажити таблицю (${Object.values(QLOG).filter(e => !userResolved(e)).length} назв)</a>
+${msg ? `<div class="m">${msg}</div>` : ''}
+<label>api_hash (з my.telegram.org — як пароль)</label><input id="k" type="password">
+<label>Заповнена таблиця (.xlsx або .csv)</label><input id="f" type="file" accept=".xlsx,.csv,.numbers,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv">
+<button id="go">📤 Завантажити мої координати</button><div class="m" id="out" style="display:none"></div>
+<p style="color:#9a9bb0">Зараз твоїх точок: ${Object.keys(USER.points).length}, інших назв: ${Object.keys(USER.aliases).length}.</p>
+<script>
+document.getElementById('go').onclick=async()=>{const o=document.getElementById('out'),f=document.getElementById('f').files[0];o.style.display='block';
+ if(!f){o.textContent='Вибери файл';return} if(/\\.numbers$/i.test(f.name)){o.textContent='Це файл Numbers. Збережи як Excel: Поділитися → Експортувати → Excel.';return}
+ o.textContent='⏳ Надсилаю…';const b=new Uint8Array(await f.arrayBuffer());let s='';for(let i=0;i<b.length;i+=8192)s+=String.fromCharCode.apply(null,b.subarray(i,i+8192));
+ const r=await fetch('api/points-upload',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key:document.getElementById('k').value.trim(),data:btoa(s)})});
+ const j=await r.json();o.textContent=j.ok?('✅ Додано точок: '+j.pts+', інших назв: '+j.als+', підтверджено: '+j.oks+(j.bad.length?'\\n⚠ Не зміг прочитати координати:\\n'+j.bad.join('\\n'):'')+'\\nКарта вже використовує нові точки.'):('❌ '+j.err);};
+</script>`;
+}
+async function handlePointsUpload(req, res) {
+  const out = o => { res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(o)); };
+  try {
+    const b = JSON.parse(await readRaw(req, 20e6));
+    if (!TG.hash || b.key !== TG.hash) return out({ ok: false, err: 'невірний api_hash' });
+    const rows = readTable(Buffer.from(b.data || '', 'base64'));
+    if (rows.length < 2) return out({ ok: false, err: 'таблиця порожня' });
+    out({ ok: true, ...applyTable(rows) });
+  } catch (e) { out({ ok: false, err: e.message }); }
+}
+
 // ---------- HTTP ----------
 // Одна загроза з кількох каналів → один маркер (той самий тип, ±6 хв, спільне місце в межах 1,5 км)
 // Одна загроза з кількох каналів (або кілька дописів одного каналу про той самий дрон) → один маркер.
@@ -1664,7 +1873,7 @@ function debugPage() {
 <p>Межі громад: ${gzInfo.hroms || 0} з ${HROMS.length}${gzInfo.bndErr ? ' · помилка: ' + esc(gzInfo.bndErr) : ''} · Лінія водосховища: ${esc(gzInfo.river || 'немає')}</p>
 <p>Додаткові бази: GeoNames ${xInfo.geonames ? xInfo.geonames.places + ' н.п., ' + xInfo.geonames.pois + " об'єктів" : '—'}${xInfo.err.geonames ? ' <span class="bad">(' + esc(xInfo.err.geonames) + ')</span>' : ''} · Wikidata ${xInfo.wikidata ? xInfo.wikidata.places + ' н.п., ' + xInfo.wikidata.pois + " об'єктів" : '—'}${xInfo.err.wikidata ? ' <span class="bad">(' + esc(xInfo.err.wikidata) + ')</span>' : ''}</p>
 <p>Пошук назв: ${VKEY ? 'Visicom — сьогодні запитів ' + vStat.n + ', знайдено всього ' + vStat.ok + (vStat.err ? ' · <span class="bad">помилка: ' + esc(vStat.err) + '</span>' : '') : 'Nominatim (ключ Visicom не додано)'}</p>${gzInfo.streets < 100 || !gzInfo.hroms ? '<p class="bad">База OSM неповна — <a href="osm">завантажити через телефон</a></p>' : ''}${CHANNELS.length ? st : '<p class="bad">У channels.json не вказано канал.</p>'}
-<p><a href="api/unresolved">Список не знайдених назв</a></p>
+<p><a href="points">📋 Невідомі місця → Excel → мої координати</a> · <a href="api/unresolved">список (JSON)</a></p>
 ${list.map(([k, p]) => `<div class="p"><a href="https://t.me/${esc(k)}" target="_blank">${esc(k)} · ${new Date(p.t).toLocaleString('uk-UA', { timeZone: TZ })}</a> <small style="color:#8e8fa3">· правок побачено: ${p.edits || 0}, остання зміна о ${new Date(p.changed || p.t).toLocaleTimeString('uk-UA', { timeZone: TZ })}</small>
 ${p.dbg.map(([a, b]) => `<div class="l"><span>${esc(a)}</span><span class="${/НЕ ЗНАЙДЕНО/.test(b) ? 'bad' : ''}">${esc(b)}</span></div>`).join('')}</div>`).join('') || '<p>Поки що немає повідомлень.</p>'}`;
 }
@@ -1694,6 +1903,9 @@ http.createServer((req, res) => {
   if (p === '/login') { handleLogin(req, res); return; }
   if (p === '/osm') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); return res.end(importPage()); }
   if (p === '/api/osm-upload') { handleUpload(req, res); return; }
+  if (p === '/points') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); return res.end(pointsPage()); }
+  if (p === '/api/points-upload') { handlePointsUpload(req, res); return; }
+  if (p === '/unknown.xlsx') { const b = buildXlsx(); res.writeHead(200, { 'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'content-disposition': "attachment; filename*=UTF-8''" + encodeURIComponent('Невідомі місця ' + new Date().toISOString().slice(0, 10) + '.xlsx'), 'cache-control': 'no-store' }); return res.end(b); }
   if (p === '/debug') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); return res.end(debugPage()); }
   if (p === '/healthz') { res.writeHead(200); return res.end('ok'); }
   if (p === '/' || p === '/index.html') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' }); return res.end(INDEX_HTML); }
