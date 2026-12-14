@@ -458,7 +458,7 @@ const LOCAL_CONFIG = {
 };
 // ======================= КІНЕЦЬ НАЛАШТУВАНЬ =======================
 
-const VERSION = '2026-12-14.13';   // версія файлу — видно в /debug і в налаштуваннях карти
+const VERSION = '2026-12-14.14';   // версія файлу — видно в /debug і в налаштуваннях карти
 const http = require('http'), fs = require('fs'), path = require('path');
 const DIR = __dirname;
 const cfg = CHANNELS_CONFIG, loc = LOCAL_CONFIG;
@@ -587,6 +587,14 @@ nwr["emergency"~"^(water_rescue|lifeguard_base|lifeguard)$"]${BB};
 nwr["power"="plant"]["name"]${BB};
 relation["boundary"="administrative"]["admin_level"~"^(6|7|8|9)$"]${BB};
 );out tags center qt;`;
+const OSM_SMALL = (() => {
+  const body = OQ.slice(OQ.indexOf('(') + 2, OQ.lastIndexOf(');out')).trim().split('\n');
+  const wrap = ls => `[out:json][timeout:90];(\n${ls.join('\n')}\n);out tags center qt;`;
+  const places = body.filter(l => /^node\["place"|^relation\["boundary"/.test(l)), roads = body.filter(l => /^way\["highway"/.test(l));
+  const rest = body.filter(l => !places.includes(l) && !roads.includes(l));
+  return [['населені пункти', wrap(places), true], ['вулиці', wrap(roads), false],
+    ...rest.map((l, i) => ["об'єкти " + (i + 1) + '/' + rest.length, wrap([l]), false])];
+})();
 // Та сама база трьома меншими запитами: перевантажений Overpass охочіше віддає маленькі. Населені пункти — першими.
 const OQ_PARTS = (() => {
   const body = OQ.slice(OQ.indexOf('(') + 2, OQ.lastIndexOf(');out')).trim().split('\n');
@@ -1404,14 +1412,18 @@ button{width:100%;padding:14px;border:0;border-radius:12px;background:#2f7cf6;co
 <label>api_hash (з my.telegram.org — як пароль)</label><input id="k" type="password">
 <button id="go">Почати</button><div id="log"></div>
 <script>
-const EPS=${JSON.stringify(OVERPASS)}, PARTS=${JSON.stringify([...OQ_PARTS, BQ])}, NAMES=['населені пункти','вулиці',"об'єкти",'межі громад'];
+const EPS=${JSON.stringify(OVERPASS)}, P=${JSON.stringify(OSM_SMALL)}, BQ=${JSON.stringify(BQ)};
 const L=t=>{document.getElementById('log').textContent+=t+'\\n'};
-async function q(i){for(let a=0;a<2;a++)for(const ep of EPS){try{L('⏳ '+NAMES[i]+' ← '+new URL(ep).host);
-  const r=await fetch(ep,{method:'POST',body:'data='+encodeURIComponent(PARTS[i]),headers:{'content-type':'application/x-www-form-urlencoded'}});
-  const t=await r.text(); if(!r.ok||t.trim()[0]==='<')throw new Error('сервер зайнятий'); const j=JSON.parse(t);L('   ✓ '+(j.elements||[]).length+' записів');return j.elements||[];}
-  catch(e){L('   ✗ '+e.message)}} throw new Error('не вдалося: '+NAMES[i]);}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function q(name,query,tries){for(let a=0;a<tries;a++){for(const ep of EPS){try{L('⏳ '+name+' ← '+new URL(ep).host);
+  const r=await fetch(ep,{method:'POST',body:'data='+encodeURIComponent(query),headers:{'content-type':'application/x-www-form-urlencoded'}});
+  const t=await r.text(); if(!r.ok||t.trim()[0]==='<')throw new Error('сервер зайнятий'+(r.ok?'':' ('+r.status+')')); const j=JSON.parse(t);L('   ✓ '+(j.elements||[]).length+' записів');return j.elements||[];}
+  catch(e){L('   ✗ '+e.message);await sleep(4000)}} L('   … чекаю 15 с і пробую ще');await sleep(15000);} return null;}
 document.getElementById('go').onclick=async()=>{const b=document.getElementById('go');b.disabled=true;b.textContent='Завантажую…';
- try{const base=[];for(let i=0;i<3;i++)base.push(...await q(i));const bnd=await q(3);
+ try{const base=[],miss=[];
+  for(const [name,query,need] of P){const e=await q(name,query,need?4:2); if(e)base.push(...e); else if(need)throw new Error('не вдалося: '+name); else {miss.push(name);L('   ⚠ пропускаю: '+name);}}
+  const bnd=await q('межі громад',BQ,3)||[]; if(!bnd.length)miss.push('межі громад');
+  if(miss.length)L('⚠ Не завантажилось: '+miss.join(', ')+'. Решту збережу — можна буде повторити пізніше.');
   L('⏳ надсилаю на сервер…');const r=await fetch('api/osm-upload',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key:document.getElementById('k').value.trim(),base,bnd})});
   const j=await r.json(); if(!j.ok)throw new Error(j.err); L('✅ Готово! Населених пунктів: '+j.places+', вулиць: '+j.streets+", об'єктів: "+j.pois+', меж громад: '+j.hroms+'. Можна закривати.');b.textContent='Готово';}
  catch(e){L('❌ '+e.message);b.disabled=false;b.textContent='Спробувати ще раз';}};
