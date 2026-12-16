@@ -23,7 +23,7 @@ const CHANNELS_CONFIG = {
 const LOCAL_CONFIG = {
   "title": "Нікопольщина",
   "default": "Нікополь",
-  "viewbox": "33.75,47.95,35.0,47.40",
+  "viewbox": "33.55,47.95,35.0,47.28",
   "zoom": 12,
   "fallback": {
     "Нікополь": [
@@ -478,6 +478,34 @@ const LOCAL_CONFIG = {
     "Куба | Нікополь": [
       47.5753367,
       34.3490204
+    ],
+    "Профілакторій НЗФ | Нікополь": [
+      47.5615951,
+      34.3569648
+    ],
+    "профілакторій | Нікополь": [
+      47.5615951,
+      34.3569648
+    ],
+    "Міська лікарня №4 | Нікополь": [
+      47.5803288,
+      34.3362736
+    ],
+    "Міська лікарня № 4 | Нікополь": [
+      47.5803288,
+      34.3362736
+    ],
+    "лікарня №4 | Нікополь": [
+      47.5803288,
+      34.3362736
+    ],
+    "4-та лікарня | Нікополь": [
+      47.5803288,
+      34.3362736
+    ],
+    "4 лікарня | Нікополь": [
+      47.5803288,
+      34.3362736
     ]
   },
   "areas": {
@@ -689,6 +717,45 @@ const LOCAL_CONFIG = {
         "Червоний Яр",
         "Чумаки"
       ]
+    },
+    "Грушівська СТГ": {
+      "centre": "Грушівка",
+      "aka": [
+        "Ленінська"
+      ],
+      "settlements": [
+        "Грушівка",
+        "Гранітне",
+        "Усть-Кам'янка",
+        "Токівське",
+        "Червоний Тік",
+        "Тік",
+        "Червоний Запорожець"
+      ]
+    },
+    "Зеленодольська МТГ": {
+      "centre": "Зеленодольськ",
+      "settlements": [
+        "Зеленодольськ",
+        "Велика Костромка",
+        "Мала Костромка",
+        "Мар'янське"
+      ]
+    },
+    "Нововоронцовська СТГ": {
+      "centre": "Нововоронцовка",
+      "settlements": [
+        "Нововоронцовка",
+        "Любимівка",
+        "Миролюбівка",
+        "Нововоскресенське",
+        "Осокорівка",
+        "Петрівка",
+        "Трудолюбівка",
+        "Хрещенівка",
+        "Шевченківка",
+        "Ленінське"
+      ]
     }
   },
   "riverside": [
@@ -697,7 +764,10 @@ const LOCAL_CONFIG = {
     "Покровська МТГ",
     "Покровська СТГ",
     "Червоногригорівська СТГ",
-    "Мирівська СТГ"
+    "Мирівська СТГ",
+    "Грушівська СТГ",
+    "Зеленодольська МТГ",
+    "Нововоронцовська СТГ"
   ],
   "riversideAreas": [
     "Новопавлівка",
@@ -708,15 +778,27 @@ const LOCAL_CONFIG = {
   ],
   "reservoir": [
     [
-      47.49,
-      33.95
+      47.28,
+      34.08
+    ],
+    [
+      47.36,
+      34.12
+    ],
+    [
+      47.44,
+      34.12
     ],
     [
       47.5,
-      34.1
+      34.06
     ],
     [
       47.51,
+      34.15
+    ],
+    [
+      47.515,
       34.25
     ],
     [
@@ -759,7 +841,7 @@ const LOCAL_CONFIG = {
 };
 // ======================= КІНЕЦЬ НАЛАШТУВАНЬ =======================
 
-const VERSION = '2026-12-16.30';   // версія файлу — видно в /debug і в налаштуваннях карти
+const VERSION = '2026-12-16.32';   // версія файлу — видно в /debug і в налаштуваннях карти
 const http = require('http'), fs = require('fs'), path = require('path');
 const DIR = __dirname;
 const cfg = CHANNELS_CONFIG, loc = LOCAL_CONFIG;
@@ -767,7 +849,7 @@ const CHANNELS = [].concat(cfg.channel || cfg.channels || [])
   .map(s => String(s).trim().replace(/^https?:\/\/t\.me\/(s\/)?/, '').replace(/^@/, '').replace(/[/?#].*$/, ''))
   .filter(c => /^[A-Za-z0-9_]{4,}$/.test(c));
 const TTL = (cfg.ttlMinutes || 120) * 60000, POLL = Math.max(2, cfg.pollSeconds || 15) * 1000;
-const [W, N, E, S] = String(loc.viewbox || '33.75,47.95,35.0,47.40').split(',').map(Number); // захід,північ,схід,південь
+const [W, N, E, S] = String(loc.viewbox || '33.55,47.95,35.0,47.28').split(',').map(Number); // захід,північ,схід,південь
 const CENTER = { lat: (N + S) / 2, lon: (W + E) / 2 };
 const UA = 'nikopol-threatmap/2.0 (self-hosted; data © OpenStreetMap)';
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
@@ -915,7 +997,7 @@ const PRANK = { city: 5, town: 4, village: 3, hamlet: 2, suburb: 2, quarter: 2, 
 const GZFILE = path.join(DIR, 'gazetteer.json');
 
 function extract(els) {
-  const g = { at: Date.now(), places: [], streets: [], pois: [], admins: [] };
+  const g = { at: Date.now(), bb: BB, places: [], streets: [], pois: [], admins: [] };
   for (const e of els || []) {
     const tg = e.tags || {}, lat = e.lat ?? (e.center && e.center.lat), lon = e.lon ?? (e.center && e.center.lon);
     if (lat == null || lon == null) continue;
@@ -995,7 +1077,7 @@ async function loadGazetteer(force) {
   if (!force) try {
     const g = old = await readCache(GZFILE);
     if (g && g.places.length) { compile(g); gzInfo.at = g.at; gzInfo.err = null; log('база з кешу:', gzInfo.places, 'н.п.,', gzInfo.streets, 'вулиць');
-      if (Date.now() - g.at < 7 * 864e5) return; }
+      if (Date.now() - g.at < 7 * 864e5 && g.bb === BB) return; }   // район змінився — завантажити базу наново
   } catch { }
   // частинами: населені пункти → вулиці → об'єкти; кожну частину пробуємо на всіх серверах
   const els = [], got = []; let lastErr = '';
@@ -1141,7 +1223,8 @@ function pip(pt, lines) {
 function buildHroms() {
   const list = Object.entries(loc.hromadas || {}).map(([label, v]) => {
     const m = norm(label).match(/^([а-я]+) (мтг|стг|сгт|тг|сг)/);
-    return { key: label, label, adj: m ? m[1] : norm(label).split(' ')[0], kind: m ? hrKind(m[2]) : '', centreName: v.centre,
+    const adj = m ? m[1] : norm(label).split(' ')[0];
+    return { key: label, label, adj, adjs: [adj, ...(v.aka || []).map(x => norm(x).split(' ')[0])], kind: m ? hrKind(m[2]) : '', centreName: v.centre,
       members: new Set((v.settlements || []).map(norm)) };
   });
   for (const h of list) {
@@ -1186,7 +1269,7 @@ function setBoundaries(els) {
       .map(m => m.geometry.filter((q, i, a) => i % 2 === 0 || i === a.length - 1).map(q => [+q.lat.toFixed(5), +q.lon.toFixed(5)])) }))
     .filter(x => x.lines.length);
   if (!list.length) throw new Error('порожня відповідь');
-  BND = list; writeCache(BFILE, { at: Date.now(), list });
+  BND = list; writeCache(BFILE, { at: Date.now(), bb: BB, list });
   buildHroms(); for (const p of posts.values()) p.dirty = true;
   gzInfo.hroms = HROMS.filter(h => h.lines).length; gzInfo.bndErr = null; log('межі громад:', list.length);
   return list.length;
@@ -1194,7 +1277,7 @@ function setBoundaries(els) {
 async function loadBoundaries(force) {
   if (!force) try {
     const b = await readCache(BFILE);
-    if (b && b.list.length) { BND = b.list; buildHroms(); for (const p of posts.values()) p.dirty = true; log('межі громад з кешу:', BND.length); return; }
+    if (b && b.list.length) { BND = b.list; buildHroms(); for (const p of posts.values()) p.dirty = true; log('межі громад з кешу:', BND.length); if (b.bb === BB) return; }
   } catch { }
   for (const ep of OVERPASS) {
     try {
@@ -1243,17 +1326,34 @@ async function loadRiver(force) {
 gzInfo.river = RIVER.length ? (Array.isArray(loc.reservoir) ? 'своя лінія з налаштувань' : 'OpenStreetMap') : 'немає';
 // Точка над колишнім водосховищем навпроти місця p. Найточніше — південна межа громади (вона йде серединою водосховища,
 // там межа з Запорізькою областю): найпівденніша точка межі на тій самій довготі. Запасний варіант — лінія з налаштувань.
+// На заході (Грушівка, Мар'янське, Нововоронцовка) колишнє водосховище дуже широке, середина — за 10–15 км від берега.
+// Там дрон з'являється над водою не далі ~5 км від названого місця, а не посеред водосховища.
 function waterOpposite(p, hromKey) {
+  const w = waterOpposite0(p, hromKey); if (!w || p.lon >= 34.05) return w;   // східніше (Покров, Горняк) — як і раніше
+  const d = km(p, w); if (d <= 6) return w;
+  const f = 5 / d; return { lat: p.lat + (w.lat - p.lat) * f, lon: p.lon + (w.lon - p.lon) * f };
+}
+function waterOpposite0(p, hromKey) {
   // спершу — середина колишнього водосховища навпроти місця (лінія з налаштувань): так старт справді над водою,
   // а не на набережній, і для різних місць він різний
   for (const ln of RIVER) for (let i = 1; i < ln.length; i++) {   // точка лінії на тій самій довготі — рівно на південь від місця
     const [a0, a1] = [ln[i - 1], ln[i]];
+    if (Math.abs(a1[0] - a0[0]) > Math.abs(a1[1] - a0[1]) * Math.cos(a0[0] * R)) continue;   // відрізок «північ–південь» — нижче
     if ((a0[1] - p.lon) * (a1[1] - p.lon) > 0 || a0[1] === a1[1]) continue;
     const f = (p.lon - a0[1]) / (a1[1] - a0[1]), lat = a0[0] + (a1[0] - a0[0]) * f;
     if (lat < p.lat - 0.005 && p.lat - lat < 0.15) return { lat, lon: p.lon };
   }
-  for (const ln of RIVER) {   // місце за краєм лінії (напр. Мар'янське) — рівно на південь, на широті найближчого кінця
+  for (const ln of RIVER) for (let i = 1; i < ln.length; i++) {   // там, де водосховище йде на південь (Нововоронцовка, Осокорівка) — рівно на схід
+    const [a0, a1] = [ln[i - 1], ln[i]];
+    if (Math.abs(a1[0] - a0[0]) <= Math.abs(a1[1] - a0[1]) * Math.cos(a0[0] * R)) continue;
+    if ((a0[0] - p.lat) * (a1[0] - p.lat) > 0) continue;
+    const f = (p.lat - a0[0]) / (a1[0] - a0[0]), lon = a0[1] + (a1[1] - a0[1]) * f;
+    if (lon > p.lon + 0.007 && lon - p.lon < 0.3) return { lat: p.lat, lon };
+  }
+  for (const ln of RIVER) {   // місце за краєм лінії — рівно на південь, на широті найближчого кінця (лише якщо край іде зі сходу на захід)
     const ends = [ln[0], ln[ln.length - 1]], e0 = ends.sort((a, b) => Math.abs(a[1] - p.lon) - Math.abs(b[1] - p.lon))[0];
+    const nb = e0 === ln[0] ? ln[1] : ln[ln.length - 2];
+    if (!nb || Math.abs(nb[0] - e0[0]) > Math.abs(nb[1] - e0[1]) * Math.cos(e0[0] * R)) continue;
     const out = p.lon < Math.min(ln[0][1], ln[ln.length - 1][1]) || p.lon > Math.max(ln[0][1], ln[ln.length - 1][1]);
     if (out && Math.abs(e0[1] - p.lon) < 0.15 && e0[0] < p.lat - 0.005 && p.lat - e0[0] < 0.15) return { lat: e0[0], lon: p.lon };
   }
@@ -1392,7 +1492,8 @@ function hromadaTown(adj, kind) {
   return best;
 }
 function hromadaInfo(adj, kind) {
-  return HROMS.find(h => h.adj.slice(0, 6) === adj.slice(0, 6) && (!kind || !h.kind || h.kind === kind) && h.centre) || null;
+  const same = h => (h.adjs || [h.adj]).some(a => a.slice(0, 6) === adj.slice(0, 6));   // «Ленінська» = стара назва Грушівської
+  return HROMS.find(h => same(h) && (!kind || !h.kind || h.kind === kind) && h.centre) || null;
 }
 function hromada(adj, kindWord) {
   const hi = hromadaInfo(adj, hrKind(kindWord));
@@ -1501,8 +1602,9 @@ function locate(body, isItem, ctx, hint) {
     const hintOk = e => !e.town || (hint || '').includes(norm(e.town).slice(0, 6));
     const byName = new Map();
     for (const h of hitsIn(t, GZ.points)) { const k = norm(h.e.key); if (!byName.has(k)) byName.set(k, []); byName.get(k).push(h); }
-    for (const hs of byName.values()) {
-      const ok = hs.filter(h => hintOk(h.e) || km(h.e, lctx) < 10)
+    // довші назви — першими: «Міська лікарня № 4» не має з'їсти коротша «Міська лікарня»
+    for (const hs of [...byName.values()].sort((a, b) => Math.max(...b.map(h => h.len)) - Math.max(...a.map(h => h.len)))) {
+      const ok = hs.filter(h => t.slice(h.i, h.i + h.len).trim().length === h.len).filter(h => hintOk(h.e) || km(h.e, lctx) < 10)
         .sort((a, b) => hintOk(b.e) - hintOk(a.e) || km(a.e, lctx) - km(b.e, lctx));
       if (!ok.length) continue;
       const h = ok[0];
@@ -1626,9 +1728,15 @@ function bestPath(pts, type) {
 // й показується в /debug як сумнівна. Надійні точки (свої точки, вулиці, райони, села, міста) не прибираються.
 // Межа району: точка далі ніж ~10 км за межами району — помилка розпізнавання (дрон «під Києвом»), не показуємо
 const inRegion = x => x && x.lat >= S - 0.09 && x.lat <= N + 0.09 && x.lon >= W - 0.13 && x.lon <= E + 0.13 && !leftBank(x);
+// Правий (наш) берег як багатокутник: лінія з налаштувань, продовжена на південь і на схід, і далека північ/захід
+const RIGHT = (() => { const l = Array.isArray(loc.reservoir) && loc.reservoir.length > 1 ? loc.reservoir.map(q => [+q[0], +q[1]]) : null;
+  if (!l) return null; const f = l[0], e = l[l.length - 1];
+  const poly = [[f[0] - 1, f[1]], ...l, [e[0], e[1] + 1], [N + 1, e[1] + 1], [N + 1, W - 1], [f[0] - 1, W - 1]]; poly.push(poly[0]); return poly; })();
 function leftBank(x) {   // на південь від середини водосховища більш ніж на ~2,5 км
   if (!x || x.acc === 'водосховище' || typeof RIVER === 'undefined' || !RIVER.length) return false;
-  const q = nearestOnRiver(x); return !!q && q.d < 25 && x.lat < q.lat - 0.025;
+  const q = nearestOnRiver(x); if (!q || q.d >= 25 || q.d <= 2.8) return false;
+  if (RIGHT) return !pip(x, [RIGHT]);   // своя лінія: правий берег — усе на захід/північ від неї (і там, де водосховище повертає на південь)
+  return x.lat < q.lat - 0.025;
 }
 // Стрибок, якого дрон фізично не міг зробити за цей час (з запасом на неточність часу в каналі)
 const tooFar = (a, b, type) => km(a, b) > (VMAX[type] || 200) * Math.max(Math.abs(a.t - b.t), 60000) / 3600e3 * 1.3 + 4;
