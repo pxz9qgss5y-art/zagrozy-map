@@ -759,7 +759,7 @@ const LOCAL_CONFIG = {
 };
 // ======================= КІНЕЦЬ НАЛАШТУВАНЬ =======================
 
-const VERSION = '2026-12-16.27';   // версія файлу — видно в /debug і в налаштуваннях карти
+const VERSION = '2026-12-16.29';   // версія файлу — видно в /debug і в налаштуваннях карти
 const http = require('http'), fs = require('fs'), path = require('path');
 const DIR = __dirname;
 const cfg = CHANNELS_CONFIG, loc = LOCAL_CONFIG;
@@ -1509,7 +1509,8 @@ function locate(body, isItem, ctx, hint) {
       const vill = GZ.places.filter(p => p.r >= 3 && !p.approx && p.n.some(x => norm(x) === norm(h.e.key)));
       if (vill.length && /^(с|село|сел|смт|селище|селищ)$/.test(wordBefore(t, h.i))) continue;   // «с. Новопавлівка» — село, не район міста
       // запасні варіанти з тією ж назвою поблизу (напр. Нікопольська і Покровська СЕС) — остаточно вибере маршрут
-      const alts = [h, ...hs.filter(o => o !== h && (hintOk(o.e) || km(o.e, lctx) < 25))].map(o => ({ ...mk(o.e), bias: hintOk(o.e) ? 0 : 1.5 }));
+      // якщо в дописі назване місто цієї точки (напр. «Нікополь» → «СЕС | Нікополь»), однойменні точки інших міст не розглядаємо
+      const alts = [h, ...hs.filter(o => o !== h && (hintOk(h.e) && h.e.town ? hintOk(o.e) : (hintOk(o.e) || km(o.e, lctx) < 25)))].map(o => ({ ...mk(o.e), bias: hintOk(o.e) ? 0 : 1.5 }));
       for (const p of vill) if (km(p, lctx) < 40) alts.push({ ...mk(p), bias: 2 });
       if (alts.length > 1 && alts[0].label !== mk(h.e).label) alts.unshift({ ...mk(h.e), bias: 0 });
       res.push({ ...mk(h.e), seg: h.e.seg, alts: alts.length > 1 ? alts : undefined, i: h.i }); t = blank(t, h);
@@ -2496,11 +2497,12 @@ const sameKind = (a, b) => a === b || GENERIC_T.has(a) || GENERIC_T.has(b);
 const MAX_ACTIVE = { fpv: 20, mavic: 45, molniya: 40, lancet: 40, orlan: 60, zala: 60, supercam: 60, recon: 60, uav: 60, drone: 90, missile: 15, kab: 15, other: 30 }; // хв
 function events() {
   const now = Date.now(), W6 = 6 * 60000;
-  const ev0 = [...posts.values()].flatMap(p => p.tracks).filter(tr => now - tr.t < TTL);
+  const ev0 = [...posts.values()].flatMap(p => p.tracks.map(tr => (tr._txt = norm(p.text || ''), tr))).filter(tr => now - tr.t < TTL);
+  const hmK = t => new Date(t).toLocaleTimeString('uk-UA', { timeZone: TZ, hour: '2-digit', minute: '2-digit' });
   // Канал часто пише ту саму загрозу новим дописом, повторюючи старі рядки («21:39 Покровська СТГ» → потім «21:47 Мар'янське, 21:39 Покровська СТГ»).
   // Старий допис, усі точки якого є в новішому дописі того ж каналу (те саме місце й та сама хвилина), — уже не окрема загроза.
   const pid = tr => +String(tr.id).split('#')[0].split('/')[1] || 0;
-  const covered = (a, b) => a.pts.length && a.pts.every(p => b.pts.some(q => Math.abs(q.t - p.t) < 120000 && (baseL(q.label) === baseL(p.label) || km(p, q) < 0.3)));
+  const covered = (a, b) => a.pts.length && a.pts.every(p => (['громада', 'місто', 'водосховище'].includes(p.acc) && b._txt.includes(norm(hmK(p.t))) && b._txt.includes(norm(baseL(p.label)))) || b.pts.some(q => (baseL(q.label) === baseL(p.label) || km(p, q) < 0.3) && (Math.abs(q.t - p.t) < 120000 || (q.t >= p.t && q.t - p.t < 30 * 60000))));
   const ev = ev0.filter(a => a.nopos || !ev0.some(b => b !== a && b.src === a.src && !b.nopos && pid(b) > pid(a) && sameKind(a.type, b.type) && covered(a, b)));
   const first = x => x.pts.length ? x.pts[0].t : x.t;
   const out = [];
@@ -2514,7 +2516,9 @@ function events() {
     const dupOf = o => sameKind(o.type, e.type) && o.srcs.includes(e.src) && first(e) <= o.t + W6 && first(o) <= e.t + W6 && (() => {
       const real = e.pts.filter(p => !vagueP(p));
       if (real.length < 2) return false;   // лише громада / одна точка — це може бути інша FPV
-      return real.every(p => o.pts.some(q => km(p, q) < 0.3)) || o.pts.filter(q => !vagueP(q)).every(q => e.pts.some(p => km(p, q) < 0.3));
+      // дубль — лише ті самі назви в ту саму хвилину (±2 хв); дві різні FPV поруч, але в інший час, лишаються окремими
+      const same = (p, q) => baseL(p.label) === baseL(q.label) && Math.abs(p.t - q.t) < 120000;
+      return real.every(p => o.pts.some(q => same(p, q))) || o.pts.filter(q => !vagueP(q)).every(q => e.pts.some(p => same(p, q)));
     })();
     const cands = out.filter(o => !o.nopos && (fits(o, e) || dupOf(o)) && o.pts.some(p => e.pts.some(q => baseL(p.label) === baseL(q.label) || km(p, q) < 1.5)));
     const score = o => km(o.pts[o.pts.length - 1], lastE) + Math.abs(o.t - e.t) / 60000;
@@ -2528,7 +2532,7 @@ function events() {
     const newer = e.pts.filter(p => p.t > lastM.t && km(p, lastM) > 0.2 && !(vague(p) && m.pts.some(q => km(q, p) < 10)));
     if (newer.length) {   // точки з іншого каналу додаємо, лише якщо дрон міг туди долетіти
       const ok = [], bad = [];
-      for (const p of newer.sort((a, b) => a.t - b.t)) { const l = ok[ok.length - 1] || lastM; (tooFar(l, p, m.type) ? bad : ok).push(p); }
+      for (const p of newer.sort((a, b) => a.t - b.t)) { const l = ok[ok.length - 1] || lastM; (tooFar(l, p, m.type) && !vague(l) ? bad : ok).push(p); }   // від приблизної точки (громада/над водою) швидкість не рахуємо
       if (ok.length) m.pts = m.pts.concat(ok);
       if (bad.length) m.doubt = (m.doubt || []).concat(bad);
     }
@@ -2540,6 +2544,24 @@ function events() {
     const c = out.filter(o => fits(o, e));
     if (c.length === 1) { c[0].srcs.push(e.src); c[0].links.push(e.link); continue; }
     out.push({ ...e, srcs: [e.src], links: [e.link] });
+  }
+  for (const o of out) delete o._txt;   // службове поле — не віддаємо в браузер
+  // після склеювання каналів — та сама чистка маршруту, що й для одного допису
+  for (const o of out) if (!o.nopos && o.pts.length) {
+    let ps = o.pts.slice();
+    while (ps.length > 1 && ps[0].acc === 'громада') ps.shift();
+    ps = ps.filter((p, i, a) => i === 0 || i === a.length - 1 || !['місто', 'громада'].includes(p.acc));
+    ps = ps.filter((p, i, a) => i === 0 || p.label !== a[i - 1].label);
+    if (ps.length > 1 && ps[0].acc === 'водосховище') {
+      const fr = ps.find((p, i) => i > 0 && !['громада', 'місто', 'центр', 'водосховище'].includes(p.acc));
+      if (fr && km(ps[0], fr) > 8) {
+        const w = waterOpposite(fr);
+        if (w && km(w, fr) <= 8) ps[0] = { ...ps[0], ...w, label: String(ps[0].label).split(' — ')[0] + ' — над водосховищем навпроти: ' + String(fr.label).split(',')[0] };
+        else ps.shift();
+      }
+    }
+    o.pts = ps;
+    if (o.doubt) { const seen = new Set(); o.doubt = o.doubt.filter(d => { const k = d.label + '|' + d.lat.toFixed(4); if (seen.has(k)) return false; seen.add(k); return ps.some(p => km(p, d) < 8) && !ps.some(p => km(p, d) < 0.05); }); if (!o.doubt.length) delete o.doubt; }
   }
   for (const o of out) if (o.status !== 'ended' && now - o.t > (MAX_ACTIVE[o.type] || 30) * 60000) { o.status = 'ended'; o.stale = true; }
   return out.sort((a, b) => b.t - a.t);
