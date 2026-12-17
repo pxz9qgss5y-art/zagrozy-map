@@ -606,6 +606,30 @@ const LOCAL_CONFIG = {
     "ТПЦ-№7 | Нікополь": [
       47.5838891,
       34.3552307
+    ],
+    "Отченашівська балка | Марганець": [
+      47.638,
+      34.611
+    ],
+    "Отченашівська | Марганець": [
+      47.638,
+      34.611
+    ],
+    "Отченашевская балка | Марганець": [
+      47.638,
+      34.611
+    ],
+    "цех №7 | Нікополь": [
+      47.5838891,
+      34.3552307
+    ],
+    "цех 7 | Нікополь": [
+      47.5838891,
+      34.3552307
+    ],
+    "7-й цех | Нікополь": [
+      47.5838891,
+      34.3552307
     ]
   },
   "areas": {
@@ -32451,7 +32475,7 @@ const LOCAL_CONFIG = {
 };
 // ======================= КІНЕЦЬ НАЛАШТУВАНЬ =======================
 
-const VERSION = '2026-12-17.6';   // версія файлу — видно в /debug і в налаштуваннях карти
+const VERSION = '2026-12-17.11';   // версія файлу — видно в /debug і в налаштуваннях карти
 const http = require('http'), fs = require('fs'), path = require('path');
 const DIR = __dirname;
 const cfg = CHANNELS_CONFIG, loc = LOCAL_CONFIG;
@@ -32485,7 +32509,7 @@ const STYPE = new Set(['вулиця', 'вул', 'улица', 'ул', 'прос
   'площа', 'площадь', 'пл', 'шосе', 'шоссе', 'узвиз', 'спуск', 'произд', 'проезд', 'тупик', 'набережна', 'набережная', 'майдан', 'алея', 'аллея',
   'дорога', 'линия', 'квартал', 'микрорайон', 'мкр', 'мкрн']);
 // Слова, після/перед якими назва — НЕ вулиця («мис Новопавлівський», «Залізничний вокзал», «дачі Гірник»)
-const NOTSTREET = /^(мис|мыс|острив|остров|балк|заток|залив|озер|ставок|ставк|пляж|база|бази|дачи|дача|ранчо|магазин|вокзал|станци|завод|фабрик|кафе|ресторан|школ|лице|ликарн|больниц|цвинтар|кладовищ|кладбищ|пирс|причал|порт|урочищ|плавни|ферм|елеватор|элеватор|котельн|подстанц|пидстанц)/;
+const NOTSTREET = /^(мис|мыс|острив|остров|балк|заток|залив|озер|ставок|ставк|пляж|база|бази|дачи|дача|ранчо|магазин|вокзал|станци|завод|фабрик|кафе|ресторан|школ|лице|ликарн|больниц|цвинтар|кладовищ|кладбищ|пирс|причал|порт|урочищ|плавни|ферм|елеватор|элеватор|котельн|подстанц|пидстанц|коледж|колледж|техникум|училищ|гимназ|университ|институт|басейн|бассейн|садок|дитсад|ринок|рынок|поликлин|пологов|стадион|сквер|молокозавод|хлибозавод|автошкол|тц|трц)/;
 const TYPEW = /^(вулиц|вул$|улиц|ул$|просп|пр$|провул|пров$|переул|пер$|бульв|площ|пл$|шос|узв|спуск|произд|проезд|тупик|набережн|майдан|але|линия|квартал|мкр|микрорайон)/;
 const coreOf = n => norm(n).split(' ').filter(w => !STYPE.has(w)).join(' ');
 
@@ -32540,10 +32564,10 @@ async function overpassJSON(ep, q) {
 // а Overpass часто перевантажений — тож після перезапуску база береться з Telegram за кілька секунд).
 const zlib = require('zlib');
 const waitTG = ms => new Promise(r => { const t0 = Date.now(); const k = () => (typeof TG !== 'undefined' && TG.ok) || Date.now() - t0 > ms ? r() : setTimeout(k, 500); k(); });
-async function readCache(file) {
+async function readCache(file, wait = 25000) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { }
   try {
-    await waitTG(25000); if (!TG.ok) return null;
+    await waitTG(wait); if (!TG.ok) return null;
     const tag = '#zagrozy_cache ' + path.basename(file);
     const m = (await TG.client.getMessages('me', { limit: 100 })).find(x => x.message === tag && x.media);
     if (!m) return null;
@@ -32685,7 +32709,7 @@ let gzTry = 0, bndTry = 0;
 async function loadGazetteer(force) {
   let old = null;
   if (!force) try {
-    const g = old = await readCache(GZFILE);
+    const g = old = await readCache(GZFILE, 120000);   // після перезапуску Telegram підключається довго — чекаємо кеш бази до 2 хв, щоб не лишитись без вулиць
     if (g && g.places.length) { compile(g); gzInfo.at = g.at; gzInfo.err = null; log('база з кешу:', gzInfo.places, 'н.п.,', gzInfo.streets, 'вулиць');
       if (Date.now() - g.at < 7 * 864e5 && g.bb === BB) return; }   // район змінився — завантажити базу наново
   } catch { }
@@ -32710,9 +32734,15 @@ async function loadGazetteer(force) {
     log('база OSM:', gzInfo.places, 'н.п.,', gzInfo.streets, 'вулиць,', gzInfo.pois, "об'єктів");
     return;
   }
+  if (old && got.includes(0) && got.length < OQ_PARTS.length) {   // нові села (ширший район) — одразу, а вулиці й об'єкти поки зі старого кешу
+    const g = extract(els), m = { ...old, at: old.at, places: g.places.length ? g.places : old.places, admins: g.admins.length ? g.admins : old.admins };
+    if (!got.includes(1)) m.streets = old.streets || []; else m.streets = g.streets;
+    if (!got.includes(2)) m.pois = old.pois || []; else m.pois = g.pois;
+    compile(m); gzInfo.err = 'частина бази зі старого кешу: ' + lastErr;
+  }
   if (!old) gzInfo.err = (got.length ? 'завантажено частину бази; ' : '') + lastErr;
   gzTry = Math.min((gzTry || 1) * 2, 30);
-  setTimeout(() => loadGazetteer(true), gzTry * 60000);   // повторити через 2, 4, 8… до 30 хв
+  setTimeout(() => loadGazetteer(!!old), gzTry * 60000);   // повторити через 2, 4, 8… до 30 хв; кешу ще не було — спершу знову спробувати кеш у Telegram
 }
 
 // ---------- Додаткові бази (автоматично): GeoNames і Wikidata ----------
@@ -33056,10 +33086,13 @@ const mk = (p, label) => ({ lat: p.lat, lon: p.lon, acc: accOf(p), hrom: p.hrom 
   label: label || ((p.kind === 'street' || p.kind === 'poi') && p.town ? (p.g ? p.name[0].toUpperCase() + p.name.slice(1) : p.name) + ', ' + p.town.name : p.name) });
 
 function poiMatch(n, ctx) {
-  const bt = toks(n);
+  const bt = toks(n), nn = norm(n);
   if (!bt.length || bt.every(b => /^\d+$/.test(b))) return null;
+  if (/^(сади|садах|садів|садив|дачи|дачах|поле|поля|балка|база|бази)$/.test(nn)) return null;   // одне загальне слово — не «Дитячий садок №8» за 15 км
+  const gardens = /(^| )(сади|садах|садив|садам)( |$)/.test(nn);
   const found = [];
   for (const p of GZ.pois) {
+    if (gardens && p.n.some(x => /садок|дитсад|ясла|ясел/.test(norm(x)))) continue;   // «сади» — дачі, а не дитячий садок
     if (!bt.every(b => /^\d+$/.test(b) ? p.toks.includes(b) : p.toks.some(x => !/^\d+$/.test(x) && (x.startsWith(b) || b.startsWith(x))))) continue;
     if (p.toks.length > 3 * bt.length + 1) continue;   // запит покриває лише дрібну частину назви — випадковий збіг
     const d = km(p, ctx); if (d < (p.g ? 6 : ctx.r >= 4 ? 8 : 15)) found.push([d, p]);
@@ -33247,8 +33280,9 @@ function locate(body, isItem, ctx, hint) {
   const hm = HR.exec(t);
   if (hm) { const r = hromada(hm[1], hm[2]); if (r) res.push({ ...r, i: hm.index }); t = blank(t, { i: hm.index, len: hm[0].length }); }
   // вулиці: якщо поруч слово «вул./просп./пров.» тощо, або назва з кількох слів, або весь рядок — це назва
-  const sh = hitsIn(t, GZ.streets, h => !NOTSTREET.test(wordBefore(t, h.i)) && !NOTSTREET.test(wordAfter(t, h.i, h.len)) && (TYPEW.test(wordBefore(t, h.i)) || TYPEW.test(wordAfter(t, h.i, h.len)) || h.multi) ||
-    (isItem && h.len >= t.trim().length * 0.6 && !NOTSTREET.test(wordBefore(t, h.i)) && !NOTSTREET.test(wordAfter(t, h.i, h.len))));
+  const VILL = /^(с|село|сел|смт|селище|селищ)$/;   // «с. Вільне» — село, а не «Вільний провулок»
+  const sh = hitsIn(t, GZ.streets, h => !VILL.test(wordBefore(t, h.i)) && !NOTSTREET.test(wordBefore(t, h.i)) && !NOTSTREET.test(wordAfter(t, h.i, h.len)) && (TYPEW.test(wordBefore(t, h.i)) || TYPEW.test(wordAfter(t, h.i, h.len)) || h.multi) ||
+    (isItem && h.len >= t.trim().length * 0.6 && !VILL.test(wordBefore(t, h.i)) && !NOTSTREET.test(wordBefore(t, h.i)) && !NOTSTREET.test(wordAfter(t, h.i, h.len))));
   const groups = new Map();
   for (const h of sh) { const k = h.i + ':' + h.len; if (!groups.has(k)) groups.set(k, { h, c: [] }); groups.get(k).c.push(h.e); }
   for (const { h, c } of [...groups.values()].sort((a, b) => b.h.len - a.h.len)) {
@@ -33421,7 +33455,10 @@ function parsePost(post, postT, text) {
   curHroms = new Set();   // громади, названі в повідомленні (явно «… СТГ» або через місто/село)
   for (const l of lines) { const m = HR.exec(norm(l)); if (m) { const hi = hromadaInfo(m[1], hrKind(m[2])); if (hi) curHroms.add(hi.key); } }
   for (const tw of lineTown) if (tw && tw.hrom) curHroms.add(tw.hrom);
-  const hint = lines.filter((l, k) => lineTown[k] !== undefined).map(norm).join(' ') + ' ' + norm(DEF.name || '');
+  // підказка «яке місто»: міста й громади з допису; Нікополь за замовчуванням — лише якщо допис не називає іншого міста/громади
+  // (інакше «Міська лікарня | Нікополь» підставлялась у маршрут Марганця)
+  const named = lines.filter((l, k) => lineTown[k] !== undefined).map(norm).join(' ') + ' ' + [...curHroms].map(norm).join(' ');
+  const hint = named + (/марганец|покров|мирив|червоногриг|томак|мозол|грушив|зеленодол|нововоронц/.test(named) ? '' : ' ' + norm(DEF.name || ''));
   const ctxAt = k => { for (let d = 0; d < lines.length; d++) { if (lineTown[k - d]) return lineTown[k - d]; if (lineTown[k + d]) return lineTown[k + d]; } return ctx; };
   const tracks = [], dbg = [], unres = [];
   const lineLoc = [];
@@ -34146,7 +34183,7 @@ async function sendPush(id, msg) {
   const s = SUBS[id]; if (!s || !VAPID) return false;
   try {
     const r = await fetch(s.sub.endpoint, { method: 'POST', body: encryptPush(s.sub, JSON.stringify(msg)), signal: AbortSignal.timeout(15000),
-      headers: { 'content-encoding': 'aes128gcm', 'content-type': 'application/octet-stream', ttl: '600', urgency: 'high', topic: String(msg.tag || 'z').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32) || 'z', authorization: vapidAuth(s.sub.endpoint) } });
+      headers: { 'content-encoding': 'aes128gcm', 'content-type': 'application/octet-stream', ttl: '600', urgency: 'high', authorization: vapidAuth(s.sub.endpoint) } });
     if (r.status === 404 || r.status === 410) { delete SUBS[id]; writeCache(SFILE, SUBS); return false; }
     if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + (await r.text()).slice(0, 80));
     pushStat.sent++; return true;
