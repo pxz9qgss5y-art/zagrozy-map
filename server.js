@@ -32475,7 +32475,7 @@ const LOCAL_CONFIG = {
 };
 // ======================= КІНЕЦЬ НАЛАШТУВАНЬ =======================
 
-const VERSION = '2026-12-17.11';   // версія файлу — видно в /debug і в налаштуваннях карти
+const VERSION = '2026-12-18.2';   // версія файлу — видно в /debug і в налаштуваннях карти
 const http = require('http'), fs = require('fs'), path = require('path');
 const DIR = __dirname;
 const cfg = CHANNELS_CONFIG, loc = LOCAL_CONFIG;
@@ -32689,7 +32689,7 @@ function compile(g) {
     return { kind: 'point', key, town: town || null, name: town ? key + ', ' + town : key, lat, lon, res: [makeRe(key, 2)].filter(Boolean), ...extra }; };
   const points = [
     ...Object.entries({ ...(loc.points || {}), ...(typeof USER !== 'undefined' ? USER.points : {}) }).filter(([, v]) => Array.isArray(v)).map(([raw, v]) => pt(raw, +v[0], +v[1])),
-    ...(typeof LEARN !== 'undefined' ? Object.values(LEARN.auto || {}) : []).map(a => pt(a.name + (a.town ? ' | ' + a.town : ''), a.lat, a.lon, { accO: 'навчено', src: 'навчено' })),
+    ...(typeof LEARN !== 'undefined' ? Object.values(LEARN.auto || {}) : []).map(a => { const tw = GZ.towns && GZ.towns.length ? townAt([a.lat, a.lon]) || a.town : a.town; return pt(a.name + (tw ? ' | ' + tw : ''), a.lat, a.lon, { accO: 'навчено', src: 'навчено' }); }),   // місто — за координатами зараз («…, Нікополь», а не «…, Воля»)
     ...Object.entries(loc.areas || {}).filter(([, v]) => Array.isArray(v) && v.length).map(([raw, v]) =>   // район: центр меж
       pt(raw, v.reduce((a, p) => a + +p[0], 0) / v.length, v.reduce((a, p) => a + +p[1], 0) / v.length, { area: v })),
     ...Object.entries(loc.routes || {}).filter(([, v]) => Array.isArray(v) && v.length === 2).map(([raw, v]) =>  // траса: відрізок
@@ -33044,6 +33044,8 @@ function startOverWater(tr) {
       return;
     }
   }
+  // «Нікополь → Олексіївка»: дрон назвали над самим прибережним містом — старт над водою навпроти міста, а не в його центрі
+  if (firstReal && p.acc === 'місто') { const w = waterOpposite(p, p.hrom); if (w && km(w, p) < 8) Object.assign(p, w, { label: p.label + ' — над водосховищем', acc: 'водосховище' }); return; }
   if (firstReal) return;   // перше місце далеко від води — звідки дрон з'явився, невідомо, тож не вигадуємо
   const w = waterOpposite(p, p.hrom);
   if (w) Object.assign(p, w, { label: p.label + ' — над водосховищем', acc: 'водосховище' });
@@ -33093,7 +33095,8 @@ function poiMatch(n, ctx) {
   const found = [];
   for (const p of GZ.pois) {
     if (gardens && p.n.some(x => /садок|дитсад|ясла|ясел/.test(norm(x)))) continue;   // «сади» — дачі, а не дитячий садок
-    if (!bt.every(b => /^\d+$/.test(b) ? p.toks.includes(b) : p.toks.some(x => !/^\d+$/.test(x) && (x.startsWith(b) || b.startsWith(x))))) continue;
+    // «Миколаївка» ≠ «Церква Святого Миколая»: довше слово запиту може лише трохи відрізнятись закінченням
+    if (!bt.every(b => /^\d+$/.test(b) ? p.toks.includes(b) : p.toks.some(x => !/^\d+$/.test(x) && (x.startsWith(b) || (b.startsWith(x) && b.length - x.length <= 2))))) continue;
     if (p.toks.length > 3 * bt.length + 1) continue;   // запит покриває лише дрібну частину назви — випадковий збіг
     const d = km(p, ctx); if (d < (p.g ? 6 : ctx.r >= 4 ? 8 : 15)) found.push([d, p]);
   }
@@ -33247,7 +33250,9 @@ function locate(body, isItem, ctx, hint) {
   if (!t) return { locs: [], town: null, pending: false };
   const T0 = t, res = [];
   if (VAGUE.test(t)) return { locs: [], town: null, pending: false, vague: true };
-  const placeOk = h => !/^(ринок|ринку|рынок|сквер|парк|стадион|кар.?ер|карьер)/.test(wordAfter(t, h.i, h.len)) && (!h.e.amb || /^(с|село|сел|смт|селище|селищ)$/.test(wordBefore(t, h.i)) || (isItem && h.len >= T0.length - 3));
+  // «балка Велика Кам'янка» — не село Кам'янка: перед назвою «балка/річка/…» або «Велика/Мала/Нова…», якої немає в назві села
+  const placeOk = h => !/^(балк|рички|ричка|река|озер|ставок|ставк|урочищ|кар.?ер|велика|велик|мала|малои|нова|стара|верхн|нижн)/.test(wordBefore(t, h.i)) &&
+    !/^(ринок|ринку|рынок|сквер|парк|стадион|кар.?ер|карьер)/.test(wordAfter(t, h.i, h.len)) && (!h.e.amb || /^(с|село|сел|смт|селище|селищ)$/.test(wordBefore(t, h.i)) || (isItem && h.len >= T0.length - 3));
   const tw = rankHits(hitsIn(t, GZ.towns, placeOk), t)[0];
   const lctx = tw ? tw.e : ctx;
   { // Свої точки. Якщо точка прив'язана до міста/громади, вона береться, коли це місто є в повідомленні
@@ -33397,7 +33402,7 @@ const tooFar = (a, b, type) => km(a, b) > (VMAX[type] || 200) * Math.max(Math.ab
 const SURE = new Set(['точка', 'вулиця', 'район', 'траса', 'село', 'місто', 'громада', 'центр', 'водосховище']);
 function dropOutliers(tr, dbg, unres) {
   const v = VMAX[tr.type] || 200;
-  for (let pass = 0; pass < 3 && tr.pts.length > 1; pass++) {
+  for (let pass = 0; pass < Math.min(12, tr.pts.length) && tr.pts.length > 1; pass++) {   // кілька поганих точок в одному дописі — чистимо всі, не лише перші три
     // Із двох точок, між якими «неможливий стрибок», прибираємо ту, без якої маршрут стає нормальним
     // (а не просто першу по черзі): «ЗОШ №12 → Вакулове» — прибрати Вакулове, а не школу.
     const lim = (a, b) => v * Math.max(Math.abs(a.t - b.t), 60000) / 3600e3 + 2;
@@ -33570,6 +33575,17 @@ function clean(h) {
     .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/[ \t]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim();
 }
 const chStat = {};
+// Журнал розпізнаних дописів за 3 доби — для аналізу помилок (лише текст публічних каналів і що з нього розпізнано)
+const HFILE = path.join(DIR, 'history.json');
+let HIST = {}, hDirty = false;
+(async () => { const h = await readCache(HFILE, 120000); if (h && typeof h === 'object') HIST = { ...h, ...HIST }; })();
+const histNote = (post, p) => {
+  HIST[post] = { t: p.t, text: p.text, dbg: (p.dbg || []).slice(0, 40), route: (p.tracks || []).map(tr => ({ type: tr.type, end: !!tr.end,
+    pts: tr.pts.map(q => [q.label, q.acc, +q.lat.toFixed(5), +q.lon.toFixed(5)]), doubt: (tr.doubt || []).map(q => q.label) })), at: Date.now() };
+  hDirty = true;
+};
+const histSave = () => { const lim = Date.now() - 72 * 3600e3; for (const k of Object.keys(HIST)) if (HIST[k].t < lim) delete HIST[k]; return writeCache(HFILE, HIST); };
+setInterval(() => { if (hDirty) { hDirty = false; histSave(); } }, 15 * 60000);
 // Записати допис (з веб-сторінки або з Telegram API). Повертає true, якщо щось змінилось.
 function ingest(ch, id, t, text, via) {
   const post = ch + '/' + id, old = posts.get(post);
@@ -33579,6 +33595,7 @@ function ingest(ch, id, t, text, via) {
   posts.set(post, { t, text, ch, ...parsePost(post, t, text), dirty: false, via,
     changed: old && old.text !== text ? Date.now() : (old ? old.changed : Date.now()),
     edits: (old ? old.edits || 0 : 0) + (old && old.text !== text ? 1 : 0) });
+  try { histNote(post, posts.get(post)); } catch { }
   return true;
 }
 async function poll(ch) {
@@ -34430,6 +34447,7 @@ function debugPage() {
 .l{display:flex;gap:8px;padding:3px 0;border-bottom:1px solid #26263a}.l span:first-child{flex:1;white-space:pre-wrap}.l span:last-child{flex:1;color:#9ad}
 .bad{color:#ff6b81!important}a{color:#9ad}</style><h3>Що розпізнано</h3>
 <p>Версія сервера: <b>${VERSION}</b> · Telegram API: ${apiOK() ? '<b style="color:#3ddc84">підключено</b>' : '<span class="bad">не працює</span> — ' + esc(TG.err || 'запуск…') + ' (<a href="login">вхід</a>)'} · зараз ${new Date().toLocaleTimeString('uk-UA', { timeZone: TZ })}</p>
+<p>Журнал дописів: <a href="api/history?h=2">за 2 год</a> · <a href="api/history?h=24">за добу</a> · <a href="api/history?h=72">за 3 доби</a> (${Object.keys(HIST).length} дописів)</p>
 <p>База OSM: ${gzInfo.places} н.п., ${gzInfo.streets} вулиць, ${gzInfo.pois} об'єктів${gzInfo.err ? ' · помилка: ' + esc(gzInfo.err) : ''}</p>
 <p>Межі громад: ${gzInfo.hroms || 0} з ${HROMS.length}${gzInfo.bndErr ? ' · помилка: ' + esc(gzInfo.bndErr) : ''} · Лінія водосховища: ${esc(gzInfo.river || 'немає')}</p>
 <p>Додаткові бази: GeoNames ${xInfo.geonames ? xInfo.geonames.places + ' н.п., ' + xInfo.geonames.pois + " об'єктів" : '—'}${xInfo.err.geonames ? ' <span class="bad">(' + esc(xInfo.err.geonames) + ')</span>' : ''} · Wikidata ${xInfo.wikidata ? xInfo.wikidata.places + ' н.п., ' + xInfo.wikidata.pois + " об'єктів" : '—'}${xInfo.err.wikidata ? ' <span class="bad">(' + esc(xInfo.err.wikidata) + ')</span>' : ''}</p>
@@ -34517,6 +34535,10 @@ const HANDLE = (req, res) => {
   if (p === '/api/feedback') { handleFeedback(req, res); return; }
   if (p === '/points') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); return res.end(pointsPage()); }
   if (p === '/api/points-upload') { handlePointsUpload(req, res); return; }
+  if (p === '/api/history') {   // журнал дописів: ?h=2 — за останні 2 години (до 72)
+    const h = Math.min(72, Math.max(1, +(u.searchParams.get('h') || 24))), lim = Date.now() - h * 3600e3;
+    return json(Object.entries(HIST).filter(([, v]) => v.t >= lim).sort((a, b) => b[1].t - a[1].t).map(([k, v]) => ({ post: k, time: new Date(v.t).toLocaleString('uk-UA', { timeZone: TZ }), ...v })));
+  }
   if (p === '/found.xlsx') { const b = buildFoundXlsx(); res.writeHead(200, { 'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'content-disposition': "attachment; filename*=UTF-8''" + encodeURIComponent('Знайдене автоматично ' + new Date().toISOString().slice(0, 10) + '.xlsx'), 'cache-control': 'no-store' }); return res.end(b); }
   if (p === '/unknown.xlsx') { const b = buildXlsx(); res.writeHead(200, { 'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'content-disposition': "attachment; filename*=UTF-8''" + encodeURIComponent('Невідомі місця ' + new Date().toISOString().slice(0, 10) + '.xlsx'), 'cache-control': 'no-store' }); return res.end(b); }
   if (p === '/debug') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); return res.end(debugPage()); }
@@ -34532,7 +34554,7 @@ http.createServer((req, res) => {
 let flushing = false;
 process.on('SIGTERM', async () => {   // Render зупиняє/присипляє сервіс — спершу зберегти все знайдене й вивчене
   if (flushing) return; flushing = true; log('зупинка: зберігаю кеші');
-  try { await Promise.race([Promise.allSettled([geoSave(), qSave(), writeCache(LFILE, LEARN)]), new Promise(r => setTimeout(r, 20000))]); } catch { }
+  try { await Promise.race([Promise.allSettled([geoSave(), qSave(), writeCache(LFILE, LEARN), histSave()]), new Promise(r => setTimeout(r, 20000))]); } catch { }
   process.exit(0);
 });
 process.on('uncaughtException', e => log('ПОМИЛКА', e && e.stack ? e.stack.split('\n').slice(0, 3).join(' | ') : String(e)));
