@@ -32498,7 +32498,7 @@ const LOCAL_CONFIG = {
 };
 // ======================= КІНЕЦЬ НАЛАШТУВАНЬ =======================
 
-const VERSION = '2026-12-22.5';   // версія файлу — видно в /debug і в налаштуваннях карти
+const VERSION = '2026-12-22.6';   // версія файлу — видно в /debug і в налаштуваннях карти
 const http = require('http'), fs = require('fs'), path = require('path');
 const DIR = __dirname;
 const cfg = CHANNELS_CONFIG, loc = LOCAL_CONFIG;
@@ -33717,12 +33717,35 @@ const DSFILE = path.join(DIR, 'daystat.json');
     for (const [k, v] of Object.entries(fresh)) DAYSTAT[k] = v; rDirty = true; }
   })().catch(e => { dPend = null; log('відновлення журналу: ' + e.message); });
 // Журнал, записаний до виправлення, містить ту саму ціль під десятками ключів — зливаємо записи зі спільною точкою (те саме місце в ту саму хвилину)
+// чи могла ціль долетіти з a до b за цей час (з запасом: хвилинна точність часу в каналах)
+const plausible = (a, b, type) => { const v = { missile: 1500, kab: 900 }[type] || 260; return km(a, b) <= 3 + v * Math.max(0, (b.t - a.t) + 120000) / 3600e3; };
+// Розрізати запис журналу там, де маршрут «стрибає» туди-назад (наслідок злиття двох різних цілей): різкий розворот >150° з плечима ≥12 км або неможлива швидкість
+function logSplit() {
+  let n = 0;
+  for (const [k, e] of Object.entries(EVLOG)) {
+    if (!e || !e.pts || e.pts.length < 3) continue;
+    const ps = e.pts.slice().sort((a, b) => a.t - b.t), parts = [[ps[0]]];
+    for (let i = 1; i < ps.length; i++) {
+      const cur = parts[parts.length - 1], a = cur[cur.length - 2], b = cur[cur.length - 1], c = ps[i];
+      let cut = !plausible(b, c, e.type);
+      if (!cut && a && km(a, b) >= 12 && km(b, c) >= 12) { const br = (p, q) => Math.atan2(q.lon - p.lon, q.lat - p.lat); let d = Math.abs(br(a, b) - br(b, c)) * 180 / Math.PI; if (d > 180) d = 360 - d; cut = d > 150; }
+      if (cut) parts.push([c]); else cur.push(c);
+    }
+    if (parts.length < 2) continue;
+    parts.forEach((pp, i) => { const key = i ? k + '~' + i : k; EVLOG[key] = { ...e, id: key, pts: pp, t: pp[pp.length - 1].t, t0: pp[0].t, mem: i ? [] : e.mem, num: i ? null : e.num }; });
+    n += parts.length - 1;
+  }
+  if (n) { log('журнал: розділено ' + n + ' хибно злитих маршрутів'); rDirty = true; }
+  return n;
+}
 function logDedupe() {
   const es = Object.values(EVLOG).filter(e => e && e.pts && e.pts.length).sort((a, b) => (a.t0 || a.pts[0].t) - (b.t0 || b.pts[0].t));
   const owner = new Map(); let merged = 0;
   for (const e of es) {
     const keys = e.pts.map(p => e.type + '|' + p.label + '|' + Math.round(p.t / 60000));
-    const k = keys.map(x => owner.get(x)).find(x => x && EVLOG[x] && x !== e.id);
+    // зливаємо лише «копії»: більшість точок меншого запису є в більшому (кілька шахедів однієї групи мають спільну точку, але це різні цілі)
+    const cnt = new Map(); for (const x of keys) { const o = owner.get(x); if (o && EVLOG[o] && o !== e.id) cnt.set(o, (cnt.get(o) || 0) + 1); }
+    const k = [...cnt.entries()].filter(([o, n]) => n >= Math.max(1, Math.ceil(0.6 * Math.min(keys.length, EVLOG[o].pts.length)))).sort((a, b) => b[1] - a[1]).map(x => x[0])[0];
     if (k) { const a = EVLOG[k]; const seen = new Set(a.pts.map(p => p.label + '|' + p.t));
       a.pts = a.pts.concat(e.pts.filter(p => !seen.has(p.label + '|' + p.t))).sort((x, y) => x.t - y.t).slice(-300);
       a.t = Math.max(a.t, e.t); a.count = Math.max(a.count || 1, e.count || 1); a.mem = [...new Set([...(a.mem || [k]), ...(e.mem || [e.id])])].slice(-200); if (e.status === 'active') a.status = e.status;
@@ -33731,6 +33754,7 @@ function logDedupe() {
   }
   for (const [k, e] of Object.entries(EVLOG)) for (const x of e.mem || [k]) ALIAS.set(x, k);
   if (merged) { log('журнал: злито ' + merged + ' дублікатів цілей'); rDirty = true; }
+  logSplit();
   return merged;
 }
 const isoDay = t => new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(t);
@@ -33767,7 +33791,7 @@ function numberEvents(evs) {
     const old = EVLOG[k];
     EVLOG[k] = { id: k, type: e.type, status: e.status, t: e.t, t0: old && old.t0 ? Math.min(old.t0, first(e)) : first(e), count: e.count, num: e.num, scatter: !!e.scatter,
       mem: [...new Set([...(old && old.mem || []), ...(mem || [e.id])])].slice(-200),
-      pts: (old && old.pts ? old.pts.filter(p => p.t < first(e) - 30000) : []).concat(e.pts.map(p => ({ lat: +p.lat.toFixed(5), lon: +p.lon.toFixed(5), t: p.t, label: p.label, acc: p.acc }))).slice(-300) };   // ранні точки, що вже випали з каналів, не губимо
+      pts: (old && old.pts ? (pre => pre.length && plausible(pre[pre.length - 1], e.pts[0], e.type) ? pre : [])(old.pts.filter(p => p.t < first(e) - 30000)) : []).concat(e.pts.map(p => ({ lat: +p.lat.toFixed(5), lon: +p.lon.toFixed(5), t: p.t, label: p.label, acc: p.acc }))).slice(-300) };   // ранні точки, що вже випали з каналів, не губимо
     rDirty = true; }
   for (const k of Object.keys(EVLOG)) if (EVLOG[k].t < lim) { for (const x of EVLOG[k].mem || []) if (ALIAS.get(x) === k) ALIAS.delete(x); delete EVLOG[k]; }
 }
