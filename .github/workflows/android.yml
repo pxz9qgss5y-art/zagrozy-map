@@ -1,0 +1,56 @@
+name: Android APK
+# Збирає додаток «Загрози» для Android і викладає готовий APK у Releases (тег android).
+on:
+  push:
+    paths: ['android/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: android-apk
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Ключ підпису
+        env:
+          KS_B64: ${{ secrets.KS_B64 }}
+          KS_PASS: ${{ secrets.KS_PASS }}
+        run: |
+          if [ -n "$KS_B64" ] && [ -n "$KS_PASS" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/zagrozy.jks"
+            echo "KS_PASS=$KS_PASS" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Секретів KS_B64/KS_PASS немає — APK підписано тимчасовим ключем, оновлення поверх не встановиться"
+            keytool -genkeypair -keystore "$RUNNER_TEMP/zagrozy.jks" -alias zagrozy -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass tmp-pass-123 -keypass tmp-pass-123 -dname "CN=Zagrozy, C=UA"
+            echo "KS_PASS=tmp-pass-123" >> "$GITHUB_ENV"
+          fi
+          echo "KS_FILE=$RUNNER_TEMP/zagrozy.jks" >> "$GITHUB_ENV"
+      - name: Збірка APK
+        working-directory: android
+        run: gradle assembleRelease --no-daemon --console=plain --stacktrace
+      - name: Викласти APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk Zagrozy.apk
+          gh release delete android -y --cleanup-tag || true
+          gh release create android Zagrozy.apk --target "$GITHUB_SHA" --title "Загрози для Android" \
+            --notes "Збірка $(date -u +%Y-%m-%d\ %H:%M) UTC з гілки ${GITHUB_REF_NAME}. Завантажте Zagrozy.apk на планшеті й встановіть."
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Zagrozy-apk
+          path: android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: ignore

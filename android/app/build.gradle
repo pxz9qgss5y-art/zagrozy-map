@@ -1,0 +1,40 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'ua.zagrozy.map'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'ua.zagrozy.map'
+        minSdk 26
+        targetSdk 34
+        versionCode((int) (System.currentTimeMillis().intdiv(60000L) - 29000000L))   // кожна збірка новіша за попередню
+        versionName '2.0'
+    }
+    signingConfigs {
+        release {
+            storeFile file(System.getenv('KS_FILE'))
+            storePassword System.getenv('KS_PASS')
+            keyAlias 'zagrozy'
+            keyPassword System.getenv('KS_PASS')
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
+}
+
+dependencies {
+    // MapLibre Native з рушієм Vulkan — карта малюється напряму відеокартою
+    implementation 'org.maplibre.gl:android-sdk-vulkan:13.6.1'
+}
