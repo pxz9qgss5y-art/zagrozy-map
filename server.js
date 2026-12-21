@@ -32502,7 +32502,7 @@ const LOCAL_CONFIG = {
 };
 // ======================= КІНЕЦЬ НАЛАШТУВАНЬ =======================
 
-const VERSION = '2026-12-22.20';   // версія файлу — видно в /debug і в налаштуваннях карти
+const VERSION = '2026-12-22.21';   // версія файлу — видно в /debug і в налаштуваннях карти
 const http = require('http'), fs = require('fs'), path = require('path');
 const DIR = __dirname;
 const cfg = CHANNELS_CONFIG, loc = LOCAL_CONFIG;
@@ -34713,7 +34713,8 @@ function eventsMerge() {
   for (const o of out) if (!o.nopos && o.pts.length) {
     let ps = o.pts.slice();
     while (ps.length > 1 && ps[0].acc === 'громада') ps.shift();
-    ps = ps.filter((p, i, a) => i === 0 || i === a.length - 1 || !['місто', 'громада'].includes(p.acc));
+    ps = ps.filter((p, i, a) => i === 0 || i === a.length - 1 || !['місто', 'громада'].includes(p.acc) ||
+      (p.acc === 'місто' && km(a[i - 1], p) + km(p, a[i + 1]) <= km(a[i - 1], a[i + 1]) * 1.25 + 2));   // місто на шляху лишаємо
     ps = ps.filter((p, i, a) => i === 0 || p.label !== a[i - 1].label);
     if (ps.length > 1 && ps[0].acc === 'водосховище') {
       const fr = ps.find((p, i) => i > 0 && !['громада', 'місто', 'центр', 'водосховище'].includes(p.acc));
