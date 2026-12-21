@@ -13,7 +13,7 @@ if (!files.length || !opt.out) { console.log('node tools/replay-history.js до�
 
 const clock = { t: Date.UTC(2026, 0, 1) };
 class FakeDate extends Date { constructor(...a) { if (a.length) super(...a); else super(clock.t); } static now() { return clock.t; } }
-const T = load(path.join(__dirname, '..', 'server.js'), { Date: FakeDate, exports: ['ingest', 'refreshEvents', 'compile', 'posts'] });
+const T = load(path.join(__dirname, '..', 'server.js'), { Date: FakeDate, exports: ['ingest', 'refreshEvents', 'compile', 'posts', 'HIST'] });
 
 // база місць: населені пункти (r ≥ 3) як places, відомі точки (r = 1) як об'єкти
 if (opt.gz) T.compile({ admins: [], ...JSON.parse(fs.readFileSync(opt.gz, 'utf8')) });   // з tools/gazetteer-from-live.js
@@ -31,8 +31,10 @@ console.log('дописів:', posts.length, posts.length ? new Date(posts[0].t)
 const ARCH = {}; let lastRef = 0, lastSnap = 0, n = 0;
 const snap = () => { for (const [k, e] of Object.entries(T.EVLOG)) if (e && e.pts && e.pts.length) ARCH[k] = JSON.parse(JSON.stringify(e)); };
 const refreshUntil = t => {   // щохвилини, поки є свіжі дописи (так само, як сервер оновлює загрози раз на секунду)
-  for (let m = Math.max(lastRef + 60000, t - 3 * 3600e3); m <= t; m += 60000) { clock.t = m; try { T.refreshEvents(); } catch (e) { } lastRef = m; }
-  if (t - lastSnap > 3 * 3600e3) { snap(); lastSnap = t; }
+  const st = (+opt.step || 1) * 60000;   // --step=2: оновлювати раз на 2 хв (швидше, майже без різниці)
+  for (let m = Math.max(lastRef + st, t - 3 * 3600e3); m <= t; m += st) { clock.t = m; try { T.refreshEvents(); } catch (e) { } lastRef = m; }
+  if (t - lastSnap > 3 * 3600e3) { snap(); lastSnap = t;
+    for (const [k, h] of Object.entries(T.HIST)) if (h.t < t - 12 * 3600e3) delete T.HIST[k]; }   // журнал дописів, як на сервері, не росте без меж (там — 72 год)
 };
 const t0 = Date.now();
 for (const p of posts) {
