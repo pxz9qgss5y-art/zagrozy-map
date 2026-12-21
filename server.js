@@ -1,7 +1,7 @@
 'use strict';
 // Карта повітряних загроз — Нікопольщина (один або кілька Telegram-каналів).
 // Node 18+, без залежностей. Поруч мають лежати: channels.json, local.json, public/index.html
-const VERSION = '2026-12-22.31';   // версія файлу — видно в /debug і в налаштуваннях карти
+const VERSION = '2026-12-22.32';   // версія файлу — видно в /debug і в налаштуваннях карти
 const http = require('http'), fs = require('fs'), path = require('path');
 const DIR = __dirname, rd = f => JSON.parse(fs.readFileSync(path.join(DIR, f), 'utf8'));
 const cfg = rd('channels.json'), loc = rd('local.json');
@@ -1284,7 +1284,7 @@ const thEnd = /впав|сигнал зник|відбій|збит|знищ|з�
 const END_DOWN = nre(/збит|сбит|збил|сбил|знищ|уничтож|знешкодж|обезвред|нейтраліз|нейтрализ|подавлен|придушен|заглушен|приземл/);
 const END_WATER = nre(/акватор|водосхов|(?:^| )(?:у|в) вод|(?:^| )(?:у|в) (?:дніпр|днепр|річк|реку|затон|лиман)|кахов/);
 const END_FALL = nre(/впав|упал|впала|упала|падін|паден|детонац|зник|пропал/);
-const endKindOf = t => { const x = norm(String(t || '')); return END_DOWN.test(x) ? 'down' : END_WATER.test(x) && END_FALL.test(x) ? 'water' : 'lost'; };   // «Транзит у напрямку…» — це напрямок руху, ціль ще летить
+const endKindOf = t => { const x = norm(String(t || '')); return END_DOWN.test(x) ? 'down' : END_WATER.test(x) && END_FALL.test(x) ? 'water' : /впав|упал|впала|упала|детонац/.test(x) ? 'fell' : 'lost'; };   // fell — упала на землю (без вибуху на карті)   // «Транзит у напрямку…» — це напрямок руху, ціль ще летить
 let thMemo = { k: '', v: null };
 // Одна нитка каналу = одна загроза. Склеювання інколи лишало дві «активні» загрози з однієї нитки:
 // а) канал-дзеркало (huevuy_mn) не публікує «Відбій» — його стара нитка висіла другою загрозою;

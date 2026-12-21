@@ -30,7 +30,7 @@ for (const c of cases) test(c.name, () => {
 });
 
 test('endKindOf(): як зникла ціль — для анімації', () => {
-  const k = { 'Впав в акваторії': 'water', 'Упал в воду': 'water', 'Впав у Дніпро': 'water', 'Збили над водосховищем': 'down', 'Знешкоджено': 'down', 'Сбит': 'down', 'Сигнал зник': 'lost', 'Відбій': 'lost', 'Упал в районе Каменки': 'lost' };
+  const k = { 'Впав в акваторії': 'water', 'Упал в воду': 'water', 'Впав у Дніпро': 'water', 'Збили над водосховищем': 'down', 'Знешкоджено': 'down', 'Сбит': 'down', 'Сигнал зник': 'lost', 'Відбій': 'lost', 'Упал в районе Каменки': 'fell', 'Впав з детонацією': 'fell', 'Впав': 'fell' };
   for (const [t, v] of Object.entries(k)) assert.strictEqual(T.endKindOf(t), v, t);
 });
 

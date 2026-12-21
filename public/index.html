@@ -88,7 +88,7 @@ html.app #ttl::after{content:' · Vulkan';font-size:11px;font-weight:600;color:#
 #fx .pt{position:absolute;left:-2.5px;top:-2.5px;width:5px;height:5px;border-radius:50%;background:var(--c);box-shadow:0 0 6px var(--c);opacity:0;animation:fxPt 1.2s cubic-bezier(.2,.7,.3,1) forwards}
 @keyframes fxPt{0%{opacity:1;transform:translate(0,0) scale(1)}100%{opacity:0;transform:translate(var(--dx),var(--dy)) scale(.3)}}
 /* вода */
-#fx .water .fi{animation:fxDive .9s cubic-bezier(.55,0,.9,.5) forwards}
+#fx .fell .fi,#fx .water .fi{animation:fxDive .9s cubic-bezier(.55,0,.9,.5) forwards}
 @keyframes fxDive{0%{transform:translateY(-6px) rotate(0)}30%{transform:translateY(-22px) rotate(-12deg)}100%{transform:translateY(8px) rotate(35deg) scale(.15);opacity:0}}
 #fx .sh{position:absolute;left:-16px;top:6px;width:32px;height:9px;border-radius:50%;background:rgba(0,0,0,.45);animation:fxShd .9s ease-in forwards}
 @keyframes fxShd{to{transform:scale(.2);opacity:0}}
@@ -116,6 +116,7 @@ html.app #ttl::after{content:' · Vulkan';font-size:11px;font-weight:600;color:#
 #fx .gh.out{animation:fxGo .8s ease-in forwards}
 @keyframes fxGh{from{opacity:0;transform:translate(-50%,-50%) scale(.6)}to{opacity:1;transform:translate(-50%,-50%)}}
 @keyframes fxGo{from{opacity:1}to{opacity:0}}
+.fell .pf{background:radial-gradient(closest-side,rgba(190,170,140,.55),rgba(190,170,140,0))}
 .eco #fx .pt,.eco #fx .dr,.eco #fx .rg{display:none}
 </style>
 
@@ -1823,6 +1824,8 @@ function fxEnd(e,kind,ll){if(!ll||!isFinite(ll.lat)||FX.length>12)return;const t
    for(let i=0;i<12;i++){const a=rnd(-1,1);h+=`<div class="dr" style="--dx:${(a*46).toFixed(0)}px;animation-delay:.85s"><i style="--up:${-rnd(22,52).toFixed(0)}px;animation-delay:.85s"></i></div>`}}
   else h+=`<div class="rp" style="animation-delay:.85s"></div>`;
   h+=`<div class="gh w" style="animation-delay:1.8s"><b>≈</b><span>${esc(t.n)} · впала у воду · ${tm}</span></div>`}
+ else if(kind==='fell'){h=`<div class="sh"></div>`+h+`<div class="pf" style="animation-delay:.8s"></div>`;
+  h+=`<div class="gh" style="animation-delay:1.5s"><b>×</b><span>${esc(t.n)} · впала · ${tm}</span></div>`}
  else if(kind==='down'){h+=`<div class="xl" style="--r:45deg;top:-19px;left:-17px;width:51px"></div><div class="xl" style="--r:-45deg;top:17px;left:-17px;width:51px;animation-delay:.18s,1.85s"></div><div class="pf"></div>`;
   h+=`<div class="gh" style="animation-delay:1.7s"><b>×</b><span>${esc(t.n)} · знешкоджено · ${tm}</span></div>`}
  else{if(!lite){for(let i=0;i<3;i++)h+=`<div class="rg" style="animation-delay:${i*.22}s"></div>`;
@@ -1840,7 +1843,9 @@ function fxSnap(){const m=new Map();if(!data.length)return m;try{for(const e of 
   const L=e.pts[e.pts.length-1],of=e._off||{la:0,lo:0};m.set(e.id,{e,shown:p,last:{lat:L.lat+of.la,lon:L.lon+of.lo}})}}catch{}return m}
 function fxDiff(snap,arr){if(!snap.size||document.hidden)return;const by=new Map(arr.map(e=>[e.id,e]));let n=0;
  for(const [id,o] of snap){const x=by.get(id);if(x&&x.status!=='ended')continue;if(++n>6)break;
-  const kind=x&&!x.stale&&(x.endK==='water'||x.endK==='down')?x.endK:'lost';
+  // лише справжнє завершення з каналу; зникнення id (злиття дзеркал, нове продовження нитки), «застаріла», дублікати в нитці — не анімуємо
+  if(!x||x.stale||x.closedBy==='hint'||x.closedBy==='same-thread'||!(x.endK||x.closedBy==='thread'))continue;
+  const kind=['water','down','fell'].includes(x.endK)?x.endK:'lost';
   // вода й «знешкоджено» — на точці, яку назвав канал; «сигнал зник» — там, де значок був
   fxEnd(x||o.e,kind,kind==='lost'?(o.shown||o.last):((x&&x.pts&&x.pts.length)?(()=>{const L=x.pts[x.pts.length-1],of=o.e._off||{la:0,lo:0};return{lat:L.lat+of.la,lon:L.lon+of.lo}})():o.last))}}
 function apply(arr){for(const e of arr){for(const p of e.pts||[])p.label=nice(p.label);for(const p of e.doubt||[])p.label=nice(p.label)}if(REPLAY){liveData=arr;lastOk=Date.now();try{alerts(arr,true)}catch{}return}const fxS=fxSnap();data=arr;lastOk=Date.now();
