@@ -1515,7 +1515,8 @@ function logHtml(v){
  return h+'</div>';
 }
 function sumHtml(v){
- const act=v.filter(e=>e.status!=='ended'),now=Date.now(),by={},hr={};
+ // «Всього за N год» і графіки — разом із завершеними, навіть коли завершені сховані з карти (інакше після відбою тут «0»)
+ const now=Date.now(),act=v.filter(e=>e.status!=='ended'),by={},hr={};if(!P.ended&&!REPLAY){const ids=new Set(v.map(e=>e.id));v=v.concat(data.filter(e=>e.status==='ended'&&!ids.has(e.id)&&now-e.t<P.age*60000&&P.on[e.type]!==false&&!P.hidden[e.id]&&!e.video))}
  v.forEach(e=>by[e.type]=(by[e.type]||0)+1);
  const mx=Math.max(1,...Object.values(by));
  // активність по 10-хвилинних інтервалах
@@ -1846,8 +1847,8 @@ function fxDiff(snap,arr){if(!snap.size||document.hidden)return;const by=new Map
   // лише справжнє завершення з каналу; зникнення id (злиття дзеркал, нове продовження нитки), «застаріла», дублікати в нитці — не анімуємо
   if(!x||x.stale||x.closedBy==='hint'||x.closedBy==='same-thread'||!(x.endK||x.closedBy==='thread'))continue;
   const kind=['water','down','fell'].includes(x.endK)?x.endK:'lost';
-  // вода й «знешкоджено» — на точці, яку назвав канал; «сигнал зник» — там, де значок був
-  fxEnd(x||o.e,kind,kind==='lost'?(o.shown||o.last):((x&&x.pts&&x.pts.length)?(()=>{const L=x.pts[x.pts.length-1],of=o.e._off||{la:0,lo:0};return{lat:L.lat+of.la,lon:L.lon+of.lo}})():o.last))}}
+  // усі види — на останній точці, яку назвав канал (не на розрахунковій: та може бути й за ЛБЗ)
+  fxEnd(x||o.e,kind,((x&&x.pts&&x.pts.length)?(()=>{const L=x.pts[x.pts.length-1],of=o.e._off||{la:0,lo:0};return{lat:L.lat+of.la,lon:L.lon+of.lo}})():o.last))}}
 function apply(arr){for(const e of arr){for(const p of e.pts||[])p.label=nice(p.label);for(const p of e.doubt||[])p.label=nice(p.label)}if(REPLAY){liveData=arr;lastOk=Date.now();try{alerts(arr,true)}catch{}return}const fxS=fxSnap();data=arr;lastOk=Date.now();
  if(lastOk-cacheT>20000){cacheT=lastOk;ls.set('last',{t:lastOk,d:arr})}
  if(qcId)quickCard(qcId,true);hideSplash();if(!stale)banner('');alerts();drawAll();try{fxDiff(fxS,arr)}catch{}
@@ -1864,8 +1865,14 @@ function connect(){
  pollT=setInterval(poll,3000);poll();
 }
 async function poll(){if(poll.busy&&Date.now()-poll.busy<15000)return;poll.busy=Date.now();try{const r=await fetch('api/events',{cache:'no-store',signal:TO(12000)});if(r.ok)apply(await r.json())}catch{}finally{poll.busy=0}}
+try{const u=sessionStorage.getItem('tm_updated');if(u){sessionStorage.removeItem('tm_updated');setTimeout(()=>msgT('Карту оновлено до нової версії'),2500)}}catch{}
 async function status(){
  try{const s=await(await fetch('api/status',{cache:'no-store',signal:TO(10000)})).json(),live=$('#live');
+  // нова версія карти на сервері: оновлюємось самі, коли сторінку згорнули й відкрили знову (або одразу, якщо нічого не відкрито)
+  if(s.version){if(!status.v0)status.v0=s.version;else if(s.version!==status.v0&&!status.upd){status.upd=1;
+   const go_=()=>{try{sessionStorage.setItem('tm_updated',s.version)}catch{}location.reload()};
+   document.addEventListener('visibilitychange',()=>{if(!document.hidden)go_()});
+   setTimeout(function chk(){const busy=view==='det'||view==='set'||document.querySelector('#fb.show,.mdl.show')||document.activeElement&&/INPUT|TEXTAREA/.test(document.activeElement.tagName);if(!busy)go_();else setTimeout(chk,15000)},4000)}}
   stOk=Date.now();const ok=s.health&&s.health.ok;live.className='dotl '+(ok?'ok':'bad');
   if(!REPLAY)$('#stat').textContent=(!s.channels.length?'канали не вказані':ok?'наживо · '+s.channels.length+' '+plural(s.channels.length,'канал','канали','каналів'):'⚠ не всі канали');window.__st=s;
   stale=!ok&&s.channels.length>0;
