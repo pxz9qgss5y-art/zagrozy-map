@@ -32502,7 +32502,7 @@ const LOCAL_CONFIG = {
 };
 // ======================= КІНЕЦЬ НАЛАШТУВАНЬ =======================
 
-const VERSION = '2026-12-22.17';   // версія файлу — видно в /debug і в налаштуваннях карти
+const VERSION = '2026-12-22.18';   // версія файлу — видно в /debug і в налаштуваннях карти
 const http = require('http'), fs = require('fs'), path = require('path');
 const DIR = __dirname;
 const cfg = CHANNELS_CONFIG, loc = LOCAL_CONFIG;
@@ -33388,8 +33388,9 @@ function locate(body, isItem, ctx, hint) {
   const score = o => (/^(с|село|сел|смт|селище|селищ)$/.test(wordBefore(t, o.i)) && o.e.r >= 3 ? 1000 : 0) + (inH(o) ? 100 : 0) - km(o.e, lctx);
   for (const h of ph) { h.twins = ph.filter(o => o.i === h.i && o.len === h.len && norm(o.e.name) === norm(h.e.name)); h.dup = h.twins.some(o => o !== h && score(o) > score(h)); }
   for (const h of noOverlap(ph.filter(h => !h.dup), t)) {
-    const tw = h.twins.filter(o => o !== h && km(o.e, lctx) < 40);
-    if (tw.length) h.alts = [h, ...tw].map(o => ({ ...mk(o.e), bias: curHroms.size && !inH(o) ? 3 : 0 }));
+    // однакові назви сіл (Іллінка, Вільне, Високе…): беремо всі в районі, а яке саме — вирішує маршрут (час і відстань до сусідніх точок)
+    const tw = h.twins.filter(o => o !== h && km(o.e, h.e) > 3 && (km(o.e, lctx) < 40 || inRegion(o.e)));   // те саме село з іншої бази (GeoNames) — не «інше місце»
+    if (tw.length) h.alts = [h, ...tw].map(o => ({ ...mk(o.e), bias: (curHroms.size && !inH(o) ? 3 : 0) + (o.e.src ? 4 : 0) }));   // додаткові бази — лише якщо OSM-варіант зовсім не підходить
     if (h.e.r >= 3 && res.some(r => km(r, h.e) < 8 && r.acc !== 'громада')) continue;  // уже є точніше місце в цьому місті
     res.push({ ...mk(h.e), alts: h.alts, i: h.i });
   }
@@ -33722,7 +33723,19 @@ function threadEnded(out, now) {
     if (o.status === 'ended' || o.video) continue;
     const c = th.postMap.get(String(o.id).split('#')[0]); if (!c || c.type !== o.type) continue;
     if (c.end && c.t1 >= o.t - 60000) { o.status = 'ended'; o.closedBy = 'thread'; continue; }
-    const g = by.get(c); if (g) g.push(o); else by.set(c, [o]);
+    const key = c.id + '|' + (String(o.id).split('#')[1] || '0');      // окремі цілі в одній нитці (#0, #1…) — не копії одна одної
+    const g = by.get(key); if (g) g.push(o); else by.set(key, [o]);
+  }
+  // «Шахед в бік Зорі!», «Борисівка.» — короткі вигуки без часу (huevuy_mn) поруч із загрозою, яку веде основний канал:
+  // це уточнення до неї, а не ще один шахед (інакше лічильник «бачив» 4 шахеди при 3 нитках)
+  const act = out.filter(o => o.status !== 'ended' && !o.video);
+  for (const o of act) {
+    if (th.postMap.get(String(o.id).split('#')[0]) || (o.srcs && o.srcs.length > 1) || o.pts.length > 2) continue;
+    const h = HIST[String(o.id).split('#')[0]]; if (!h || /\d{1,2}[:.]\d{2}/.test(h.text || '')) continue;
+    const l = o.pts[o.pts.length - 1]; if (!l) continue;
+    const host = act.find(x => x !== o && x.type === o.type && x.status !== 'ended' && th.postMap.get(String(x.id).split('#')[0]) &&
+      Math.abs(x.t - o.t) < 10 * 60000 && x.pts.slice(-4).some(q => km(q, l) < 25));
+    if (host) { o.status = 'ended'; o.closedBy = 'hint'; o.hintOf = host.id; }
   }
   for (const g of by.values()) if (g.length > 1) {
     g.sort((a, b) => b.t - a.t);
