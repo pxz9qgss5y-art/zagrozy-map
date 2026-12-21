@@ -89,13 +89,14 @@ function report(name, set, filter) {
 }
 const sub = g => Object.fromEntries(Object.entries(smp).filter(([, s]) => C.GROUP(s.ty) === g));
 if (opt.json) { const out = {}; for (const [n, set, f] of [['fpv', sub(1), s => !trivial(s)], ['drone', sub(0), null], ['all', smp, s => !trivial(s)]]) out[n] = rolling(set, f, opt).ev; console.log(JSON.stringify(out)); process.exit(0); }
-report('Усі типи', smp);
-report('Усі типи, без «від ЛБЗ навпроти: X → X»', smp, s => !trivial(s));
-report('Шахеди', sub(0));
-report('FPV', sub(1));
-report('FPV, без «від ЛБЗ навпроти: X → X»', sub(1), s => !trivial(s));
+const ONLY = opt.only ? String(opt.only).split(',') : null, want = n => !ONLY || ONLY.some(x => n.toLowerCase().includes(x.toLowerCase()));
+if (want('Усі типи')) report('Усі типи', smp);
+if (want('Усі типи, без «від ЛБЗ навпроти: X → X»')) report('Усі типи, без «від ЛБЗ навпроти: X → X»', smp, s => !trivial(s));
+if (want('Шахеди')) report('Шахеди', sub(0));
+if (want('FPV')) report('FPV', sub(1));
+if (want('FPV, без «від ЛБЗ навпроти: X → X»')) report('FPV, без «від ЛБЗ навпроти: X → X»', sub(1), s => !trivial(s));
 console.log('');
-motionReport('усі', smp);
+if (!ONLY || opt.motion) { motionReport('усі', smp);
 motionReport('без «від ЛБЗ навпроти»', smp, s => !trivial(s));
 motionReport('FPV', sub(1));
-motionReport('шахеди', sub(0));
+motionReport('шахеди', sub(0)); }

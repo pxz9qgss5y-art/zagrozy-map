@@ -349,14 +349,16 @@ function* trainPlacesSteps(all, o, stat) {
   yield* trainRanker(R0, items(X0, old.slice(-6000), true).filter(x => x.y >= 0));
   const ok = (x, s) => x && (x.lb === s.lb || km(x, { lat: s.y[0], lon: s.y[1] }) < 1);
   // калібрування ймовірності першого місця на налаштувальній частині
-  const ci = [[], []]; for (const it of items(X0, tu, false)) { const r = rankWith(R0, it.cands); if (r[0]) ci[stratum(it.s.la)].push({ conf: r[0].p, hit: ok(r[0], it.s) }); }
-  const pooled = makeCal(ci[0].concat(ci[1])), rcal = ci.map(x => x.length >= 15 ? makeCal(x) : pooled);
+  // окремо для кожного типу (шахеди поводяться інакше, ніж FPV) і для «від ЛБЗ навпроти»; якщо прикладів типу замало — для нього рух до місця не показуємо
+  const ci = [0, 1, 2].map(() => [[], []]); for (const it of items(X0, tu, false)) { const r = rankWith(R0, it.cands); if (r[0]) ci[GROUP(it.s.ty)][stratum(it.s.la)].push({ conf: r[0].p, hit: ok(r[0], it.s) }); }
+  const NOCAL = [{ lo: 0, p: 0, n: 0 }];
+  const rcal = ci.map(G => { const all2 = G[0].concat(G[1]); if (all2.length < 15) return [NOCAL, NOCAL]; const pooled = makeCal(all2); return G.map(x => x.length >= 15 ? makeCal(x) : pooled); });
   const z = () => ({ n: 0, t1: 0, t3: 0, a3: 0, sh: 0, shHit: 0 }), E = [0, 1, 2].map(() => ({ rk: z(), cnt: z() }));
   for (const it of items(X0, va, false)) {
     const s = it.s, g = GROUP(s.ty), r = rankWith(R0, it.cands), cnt = it.cands.filter(c => c.f[0] > 0).sort((a, b) => b.f[0] - a.f[0]);
     const put = (e, l) => { e.n++; if (ok(l[0], s)) e.t1++; if (l.slice(0, 3).some(x => ok(x, s))) e.t3++; if (l[0] && km(l[0], { lat: s.y[0], lon: s.y[1] }) < 3) e.a3++; };
     put(E[g].rk, r); put(E[g].cnt, cnt);
-    if (r[0] && calib(rcal[stratum(s.la)], r[0].p) >= PLACE_MIN) { E[g].rk.sh++; if (ok(r[0], s)) E[g].rk.shHit++; }
+    if (r[0] && calib(rcal[g][stratum(s.la)], r[0].p) >= PLACE_MIN) { E[g].rk.sh++; if (ok(r[0], s)) E[g].rk.shHit++; }
   }
   const pc = e => e.n ? { n: e.n, top1: Math.round(e.t1 / e.n * 100), top3: Math.round(e.t3 / e.n * 100), area3km: Math.round(e.a3 / e.n * 100), shown: e.sh, shownHit: e.sh ? Math.round(e.shHit / e.sh * 100) : null } : { n: 0 };
   const placeEv = E.map(e => ({ rk: pc(e.rk), cnt: pc(e.cnt) }));
@@ -374,7 +376,7 @@ function placesOf(model, ty, pts, o = {}) {
   const last = pts[pts.length - 1], prev = pts.length > 1 ? pts[pts.length - 2] : null, c = { lat: last.lat, lon: last.lon }, la = normLabel(last.label);
   if (COARSE.has(last.acc) || !la) return null;
   const q = { ty, c, la, pa: prev ? normLabel(prev.label) : '', p: null, wave: o.recent ? waveFrom(o.recent, ty, c, last.t || Date.now(), o.ev) : [], self: null };
-  const r = rankWith(model.R, candidates(model.X, q)).slice(0, 3), cl = model.rcal && model.rcal[stratum(la)];
+  const r = rankWith(model.R, candidates(model.X, q)).slice(0, 3), cl = model.rcal && model.rcal[g] && model.rcal[g][stratum(la)];
   return r.map((x, i) => ({ lb: x.lb, lat: +x.lat.toFixed(5), lon: +x.lon.toFixed(5), d: +x.d.toFixed(2), p: +(i ? x.p : calib(cl, x.p)).toFixed(2), raw: +x.p.toFixed(2) }));   // перше — відкаліброване (частка справджених), решта — частки ранжувальника
 }
 function finish(net, trusted, stat, set, T, box, alpha, cal, trustG) {
@@ -443,25 +445,31 @@ module.exports = { CFG, rankPlaces, placeModel, evaluate, transTable, transHint,
 
 // ---------- Збереження моделі між перезапусками (диск + «Збережені» Telegram, як решта кешу) ----------
 function serialize(m) {
-  if (!m || !m.net) return null;
-  const nets = (m.net.ens || [m.net]).map(n => n.L.map(l => ({ n: l.n, m: l.m, W: Array.from(l.W, x => +x.toFixed(5)), b: Array.from(l.b, x => +x.toFixed(5)) })));
-  return { v: 1, nin: NIN, nets, trusted: m.trusted, trustG: m.trustG, stat: m.stat, dens: m.dens, box: m.box, T: m.T, alpha: m.alpha, cal: m.cal, vel: m.v, pm: m.pm, at: m.at || Date.now() };
+  if (!m || (!m.net && !m.R)) return null;
+  const nets = !m.net ? [] : (m.net.ens || [m.net]).map(n => n.L.map(l => ({ n: l.n, m: l.m, W: Array.from(l.W, x => +x.toFixed(5)), b: Array.from(l.b, x => +x.toFixed(5)) })));
+  const R = m.R ? { H: m.R.H, W1: Array.from(m.R.W1, x => +x.toFixed(5)), b1: Array.from(m.R.b1, x => +x.toFixed(5)), W2: Array.from(m.R.W2, x => +x.toFixed(5)), b2: m.R.b2 } : null;
+  const X = m.X ? { T1: m.X.T1, T2: m.X.T2, P: m.X.P, D: m.X.D.map(d => Array.from(d)) } : null;
+  return { v: 2, nin: NIN, rin: RIN, nets, trusted: m.trusted, trustG: m.trustG, stat: m.stat, dens: m.dens, box: m.box, T: m.T, alpha: m.alpha, cal: m.cal, vel: m.v, pm: m.pm, at: m.at || Date.now(), R, X, rcal: m.rcal, trustP: m.trustP };
 }
 function deserialize(o) {
-  if (!o || o.v !== 1 || o.nin !== NIN || !Array.isArray(o.nets)) return null;   // інша будова мережі — модель навчиться наново
+  if (!o || o.v !== 2 || o.nin !== NIN || o.rin !== RIN || !Array.isArray(o.nets)) return null;   // інша будова мережі — модель навчиться наново
   const ens = o.nets.map(L => ({ L: L.map(l => ({ n: l.n, m: l.m, W: Float64Array.from(l.W), b: Float64Array.from(l.b) })) }));
-  return { net: { ens }, trusted: o.trusted, trustG: o.trustG, stat: o.stat, dens: o.dens || {}, box: o.box, T: o.T || {}, alpha: o.alpha, cal: o.cal, v: o.vel, pm: o.pm, at: o.at };
+  const R = o.R ? { H: o.R.H, W1: Float64Array.from(o.R.W1), b1: Float64Array.from(o.R.b1), W2: Float64Array.from(o.R.W2), b2: o.R.b2 } : null;
+  const X = o.X ? { T1: o.X.T1, T2: o.X.T2, P: o.X.P, Pl: o.X.P.map(x => Object.values(x)), D: o.X.D.map(d => Float64Array.from(d)) } : null;
+  return { net: ens.length ? { ens } : null, trusted: o.trusted, trustG: o.trustG, stat: o.stat, dens: o.dens || {}, box: o.box, T: o.T || {}, alpha: o.alpha, cal: o.cal, v: o.vel, pm: o.pm, at: o.at, R, X, rcal: o.rcal, trustP: o.trustP };
 }
 // Похибка вже наявної моделі на найновіших перельотах — щоб нова версія замінила стару лише тоді, коли вгадує не гірше.
 // Стара модель могла вчитись на частині цих перельотів, тож порівняння навіть трохи на її користь (обережно).
 function scoreOn(m, samples, o = {}) {
-  if (!m || !m.net) return null;
-  const all = Object.values(samples).sort((a, b) => a.t - b.t), va = all.slice(Math.floor(all.length * 0.8));
-  const set = va.map(s => prep(s, m.box, m.T, false, all)).filter(s => !m.trustG || m.trustG[s.g]);
-  if (set.length < 10) return null;
-  const e = evaluate(m.net, set, m.alpha); return { err: e.nn.err, hit: e.nn.hit, n: e.nn.n };
+  if (!m) return null;
+  const all = Object.values(samples).sort((a, b) => a.t - b.t), va = all.slice(Math.floor(all.length * 0.8)), out = {};
+  if (m.net) { const set = va.map(s => prep(s, m.box, m.T, false, all)).filter(s => !m.trustG || m.trustG[s.g]);
+    if (set.length >= 10) { const e = evaluate(m.net, set, m.alpha); Object.assign(out, { err: e.nn.err, hit: e.nn.hit, n: e.nn.n }); } }
+  if (m.R && m.X) { let n = 0, h = 0; for (const s of va) { const r = rankWith(m.R, candidates(m.X, sq(s, all, false))); n++; if (r[0] && (r[0].lb === s.lb || km(r[0], { lat: s.y[0], lon: s.y[1] }) < 1)) h++; }
+    if (n >= 10) out.p1 = Math.round(h / n * 100); }
+  return Object.keys(out).length ? out : null;
 }
-module.exports.serialize = serialize; module.exports.deserialize = deserialize; module.exports.scoreOn = scoreOn;
+module.exports.placesOf = placesOf; module.exports.serialize = serialize; module.exports.deserialize = deserialize; module.exports.scoreOn = scoreOn;
 
 // ===================== Ранжування наступних місць (друга нейромережа) =====================
 // На історії каналу простий лічильник «звідси летіли туди» вгадує наступне місце краще, ніж напрямок мережі курсу.

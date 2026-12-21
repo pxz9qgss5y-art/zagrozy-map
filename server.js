@@ -2149,12 +2149,15 @@ async function courseTrain(force) {
   try {
     const set = {}; for (const [k, v] of Object.entries(CSMP)) if (!CBAD[k]) set[k] = v;
     const m = await CRS.trainModelAsync(set, CBOX, { max: 6000 }); cTrainedN = n; m.at = Date.now();
-    const ev = m.stat.ev && m.stat.ev.nn, mine = ev && ev.n ? { err: ev.err, hit: ev.hit, n: ev.n } : null, old = cModel && cModel.trusted ? CRS.scoreOn(cModel, set) : null;
-    const ok = !old || !m.trusted ? !!m.trusted || !cModel || !cModel.trusted : (mine && mine.err <= old.err + 2);
-    CHIST.unshift({ at: m.at, n: Object.keys(set).length, ok: !!ok, trusted: !!m.trusted, trustG: m.trustG, err: mine && mine.err, hit: mine && mine.hit, oldErr: old && old.err, why: m.stat.why || '' });
+    const ev = m.stat.ev && m.stat.ev.nn, pl = (m.stat.places || []).map(x => x.rk).filter(x => x && x.n), pn = pl.reduce((a, x) => a + x.n, 0);
+    const mine = { err: ev && ev.n ? ev.err : null, hit: ev && ev.n ? ev.hit : null, p1: pn ? Math.round(pl.reduce((a, x) => a + x.top1 * x.n, 0) / pn) : null };
+    const old = cModel ? CRS.scoreOn(cModel, set) : null;
+    // не гірша: похибка напрямку не більша ніж на 2°, частка вгаданих наступних місць не менша ніж на 2 пункти
+    const ok = !old || ((old.err == null || mine.err == null || !m.trusted || mine.err <= old.err + 2) && (old.p1 == null || mine.p1 == null || mine.p1 >= old.p1 - 2));
+    CHIST.unshift({ at: m.at, n: Object.keys(set).length, ok: !!ok, trusted: !!m.trusted, trustG: m.trustG, trustP: m.trustP, err: mine.err, hit: mine.hit, p1: mine.p1, oldErr: old && old.err, oldP1: old && old.p1, why: m.stat.why || '' });
     CHIST = CHIST.slice(0, 30);
     if (ok) { cModel = m; cVer++; cCache.clear(); writeCache(CMFILE, { model: CRS.serialize(m), hist: CHIST }); }
-    log('курс: ' + (ok ? 'нова версія мережі' : 'нова версія гірша — лишається попередня') + ' · ' + JSON.stringify({ n: Object.keys(set).length, trusted: m.trusted, trustG: m.trustG, err: mine && mine.err, oldErr: old && old.err, why: m.stat.why }));
+    log('курс: ' + (ok ? 'нова версія мережі' : 'нова версія гірша — лишається попередня') + ' · ' + JSON.stringify({ n: Object.keys(set).length, trusted: m.trusted, trustG: m.trustG, trustP: m.trustP, ...mine, old, why: m.stat.why }));
   } catch (e) { log('курс: навчання', e.message); } finally { cBusy = false; }
 }
 CACHE_GET[CMFILE] = () => ({ model: CRS.serialize(cModel), hist: CHIST });
@@ -2175,7 +2178,7 @@ function courseLog(e, v) {
     CPEND.delete(e.id);
   }
   if (v && !CPEND.has(e.id)) {
-    let top = []; try { if (cModel && cModel.pm) { const r = CRS.predictOne(cModel, e.type, [{ lat: last.lat, lon: last.lon, t: last.t }], last.label); top = CRS.rankPlaces(cModel.pm, cModel.T, e.type, last, CRS.normLabel(last.label), r.p).map(x => ({ lb: x.lb, lat: +x.lat.toFixed(5), lon: +x.lon.toFixed(5), p: Math.round(x.p * 100) })); } } catch { }
+    let top = []; try { top = (v.next || CRS.placesOf(cModel, e.type, e.pts) || []).map((x, i) => ({ lb: x.lb, lat: x.lat, lon: x.lon, p: Math.round((i ? x.raw : x.p) * 100) })); } catch { }
     CPEND.set(e.id, { id: e.id, ty: e.type, t: last.t, lat: last.lat, lon: last.lon, label: String(last.label || ''), brg: v.brg, conf: v.conf, top, at: Date.now() });
   }
   if (CPEND.size > 300) for (const [k, x] of CPEND) if (Date.now() - x.at > 3600e3) CPEND.delete(k);
@@ -2183,10 +2186,15 @@ function courseLog(e, v) {
 // ймовірний курс для активної цілі (шахед або FPV); null — курсу немає (замало даних, низька впевненість, неточне місце)
 function courseFor(e) {
   const last = e.pts[e.pts.length - 1]; if (!last || Date.now() - last.t > 30 * 60000) return null;
-  const sig = e.type + '|' + e.pts.length + '|' + last.t + '|' + last.lat + '|' + last.lon + '|' + cVer + '|' + cRecVer, c = cCache.get(e.id);
+  const sig = e.type + '|' + e.pts.length + '|' + last.t + '|' + last.lat + '|' + last.lon + '|' + cVer + '|' + cRecVer + '|' + (e.toward ? e.toward.label + e.toward.t : ''), c = cCache.get(e.id);
   if (c && c.sig === sig) return c.v;
   const own = new Set(e.pts.map(p => +p.lat.toFixed(5) + '|' + +p.lon.toFixed(5) + '|' + p.t));
   let v = null; try { v = CRS.courseOf(cModel, e.type, e.pts, { recent: cRecent, ev: own }); } catch (x) { log('курс', x.message); }
+  // канал сам написав напрямок («курсом на …», «в бік …») після останньої точки — це сильніше за будь-який прогноз
+  const tw = e.toward;
+  if (tw && tw.lat != null && !tw.transit && (!tw.t || tw.t >= last.t - 60000)) { const d = km(last, tw), g = CRS.GROUP(e.type), lim = g === 0 ? 10 : g === 1 ? 2.5 : 4;
+    if (d >= 0.3) { const pt = d <= lim ? { lat: tw.lat, lon: tw.lon } : CRS.dest(last, CRS.brg(last, tw), lim);
+      v = { src: 'toward', path: [[+last.lat.toFixed(5), +last.lon.toFixed(5)], [+pt.lat.toFixed(5), +pt.lon.toFixed(5)]], conf: null, brg: Math.round(CRS.brg(last, tw)), toward: tw.label, next: v && v.next, at: last.t, ...(v && v.v ? { v: v.v } : {}) }; } }
   try { courseLog(e, v); } catch { }
   if (cCache.size > 500) cCache.clear(); cCache.set(e.id, { sig, v }); return v;
 }
@@ -2216,13 +2224,14 @@ function courseLive(days = 7) {   // точність наживо: прогно
   return out;
 }
 function courseAsk(ty, q) {   // «звідки — куди»: що мережа очікує від названого місця
-  const m = cModel; if (!m || !m.net || !m.pm) return { err: 'мережа ще не навчена' };
+  const m = cModel; if (!m || !m.X || !m.R) return { err: 'мережа ще не навчена' };
   const g = CRS.GROUP(ty), nq = CRS.normLabel(q); if (!nq) return { err: 'введіть назву місця' };
-  const cands = (m.pm.P[g] || []).filter(x => x.lb.includes(nq)).sort((a, b) => b.n - a.n || a.lb.length - b.lb.length);
+  const cands = (m.X.Pl[g] || []).filter(x => x.lb.includes(nq)).sort((a, b) => b.n - a.n || a.lb.length - b.lb.length);
   const from = cands[0]; if (!from) return { err: 'мережа ще не бачила «' + q + '» для цього типу' };
-  const r = CRS.predictOne(m, ty, [{ lat: from.lat, lon: from.lon, t: Date.now() }], from.lb), top = CRS.rankPlaces(m.pm, m.T, ty, from, from.lb, r.p, 5);
-  const tr = m.T[g + '|' + from.lb] || {}, tot = Object.values(tr).reduce((a, v) => a + v.n, 0);
-  return { from: from.lb, seen: from.n, brg: Math.round(r.brg), conf: Math.round(r.conf * 100), near: r.near, top: top.map(x => ({ lb: x.lb, p: Math.round(x.p * 100), km: +x.d.toFixed(1) })),
+  const top = CRS.placesOf({ ...m, trustP: null }, ty, [{ lat: from.lat, lon: from.lon, t: Date.now(), label: from.lb, acc: 'точка' }], { recent: cRecent }) || [];
+  const r = m.net ? CRS.predictOne(m, ty, [{ lat: from.lat, lon: from.lon, t: Date.now() }], from.lb) : null;
+  const tr = m.X.T1[g + '|' + from.lb] || {}, tot = Object.values(tr).reduce((a, v) => a + v.n, 0);
+  return { from: from.lb, seen: from.n, brg: r ? Math.round(r.brg) : (top[0] ? Math.round(CRS.brg(from, top[0])) : 0), conf: top[0] ? Math.round(top[0].p * 100) : r ? Math.round(r.conf * 100) : 0, top: top.map((x, i) => ({ lb: x.lb, p: Math.round((i ? x.raw : x.p) * 100), km: +x.d.toFixed(1) })),
     counter: Object.entries(tr).sort((a, b) => b[1].n - a[1].n).slice(0, 5).map(([lb, v]) => ({ lb, n: v.n, p: Math.round(v.n / tot * 100) })) };
 }
 async function handleNejronka(req, res, u) {
@@ -2247,7 +2256,7 @@ function nejPage(u, msg) {
   const liveRows = Object.entries(live).map(([k, o]) => `<tr><td>${CTN[k] || k}</td><td>${o.n}</td><td>${deg(o.err)}</td><td>${pct(o.hit)}</td><td>${pct(o.place)}</td><td>${o.bad}</td></tr>`).join('') || '<tr><td colspan="6" class="mu">ще немає перевірених прогнозів</td></tr>';
   const histRows = CHIST.map(h => `<tr><td>${hm2(h.at)}</td><td>${h.n}</td><td>${h.ok ? '<b class="ok">прийнято</b>' : '<span class="bad">відхилено</span>'}</td><td>${deg(h.err)}</td><td>${deg(h.oldErr)}</td><td class="mu">${esc(h.why || '')}</td></tr>`).join('') || '<tr><td colspan="6" class="mu">ще не навчалась</td></tr>';
   const form = (act, k, label, cls = '') => `<form method="post" class="inl"><input type="hidden" name="act" value="${act}"><input type="hidden" name="k" value="${esc(k)}"><input type="hidden" name="key" class="kf"><button class="${cls}">${label}</button></form>`;
-  const logRows = CLOG.slice(0, 80).map(x => `<tr class="${x.hit ? '' : 'miss'}"><td>${hm2(x.t)}</td><td>${CTN[x.ty] || x.ty}</td><td>${esc(x.label)}</td><td>${dirName(x.brg)} · ${Math.round(x.conf * 100)}%<br><small class="mu">${(x.top || []).map(t => esc(t.lb) + ' ' + t.p + '%').join(' · ')}</small></td><td>${esc(x.next || '')}</td><td>${deg(x.err)} ${x.hit ? '✓' : '✗'}${x.place ? ' · місце ✓' : ''}</td><td>${CBAD[x.key] ? '<span class="bad">вилучено</span> ' + form('unbad', x.key, 'Повернути') : form('bad', x.key, 'Хибний переліт', 'warn')}</td></tr>`).join('') || '<tr><td colspan="7" class="mu">ще немає — прогнози з’являться, коли канали писатимуть про шахеди й FPV</td></tr>';
+  const logRows = CLOG.slice(0, 80).map(x => `<tr class="${x.hit ? '' : 'miss'}"><td>${hm2(x.t)}</td><td>${CTN[x.ty] || x.ty}</td><td>${esc(x.label)}</td><td>${dirName(x.brg)} · ${x.conf == null ? 'за каналом' : Math.round(x.conf * 100) + '%'}<br><small class="mu">${(x.top || []).map(t => esc(t.lb) + ' ' + t.p + '%').join(' · ')}</small></td><td>${esc(x.next || '')}</td><td>${deg(x.err)} ${x.hit ? '✓' : '✗'}${x.place ? ' · місце ✓' : ''}</td><td>${CBAD[x.key] ? '<span class="bad">вилучено</span> ' + form('unbad', x.key, 'Повернути') : form('bad', x.key, 'Хибний переліт', 'warn')}</td></tr>`).join('') || '<tr><td colspan="7" class="mu">ще немає — прогнози з’являться, коли канали писатимуть про шахеди й FPV</td></tr>';
   const badRows = Object.entries(CBAD).slice(-50).reverse().map(([k, x]) => `<tr><td>${hm2(x.at)}</td><td>${esc(k.replace(/\|\d+/g, ''))}</td><td>${form('unbad', k, 'Повернути')}</td></tr>`).join('');
   let ask = ''; if (q) { const a = courseAsk(ty, q);
     ask = a.err ? `<p class="bad">${esc(a.err)}</p>` : `<p>Від <b>${esc(a.from)}</b> (мережа бачила ${a.seen} перельотів сюди) ${CTN[ty]} найімовірніше летить на <b>${dirName(a.brg)}</b>, впевненість ${a.conf}%.</p>

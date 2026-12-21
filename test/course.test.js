@@ -156,3 +156,15 @@ test('адмін-панель: сторінка, живий журнал про�
   assert.match(T.courseAsk('fpv', 'неіснуюче-місце').err, /ще не бачила/);
   assert.strictEqual(T.adminOK('будь-що'), false, 'без ADMIN_KEY дії заборонені');
 });
+
+test('канал сам написав напрямок («курсом на …») — значок рухається туди, навіть без навченої мережі', () => {
+  const T = require('./harness').load(), now = Date.now();
+  const e = { id: 'tw', type: 'drone', status: 'active', pts: [{ lat: 47.40, lon: 34.30, t: now - 60000, label: 'Точка', acc: 'село' }],
+    toward: { label: 'Марганець', lat: 47.648, lon: 34.616, transit: false, t: now - 30000 } };
+  const c = T.courseFor(e);
+  assert.ok(c && c.src === 'toward', JSON.stringify(c));
+  assert.ok(T.CRS.angD(c.brg, T.CRS.brg(e.pts[0], e.toward)) < 1);
+  const end = { lat: c.path[1][0], lon: c.path[1][1] };
+  assert.ok(T.CRS.km(e.pts[0], end) <= 10.01, 'не далі 10 км від точки з каналу');
+  assert.strictEqual(T.courseFor({ ...e, id: 'tw2', toward: { ...e.toward, transit: true } }), null, 'транзит (за межі району) — без курсу');
+});
