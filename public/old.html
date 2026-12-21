@@ -1,0 +1,1248 @@
+<!doctype html>
+<html lang="uk"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Загрози">
+<meta name="theme-color" content="#04060b">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<title>Нікопольщина — загрози</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{
+ --bg:#04060b;--p1:rgba(12,15,24,.74);--p2:rgba(22,26,38,.86);--p3:rgba(255,255,255,.045);
+ --line:rgba(255,255,255,.075);--line2:rgba(255,255,255,.14);--tx:#eef0f7;--mu:#8b90a7;--mu2:#5a5f75;
+ --calm:#2fd27a;--warn:#ffb020;--hot:#ff3d5a;--acc:#6d7bff;--acc2:#a78bff;--pred:#b78cff;
+ --ease:cubic-bezier(.2,.8,.2,1);--spring:cubic-bezier(.34,1.45,.5,1);--out:cubic-bezier(.16,1,.3,1);
+ --top:env(safe-area-inset-top);--bot:env(safe-area-inset-bottom);--r:22px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;margin:0}
+html,body{height:100%;background:var(--bg);color:var(--tx);font:15px/1.38 -apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display",system-ui,sans-serif;
+ overflow:hidden;-webkit-font-smoothing:antialiased;overscroll-behavior:none;user-select:none;-webkit-user-select:none}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.num{font-variant-numeric:tabular-nums}
+.glass{background:var(--p1);-webkit-backdrop-filter:blur(24px) saturate(1.7);backdrop-filter:blur(24px) saturate(1.7);border:1px solid var(--line);
+ box-shadow:0 10px 30px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.05)}
+
+/* ---------- Заставка ---------- */
+#splash{position:fixed;inset:0;z-index:5000;display:grid;place-items:center;background:radial-gradient(120% 80% at 50% 40%,#0b1224 0,#04060b 60%);transition:opacity .7s var(--ease),visibility .7s}
+#splash.out{opacity:0;visibility:hidden}
+.sp{display:flex;flex-direction:column;align-items:center;gap:22px}
+.radar{width:150px;height:150px;border-radius:50%;position:relative;border:1px solid rgba(109,123,255,.35);
+ background:radial-gradient(circle,rgba(109,123,255,.16) 0,transparent 68%),repeating-radial-gradient(circle,transparent 0 24px,rgba(109,123,255,.14) 24px 25px)}
+.radar::before{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,rgba(130,150,255,.55),transparent 22%);animation:spin 2.2s linear infinite}
+.radar::after{content:"";position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px;border-radius:50%;background:#aab4ff;box-shadow:0 0 18px #8d9bff}
+.radar i{position:absolute;width:7px;height:7px;border-radius:50%;background:var(--hot);box-shadow:0 0 12px var(--hot);animation:blip 2.2s infinite}
+.radar i:nth-child(1){left:28%;top:30%;animation-delay:.3s}.radar i:nth-child(2){left:66%;top:58%;animation-delay:1.1s;background:var(--warn);box-shadow:0 0 12px var(--warn)}
+@keyframes blip{0%,100%{opacity:0;transform:scale(.4)}15%{opacity:1;transform:scale(1.2)}60%{opacity:.2}}
+.sp b{font-size:24px;font-weight:800;letter-spacing:-.6px;background:linear-gradient(90deg,#fff,#aab4ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.sp small{color:var(--mu);font-size:13px;letter-spacing:.3px;margin-top:-14px}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ---------- Карта ---------- */
+#map{position:fixed;inset:0;background:#070a12}
+.t-dark{filter:invert(1) hue-rotate(190deg) brightness(.74) contrast(1.08) saturate(.4)}
+.t-vdark{filter:invert(1) hue-rotate(185deg) brightness(.82) contrast(1.05) saturate(.55)}
+.t-sat{filter:brightness(.72) saturate(.85) contrast(1.05)}
+#vign{position:fixed;inset:0;pointer-events:none;z-index:400;background:radial-gradient(130% 90% at 50% 45%,transparent 55%,rgba(2,4,9,.55) 100%)}
+.leaflet-control-attribution{background:rgba(0,0,0,.35)!important;color:#6b6f82!important;font-size:9px!important;margin-bottom:calc(var(--bot) + 182px)!important}
+.leaflet-control-attribution a{color:#8a8fa5!important}
+.leaflet-tooltip{background:var(--p2);color:var(--tx);border:1px solid var(--line2);border-radius:10px;font-size:12.5px;box-shadow:0 6px 20px rgba(0,0,0,.4);padding:5px 9px}
+.leaflet-tooltip::before{display:none}
+.hl{background:none!important;border:0!important;box-shadow:none!important;color:rgba(255,255,255,.34)!important;font-size:10px!important;font-weight:700;letter-spacing:.8px;
+ text-transform:uppercase;text-shadow:0 1px 3px #000,0 0 8px #000;white-space:nowrap;transition:color .5s}
+.hl.hot{color:#ff8a9c!important;text-shadow:0 0 10px rgba(255,61,90,.8),0 1px 3px #000}
+
+/* ---------- Верхня панель ---------- */
+#hud{position:fixed;left:10px;right:10px;top:calc(var(--top) + 8px);z-index:1000;display:flex;gap:8px;align-items:center;animation:drop .8s .2s var(--out) both}
+@keyframes drop{from{transform:translateY(-36px);opacity:0}}
+.cap{display:flex;align-items:center;gap:10px;height:50px;padding:0 14px 0 12px;border-radius:25px;flex:1;min-width:0}
+.cap .tx{min-width:0;display:flex;flex-direction:column;line-height:1.15}
+.cap b{font-weight:750;font-size:16px;letter-spacing:-.3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cap small{color:var(--mu);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cap .clk{margin-left:auto;font-weight:700;font-size:15px;letter-spacing:.2px;color:#cfd3e6}
+.dotl{width:10px;height:10px;border-radius:50%;background:var(--mu2);flex:none;position:relative}
+.dotl.ok{background:var(--calm)}.dotl.ok::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:2px solid var(--calm);animation:ring 2s infinite}
+.dotl.bad{background:var(--hot)}
+@keyframes ring{from{transform:scale(.6);opacity:1}to{transform:scale(2.3);opacity:0}}
+.ib{width:50px;height:50px;border-radius:25px;display:grid;place-items:center;flex:none;position:relative;transition:transform .3s var(--spring),background .35s,border-color .35s,color .35s}
+.ib:active{transform:scale(.86)}
+.ib.on{background:rgba(109,123,255,.32);border-color:rgba(140,152,255,.6)}
+#predBtn.on{background:rgba(183,140,255,.3);border-color:rgba(183,140,255,.65);color:#e7dcff}
+#predBtn.on::after{content:"";position:absolute;inset:-1px;border-radius:inherit;border:1.5px solid var(--pred);animation:ring 2.4s infinite;opacity:.6}
+
+/* ---------- Рівень небезпеки ---------- */
+#lvl{position:fixed;left:10px;right:10px;top:calc(var(--top) + 66px);z-index:999;height:40px;border-radius:20px;display:flex;align-items:center;gap:10px;padding:0 6px 0 8px;
+ animation:drop .8s .3s var(--out) both;overflow:hidden;transition:background .6s,border-color .6s}
+#lvl .ico{width:28px;height:28px;border-radius:14px;display:grid;place-items:center;flex:none;background:color-mix(in srgb,var(--lc) 24%,transparent);color:var(--lc)}
+#lvl .ico svg{width:16px;height:16px}
+#lvl .lt{font-size:12px;font-weight:800;letter-spacing:1px;color:var(--lc);flex:none}
+#lvl .ld{font-size:13px;color:#cfd3e6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
+#lvl .go{height:28px;padding:0 11px;border-radius:14px;background:rgba(255,255,255,.08);font-size:12.5px;font-weight:650;flex:none}
+#lvl.l1{--lc:var(--calm)}#lvl.l2{--lc:var(--warn)}
+#lvl.l3{--lc:#fff;background:linear-gradient(90deg,rgba(255,61,90,.92),rgba(220,30,70,.86));border-color:rgba(255,120,140,.5)}
+#lvl.l3 .ld{color:#fff}#lvl.l3 .ico{background:rgba(255,255,255,.22)}
+#lvl.l3::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.22),transparent);transform:translateX(-100%);animation:sweep 2.4s infinite}
+@keyframes sweep{to{transform:translateX(100%)}}
+#lvl.l2 .ico{animation:pulse 1.6s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 6px color-mix(in srgb,var(--lc) 0%,transparent),0 0 0 0 transparent;transform:scale(1.08)}}
+
+/* ---------- Фільтри ---------- */
+#chips{position:fixed;left:0;right:0;top:calc(var(--top) + 114px);z-index:998;display:flex;gap:7px;overflow-x:auto;padding:0 10px 8px;scrollbar-width:none;
+ animation:drop .8s .38s var(--out) both;mask-image:linear-gradient(90deg,transparent,#000 10px,#000 calc(100% - 18px),transparent)}
+#chips::-webkit-scrollbar{display:none}
+.chip{flex:none;display:flex;align-items:center;gap:7px;height:32px;padding:0 12px 0 9px;border-radius:16px;font-size:13px;font-weight:600;transition:all .35s var(--ease)}
+.chip .cc{width:18px;height:18px;display:grid;place-items:center}
+.chip .cc svg{width:15px;height:15px;fill:var(--c);stroke:var(--c)}
+.chip .cn{min-width:18px;height:18px;border-radius:9px;background:var(--c);color:#06070b;font-size:11px;font-weight:800;display:none;place-items:center;padding:0 5px}
+.chip.has .cn{display:grid}
+.chip.off{opacity:.4}.chip.off .cc svg{fill:none}
+.chip:active{transform:scale(.93)}
+#banner{position:fixed;left:10px;right:10px;top:calc(var(--top) + 156px);z-index:1001;border-radius:14px;padding:10px 14px;font-size:13px;display:none;
+ background:rgba(120,30,45,.9);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+#banner.show{display:block;animation:drop .45s var(--ease)}
+#banner.info{background:rgba(28,52,104,.92)}
+#qc{position:fixed;left:10px;right:10px;top:calc(var(--top) + 104px);z-index:1002;max-width:430px;margin:0 auto;border-radius:18px;padding:12px 14px;background:rgba(16,18,26,.93);border:1px solid var(--line2);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);color:var(--tx);display:none;box-shadow:0 12px 32px rgba(0,0,0,.5)}
+#qc.show{display:block;animation:drop .35s var(--ease)}
+#qc .qh{display:flex;align-items:center;gap:9px;font-weight:800;font-size:15px;line-height:1.2}
+#qc .qh small{font-weight:600;color:var(--mu)}
+#qc .qi{width:30px;height:30px;flex:none;border-radius:50%;display:grid;place-items:center;color:var(--c);background:rgba(0,0,0,.35);box-shadow:inset 0 0 0 2px var(--c)}
+#qc .qi svg{width:18px;height:18px}
+#qc .qx{margin-left:auto;flex:none;background:none;border:0;color:var(--mu);font-size:18px;padding:2px 6px;cursor:pointer}
+#qc .qr{display:flex;flex-wrap:wrap;gap:5px 12px;margin-top:8px;font-size:13px;color:var(--mu)}
+#qc .qr b{color:var(--tx)}
+#qc .qs{display:inline-flex;align-items:center;gap:6px;color:var(--tx)}#qc .qs i{width:7px;height:7px;border-radius:50%;background:#3ddc84}#qc .qs.q i{background:#f5b942}#qc .qs.e i{background:#888}
+#qc .qm{display:block;width:100%;margin-top:10px;padding:9px;border-radius:12px;border:1px solid var(--line2);background:rgba(255,255,255,.06);color:var(--tx);font:inherit;font-weight:700;font-size:13px;cursor:pointer}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:7px 14px;font-size:13px;padding:4px 6px}.kv small{color:var(--mu);font-size:13px}.kv b{text-align:right;font-weight:600}
+.leaflet-tooltip.peta{background:rgba(16,18,26,.9);color:#ffd59a;border:1px solid rgba(255,255,255,.18);border-radius:10px;font-weight:700;font-size:11px;padding:2px 7px;box-shadow:none}.leaflet-tooltip.peta:before{display:none}
+
+/* ---------- Шторка ---------- */
+#sheet{position:fixed;left:0;right:0;bottom:0;height:calc(100% - var(--top) - 64px);z-index:1002;border-radius:28px 28px 0 0;border-bottom:0;
+ display:flex;flex-direction:column;transform:translateY(calc(100% - 176px));will-change:transform;box-shadow:0 -14px 50px rgba(0,0,0,.55);background:rgba(10,13,21,.84)}
+#sheet.anim{transition:transform .6s var(--spring)}
+#grab{padding:9px 0 2px;touch-action:none;cursor:grab}
+#grab span{display:block;width:38px;height:5px;border-radius:3px;background:var(--line2);margin:0 auto}
+#views{position:relative;flex:1;overflow:hidden;overflow:clip}
+#sheet{overflow:hidden;overflow:clip}
+.view{position:absolute;inset:0;display:flex;flex-direction:column;transition:transform .5s var(--out),opacity .4s var(--ease),filter .5s}
+.view.r{transform:translateX(104%);opacity:0;pointer-events:none}
+.view.l{transform:translateX(-26%) scale(.96);opacity:0;pointer-events:none;filter:blur(2px)}
+.vh{display:flex;align-items:center;gap:10px;padding:4px 16px 8px;touch-action:none}
+.vh h2{font-size:21px;font-weight:780;letter-spacing:-.5px;flex:1}
+.back{width:36px;height:36px;border-radius:18px;display:grid;place-items:center;background:var(--p2);border:1px solid var(--line)}
+.scroll{overflow-y:auto;flex:1;padding:0 12px calc(var(--bot) + 20px);-webkit-overflow-scrolling:touch;overflow-x:hidden}
+.head{display:flex;align-items:center;gap:12px;padding:2px 16px 10px;touch-action:none}
+.big{display:flex;align-items:baseline;gap:8px;flex:1;min-width:0}
+.big .n{font-size:34px;font-weight:820;letter-spacing:-1.4px;line-height:1;transition:color .5s}
+.big .n.hot{color:var(--hot);text-shadow:0 0 24px rgba(255,61,90,.45)}
+.big .t{color:var(--mu);font-size:14px;white-space:nowrap}
+.tabs{display:flex;background:rgba(255,255,255,.06);border-radius:12px;padding:3px;position:relative;flex:none}
+.tabs button{position:relative;z-index:1;padding:6px 11px;font-size:13px;font-weight:650;color:var(--mu);transition:color .3s}
+.tabs button.on{color:var(--tx)}
+.tabs .ind{position:absolute;top:3px;bottom:3px;border-radius:9px;background:rgba(255,255,255,.13);transition:left .45s var(--spring),width .45s var(--spring)}
+.sec{font-size:11.5px;font-weight:750;letter-spacing:.9px;text-transform:uppercase;color:var(--mu2);margin:16px 6px 8px;display:flex;align-items:center;gap:8px}
+.sec::after{content:"";flex:1;height:1px;background:var(--line)}
+
+/* ---------- Картки ---------- */
+.card{display:flex;gap:12px;width:100%;text-align:left;align-items:center;padding:12px 12px 12px 12px;border-radius:20px;margin-bottom:8px;position:relative;overflow:hidden;
+ background:linear-gradient(135deg,color-mix(in srgb,var(--c) 9%,transparent),rgba(255,255,255,.025) 55%);border:1px solid var(--line);
+ transition:transform .3s var(--spring),background .3s,opacity .4s}
+.card::before{content:"";position:absolute;left:0;top:14px;bottom:14px;width:3px;border-radius:0 3px 3px 0;background:var(--c);box-shadow:0 0 12px var(--c)}
+.card:active{transform:scale(.972)}
+.card.end{opacity:.5;background:rgba(255,255,255,.025)}.card.end::before{box-shadow:none;opacity:.5}
+.card.in{animation:cardIn .6s var(--out) both}
+#list.calm .ev,#list.calm .sc,#list.calm .bar i,#det.calm .fact,#det.calm .tli,#det.calm .cand i{animation:none!important}
+@keyframes cardIn{from{transform:translateY(18px) scale(.96);opacity:0}}
+.badge{width:46px;height:46px;border-radius:15px;display:grid;place-items:center;flex:none;position:relative;
+ background:radial-gradient(circle at 35% 30%,color-mix(in srgb,var(--c) 30%,#141826),color-mix(in srgb,var(--c) 10%,#0b0e16));border:1px solid color-mix(in srgb,var(--c) 40%,transparent)}
+.badge svg{width:25px;height:25px;fill:var(--c);stroke:var(--c);filter:drop-shadow(0 0 6px color-mix(in srgb,var(--c) 60%,transparent))}
+.badge.live::after{content:"";position:absolute;inset:-1px;border-radius:inherit;border:2px solid var(--c);animation:ringSm 1.8s infinite;pointer-events:none}
+@keyframes ringSm{from{transform:scale(1);opacity:.9}to{transform:scale(1.22);opacity:0}}
+.cb{flex:1;min-width:0}
+.ct{display:flex;align-items:center;gap:6px;font-weight:720;font-size:15.5px;letter-spacing:-.25px}
+.ct>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cp{display:block;font-size:14px;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#dde0ec}
+.cm{color:var(--mu);font-size:12.5px;margin-top:4px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.cm b{color:var(--tx);font-weight:650}
+.st{font-size:10.5px;font-weight:800;letter-spacing:.3px;padding:2px 7px;border-radius:7px;background:rgba(255,61,90,.2);color:#ff8597;flex:none;text-transform:uppercase}
+.st.e{background:rgba(255,255,255,.08);color:var(--mu)}
+.st.q{background:rgba(255,176,32,.17);color:#ffc75c}
+.vid{font-size:10.5px;font-weight:800;letter-spacing:.3px;padding:2px 7px;border-radius:7px;background:rgba(61,139,255,.2);color:#9cc3ff;flex:none;text-transform:uppercase}
+.pp{font-size:11.5px;font-weight:700;color:#d9c7ff;background:rgba(183,140,255,.16);padding:2px 7px;border-radius:7px;display:inline-flex;gap:4px;align-items:center}
+.chev{color:var(--mu2)}
+.empty{text-align:center;padding:26px 20px 10px;color:var(--mu)}
+.empty .radar{width:128px;height:128px;margin:0 auto 16px;border-color:rgba(47,210,122,.3);
+ background:radial-gradient(circle,rgba(47,210,122,.14) 0,transparent 68%),repeating-radial-gradient(circle,transparent 0 20px,rgba(47,210,122,.12) 20px 21px)}
+.empty .radar::before{background:conic-gradient(from 0deg,rgba(47,210,122,.45),transparent 22%)}
+.empty .radar::after{background:#7dffb6;box-shadow:0 0 16px #2fd27a}
+.empty b{display:block;color:var(--tx);font-size:17px;margin-bottom:4px}
+.skel{height:72px;border-radius:20px;margin-bottom:8px;background:linear-gradient(90deg,rgba(255,255,255,.04),rgba(255,255,255,.09),rgba(255,255,255,.04));background-size:200% 100%;animation:sh 1.3s infinite}
+@keyframes sh{to{background-position:-200% 0}}
+
+/* ---------- Хроніка й огляд ---------- */
+.tlx{position:relative;padding-left:18px;margin-left:8px}
+.tlx::before{content:"";position:absolute;left:3px;top:6px;bottom:6px;width:2px;background:linear-gradient(var(--line2),transparent)}
+.ev{position:relative;padding:8px 10px;margin-bottom:6px;border-radius:14px;background:rgba(255,255,255,.03);border:1px solid var(--line);display:flex;gap:10px;align-items:center;width:100%;text-align:left;animation:cardIn .5s var(--out) both}
+.ev::before{content:"";position:absolute;left:-19px;top:50%;width:10px;height:10px;margin-top:-5px;border-radius:50%;background:var(--bg);border:2.5px solid var(--c)}
+.ev svg{width:18px;height:18px;fill:var(--c);stroke:var(--c);flex:none}
+.ev .et{font-weight:700;font-size:13px;color:var(--mu);width:42px;flex:none}
+.ev .en{flex:1;min-width:0;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.sc{border-radius:18px;padding:12px 13px;background:rgba(255,255,255,.035);border:1px solid var(--line);animation:cardIn .55s var(--out) both}
+.sc small{display:block;color:var(--mu);font-size:11.5px}
+.sc b{display:block;font-size:24px;font-weight:800;letter-spacing:-.8px;margin-top:2px}
+.bars{display:flex;flex-direction:column;gap:8px}
+.bar{display:grid;grid-template-columns:22px 1fr auto;gap:10px;align-items:center;font-size:13px}
+.bar svg{width:18px;height:18px;fill:var(--c);stroke:var(--c)}
+.bar .tr{height:10px;border-radius:5px;background:rgba(255,255,255,.06);overflow:hidden;position:relative}
+.bar .tr i{position:absolute;inset:0 auto 0 0;border-radius:5px;background:linear-gradient(90deg,color-mix(in srgb,var(--c) 60%,transparent),var(--c));transform-origin:left;animation:grow .9s var(--out) both}
+@keyframes grow{from{transform:scaleX(0)}}
+.spark{width:100%;height:64px;display:block}
+
+/* ---------- Деталі ---------- */
+.hero{position:relative;display:flex;gap:14px;align-items:center;padding:8px 6px 16px}
+.hero .badge{width:68px;height:68px;border-radius:22px}.hero .badge svg{width:36px;height:36px}
+.hero h3{font-size:24px;font-weight:820;letter-spacing:-.7px}
+.hero p{color:var(--mu);font-size:13.5px;margin-top:2px}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:4px}
+.fact{border-radius:16px;padding:11px 13px;background:rgba(255,255,255,.035);border:1px solid var(--line);animation:cardIn .5s var(--out) both;min-width:0}
+.fact small{display:block;color:var(--mu);font-size:11.5px;margin-bottom:2px}
+.fact b{display:block;font-size:16px;font-weight:720;letter-spacing:-.2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tl{position:relative;margin:6px 0 0 6px;padding-left:22px}
+.tl::before{content:"";position:absolute;left:5px;top:8px;bottom:8px;width:2px;background:linear-gradient(var(--c),transparent);border-radius:1px;transform-origin:top;animation:growY .9s var(--ease) both}
+@keyframes growY{from{transform:scaleY(0)}}
+.tli{position:relative;padding:7px 0 12px;animation:cardIn .5s var(--out) both}
+.tli::before{content:"";position:absolute;left:-22px;top:11px;width:12px;height:12px;border-radius:50%;background:var(--bg);border:2.5px solid var(--c)}
+.tli.now::before{background:var(--c);box-shadow:0 0 0 5px color-mix(in srgb,var(--c) 28%,transparent)}
+.tli b{color:var(--mu);font-weight:650;font-size:13px;margin-right:8px}
+.tli span{font-weight:650}
+.tli i{display:block;font-style:normal;color:var(--mu2);font-size:12px;margin-top:1px}
+.predbox{border-radius:20px;padding:14px;background:linear-gradient(140deg,rgba(183,140,255,.16),rgba(109,123,255,.06) 60%);border:1px solid rgba(183,140,255,.3);position:relative;overflow:hidden;animation:cardIn .6s var(--out) both}
+.predbox::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.07),transparent 70%);transform:translateX(-100%);animation:sweep 3.2s infinite;pointer-events:none}
+.ph{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.comp{width:54px;height:54px;border-radius:50%;flex:none;position:relative;background:radial-gradient(circle,rgba(183,140,255,.18),transparent 70%);border:1px solid rgba(183,140,255,.35)}
+.comp svg{position:absolute;inset:0;width:100%;height:100%;transition:transform 1s var(--spring)}
+.comp em{position:absolute;font-style:normal;font-size:8.5px;font-weight:800;color:var(--mu);left:50%;transform:translateX(-50%)}
+.ph b{display:block;font-size:16px;font-weight:760}.ph small{color:#cbbcf5;font-size:12.5px}
+.cand{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:8px 0;border-top:1px solid rgba(255,255,255,.07)}
+.cand span{font-weight:650;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cand em{font-style:normal;font-weight:800;color:#e3d6ff;font-size:14px}
+.cand .tr{grid-column:1/-1;height:6px;border-radius:3px;background:rgba(255,255,255,.07);overflow:hidden}
+.cand .tr i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,#8b6dff,#d3b8ff);transform-origin:left;animation:grow 1s var(--out) both}
+.cand small{grid-column:1/-1;color:var(--mu);font-size:11.5px}
+.tome{margin-top:10px;border-radius:14px;padding:10px 12px;background:rgba(255,61,90,.2);border:1px solid rgba(255,61,90,.4);color:#ffd0d7;font-weight:650;font-size:13.5px;display:flex;gap:8px;align-items:center}
+.srcs{display:flex;gap:8px;flex-wrap:wrap}
+.src{display:flex;align-items:center;gap:6px;padding:8px 12px;border-radius:12px;background:rgba(255,255,255,.06);color:#aab6ff;font-size:13.5px;text-decoration:none}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:50px;border-radius:16px;margin-top:14px;font-weight:700;
+ background:linear-gradient(135deg,rgba(109,123,255,.32),rgba(167,139,255,.22));color:#dcdfff;border:1px solid rgba(140,152,255,.3);transition:transform .25s var(--spring)}
+.btn:active{transform:scale(.97)}
+.note{color:var(--mu);font-size:12.5px;line-height:1.5;padding:12px 4px}
+
+/* ---------- Налаштування ---------- */
+.grp{border-radius:18px;background:rgba(255,255,255,.035);border:1px solid var(--line);overflow:hidden;margin-bottom:12px}
+.row{display:flex;align-items:center;gap:12px;padding:13px 14px;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}
+.row>span{flex:1}.row small{color:var(--mu)}
+.row .ri{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;flex:none;background:var(--rc,#333);color:#fff}
+.row .ri svg{width:17px;height:17px}
+.sw{width:51px;height:31px;border-radius:16px;background:rgba(255,255,255,.14);position:relative;transition:background .3s;flex:none}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;transition:transform .4s var(--spring);box-shadow:0 2px 6px rgba(0,0,0,.3)}
+.sw.on{background:var(--calm)}.sw.on::after{transform:translateX(20px)}
+.sw.pv.on{background:var(--pred)}
+.seg{display:flex;background:rgba(255,255,255,.07);border-radius:10px;padding:2px;flex:none}
+.seg button{padding:5px 9px;border-radius:8px;font-size:12.5px;color:var(--mu);transition:all .3s var(--ease)}
+.seg button.on{background:rgba(255,255,255,.16);color:var(--tx)}
+a.lnk{color:#aab6ff;text-decoration:none}
+
+/* ---------- Маркери ---------- */
+.mk{position:relative;width:46px;height:46px;display:grid;place-items:center;transition:opacity .8s,filter .8s,transform .45s var(--spring)}
+.mk .sq{position:absolute;inset:3px;border-radius:14px;transform:rotate(45deg);background:radial-gradient(circle at 40% 35%,#20253a,#0b0e17);
+ border:2.5px solid var(--c);box-shadow:0 0 22px color-mix(in srgb,var(--c) 55%,transparent),0 6px 16px rgba(0,0,0,.65)}
+.mk.ap .sq{border-style:dashed}
+.mk .ic{position:relative;width:26px;height:26px;transition:transform .7s var(--ease)}
+.mk .ic svg{width:100%;height:100%;fill:var(--c);stroke:var(--c);filter:drop-shadow(0 0 4px color-mix(in srgb,var(--c) 70%,transparent))}
+.mk .hd{position:absolute;inset:-12px;transition:transform .8s var(--ease);pointer-events:none}
+.mk .hd::before{content:"";position:absolute;left:50%;top:0;margin-left:-6px;border:6px solid transparent;border-bottom:9px solid var(--c);border-top:0;filter:drop-shadow(0 0 4px var(--c))}
+.mk b{position:absolute;right:-8px;top:-8px;background:var(--c);color:#05060a;border-radius:10px;font-size:11.5px;font-weight:850;padding:0 6px;line-height:19px;box-shadow:0 2px 6px rgba(0,0,0,.45);z-index:2}
+.mk.new::after{content:"";position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;border:2px solid var(--c);animation:ring3d 1.8s infinite;pointer-events:none}
+@keyframes ring3d{from{transform:scale(.45,.17);opacity:1}to{transform:scale(1.7,.62);opacity:0}}   /* хвиля по «землі» — сплюснута, як у перспективі */
+.mk.end{filter:grayscale(.9) brightness(.8)}.mk.end .sq{box-shadow:none}
+.mk.sel{transform:scale(1.22)}
+/* «майже 3D»: значок висить над землею — тінь на місці загрози, тонка ніжка, блиск і фаска на корпусі */
+.mk .gs{position:absolute;left:50%;top:50%;width:34px;height:12px;margin:-6px 0 0 -17px;border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.75),rgba(0,0,0,.35) 55%,transparent);pointer-events:none}
+.mk .gs::after{content:"";position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:var(--c);box-shadow:0 0 8px var(--c)}
+.mk .lift{position:absolute;inset:0;display:grid;place-items:center;transform:translateY(-11px);transition:transform .6s var(--ease)}
+.mk .stalk{position:absolute;left:50%;top:50%;width:2px;height:12px;margin-left:-1px;background:linear-gradient(color-mix(in srgb,var(--c) 80%,transparent),transparent);transform:translateY(-12px)}
+.mk.fly .lift{animation:bob3d 2.6s ease-in-out infinite}
+@keyframes bob3d{50%{transform:translateY(-15px)}}
+.mk.fly .gs{animation:shadow3d 2.6s ease-in-out infinite}
+@keyframes shadow3d{50%{transform:scale(.82);opacity:.75}}
+.mk.end .lift{transform:translateY(-4px)}.mk.end .stalk{display:none}
+.mk .sq{background:radial-gradient(circle at 32% 24%,rgba(255,255,255,.22),transparent 38%),radial-gradient(circle at 40% 35%,#262c45,#0b0e17 72%)!important;
+ box-shadow:0 0 22px color-mix(in srgb,var(--c) 55%,transparent),inset 0 2px 1px rgba(255,255,255,.16),inset 0 -4px 7px rgba(0,0,0,.55),0 10px 18px rgba(0,0,0,.55)!important}
+.mk .ic svg{filter:drop-shadow(0 1px 0 rgba(0,0,0,.6)) drop-shadow(0 0 4px color-mix(in srgb,var(--c) 70%,transparent))}
+/* розкладка на екрані: зсув значка й «нитка» до справжнього місця */
+.ldr{position:absolute;left:23px;top:23px;height:2px;margin-top:-1px;transform-origin:0 50%;background:linear-gradient(90deg,var(--c),color-mix(in srgb,var(--c) 30%,transparent));border-radius:1px;pointer-events:none;opacity:.85}
+.dclH{visibility:hidden!important}
+.mk.fly.quad .ic svg{animation:hover 1.5s ease-in-out infinite}
+.mk.fly.plane .ic svg,.mk.fly.missile .ic svg{animation:bank 2.4s ease-in-out infinite}
+@keyframes hover{0%,100%{translate:0 0;scale:1}50%{translate:.6px -1.6px;scale:1.05}}
+@keyframes bank{0%,100%{scale:1 1}50%{scale:.84 1}}
+.twd{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:8px;background:rgba(8,10,16,.8);border:1px dashed var(--c);color:#e9ebf5}
+.arw{width:0;height:0;margin:0 auto;border-left:6px solid transparent;border-right:6px solid transparent;border-bottom:12px solid var(--c);filter:drop-shadow(0 0 2px rgba(0,0,0,.8))}
+.lab{position:absolute;top:46px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:11px;font-weight:700;padding:2px 7px;border-radius:8px;
+ background:rgba(8,10,16,.82);border:1px solid color-mix(in srgb,var(--c) 45%,transparent);color:#e9ebf5;pointer-events:none;max-width:200px;overflow:hidden;text-overflow:ellipsis}
+.mk .sq{inset:7px!important;border-radius:50%!important;transform:none!important;border:0!important;box-shadow:0 0 0 2.5px var(--c),inset 0 2px 1px rgba(255,255,255,.14),0 8px 16px rgba(0,0,0,.55),0 0 18px color-mix(in srgb,var(--c) 45%,transparent)!important}
+.mk.ap .sq{box-shadow:0 0 0 2px var(--c),0 8px 16px rgba(0,0,0,.55)!important;outline:1.5px dashed color-mix(in srgb,var(--c) 70%,transparent);outline-offset:3px}
+.mk .ic{width:21px;height:21px}
+.mk .hd{inset:1px}.mk .hd::before{top:-4px}
+.mk .rim{position:absolute;inset:0;width:46px;height:46px;pointer-events:none;overflow:visible}
+.mk.end .rim{display:none}
+.mk .agep{position:absolute;left:50%;top:40px;transform:translateX(-50%);font-size:10.5px;font-weight:800;color:#dfe4ee;background:rgba(8,11,18,.88);border:1px solid color-mix(in srgb,var(--c) 45%,transparent);padding:2px 6px;border-radius:7px;white-space:nowrap;pointer-events:none;font-variant-numeric:tabular-nums}
+.mk.end .agep{display:none}
+.lage{font-style:normal;color:var(--mu)}
+.wp{position:relative;width:30px;height:30px;border-radius:50%;border:2px solid var(--c);box-shadow:0 0 12px var(--c);animation:wpP 1.2s ease-in-out infinite}
+.wp::after{content:"";position:absolute;inset:9px;border-radius:50%;background:var(--c);opacity:.5}
+@keyframes wpP{50%{transform:scale(.82)}}
+.wpc,.fkc{position:absolute;left:34px;top:50%;transform:translateY(-50%);display:inline-block;font-size:11px;font-weight:700;color:#eef1f7;background:rgba(8,11,18,.88);border:1px solid rgba(255,255,255,.16);padding:4px 8px;border-radius:9px;white-space:nowrap}
+.wp .wpc{animation:none}
+.fkc{left:10px;color:#c3c9d6;font-weight:600}.fkc b{color:#fff}
+.halo{width:20px;height:20px;border-radius:50%;border:2px dashed var(--c);background:color-mix(in srgb,var(--c) 18%,transparent);animation:haloP 2.2s ease-in-out infinite}
+.halo.old{border-color:#7c8496;background:rgba(124,132,150,.12);animation:none}
+@keyframes haloP{50%{transform:scale(1.25);opacity:.6}}
+@media (prefers-reduced-motion:reduce){.wp,.halo{animation:none}}
+.ghost{width:26px;height:26px;display:grid;place-items:center;filter:drop-shadow(0 0 7px var(--c))}
+.ghost svg{width:22px;height:22px;fill:var(--c);stroke:var(--c);opacity:.95}
+.ghost.quad svg{animation:hover 1s ease-in-out infinite}
+.pop{animation:popin .7s var(--spring) both}
+@keyframes popin{from{transform:scale(0) rotate(-40deg);opacity:0}}
+.plc{display:grid;place-items:center;width:30px;height:30px;border-radius:10px;background:rgba(61,139,255,.92);border:2px solid #fff;box-shadow:0 4px 14px rgba(0,0,0,.5);color:#fff}
+.plc svg{width:16px;height:16px}
+.plc.hot{background:#ff3d5a;animation:pulse 1.2s infinite}
+.pl-row{display:flex;align-items:center;gap:10px;padding:11px 14px;border-bottom:1px solid var(--line)}
+.pl-row:last-child{border-bottom:0}.pl-row b{flex:1;font-weight:650;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pl-row .x{width:30px;height:30px;border-radius:15px;background:rgba(255,61,90,.16);color:#ff8597;display:grid;place-items:center}
+.addb{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:12px;font-weight:650;color:#aab6ff}
+.pst{font-size:12.5px;padding:10px 14px;color:var(--mu);line-height:1.45}
+.pst.ok{color:#7dffb6}.pst.bad{color:#ff8597}
+.hist{font-size:10.5px;font-weight:800;color:#9ff0c8;background:rgba(47,210,122,.14);padding:1px 6px;border-radius:6px;margin-left:6px;vertical-align:1px}
+.dq{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:900;color:var(--c);background:rgba(8,10,16,.85);border:2px dashed var(--c);opacity:.75;animation:popin .5s var(--spring) both}
+.dot{width:11px;height:11px;border-radius:50%;background:#0b0d14;border:2.5px solid var(--c);animation:popin .45s var(--spring) both}
+.rip{width:26px;height:26px;border-radius:50%;border:3px solid var(--c);animation:rip 2s var(--ease) forwards}
+@keyframes rip{from{transform:scale(.4,.16);opacity:1}to{transform:scale(11,4.2);opacity:0}}
+.flow{stroke-dasharray:3 15;animation:flow .7s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-18}}
+.draw{stroke-dasharray:100;stroke-dashoffset:100;animation:draw 1.5s var(--ease) forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+.cone{animation:cone 2.6s ease-in-out infinite}
+@keyframes cone{50%{fill-opacity:.05}}
+.pvec{stroke-dasharray:2 10;animation:flow 1.1s linear infinite}
+.parr{width:22px;height:22px;display:grid;place-items:center;color:var(--pred);filter:drop-shadow(0 0 6px var(--pred))}
+.parr svg{width:22px;height:22px;fill:currentColor;animation:bob 1.4s ease-in-out infinite}
+@keyframes bob{50%{translate:0 -3px}}
+.pc{background:rgba(26,18,48,.9)!important;border:1px solid rgba(183,140,255,.5)!important;color:#eadfff!important;font-weight:700;font-size:11.5px!important;border-radius:9px!important;padding:2px 7px!important}
+.pring{background:none!important;border:0!important;box-shadow:none!important;color:rgba(214,196,255,.75)!important;font-size:10px!important;font-weight:800;text-shadow:0 1px 3px #000}
+.me{position:relative;width:18px;height:18px;border-radius:50%;background:#3d8bff;border:3px solid #fff;box-shadow:0 2px 10px rgba(61,139,255,.7)}
+.me::after{content:"";position:absolute;inset:-10px;border-radius:50%;background:rgba(61,139,255,.25);animation:ring 2.2s infinite;z-index:-1}
+
+/* ---------- Сповіщення ---------- */
+#toast{position:fixed;left:10px;right:10px;top:calc(var(--top) + 8px);z-index:3000;border-radius:20px;padding:12px 14px;display:flex;gap:12px;align-items:center;
+ transform:translateY(-170%) scale(.96);transition:transform .65s var(--spring);background:var(--p2);-webkit-backdrop-filter:blur(26px);backdrop-filter:blur(26px);
+ border:1px solid var(--line2);box-shadow:0 14px 44px rgba(0,0,0,.55)}
+#toast.show{transform:none}
+#fb{position:fixed;inset:0;z-index:4000;display:none;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.55);padding:10px 10px calc(var(--bot) + 10px)}
+#fb.show{display:flex}
+.fbx{width:100%;max-width:520px;border-radius:24px;padding:14px;display:flex;flex-direction:column;gap:10px;background:var(--p2);animation:cardIn .4s var(--out)}
+.fbh{display:flex;align-items:center;justify-content:space-between}.fbh b{font-size:17px}
+.fbc{width:32px;height:32px;border-radius:16px;background:rgba(255,255,255,.08)}
+.fbk{align-self:stretch}.fbk button{flex:1;padding:8px 4px}
+#fbT,#fbC{width:100%;border-radius:14px;border:1px solid var(--line2);background:rgba(255,255,255,.05);color:var(--tx);font:inherit;font-size:16px;padding:11px 12px;user-select:text;-webkit-user-select:text}
+#fbT{min-height:130px;resize:vertical}
+.fbs{height:48px;border-radius:14px;background:#6d7bff;color:#fff;font-weight:750}
+.fbs:disabled{opacity:.5}
+.fbx small{color:var(--mu);font-size:11.5px;text-align:center}
+.fbb{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:12px;margin:6px 0 4px;border-radius:16px;border:1px dashed var(--line2);color:#aab6ff;font-weight:650;font-size:14px}
+.pcard{position:relative;margin:2px 12px 8px;padding:11px 44px 11px 13px;border-radius:16px;background:rgba(125,92,255,.12);border:1px solid rgba(125,92,255,.35);font-size:13px;color:#cfd2e0;line-height:1.4}
+.pcard b{color:#fff}.pcard>b:first-child{display:block;font-size:14px;margin-bottom:2px}
+.pcard .pcOn{display:block;margin-top:8px;padding:8px 12px;border-radius:11px;background:#7d5cff;color:#fff;font-weight:700;font-size:13.5px}
+.pcard .pcX{position:absolute;right:8px;top:8px;width:28px;height:28px;border-radius:14px;background:rgba(255,255,255,.08);color:#cfd2e0}
+#toast>span:nth-child(2){flex:1;min-width:0}
+#toast .tx{flex:none;width:34px;height:34px;border-radius:17px;display:grid;place-items:center;background:rgba(255,255,255,.08);color:#cfd2e0;font-size:15px;margin-left:2px}
+#toast .badge{width:40px;height:40px;border-radius:13px}
+#toast b{display:block;font-size:14.5px}#toast small{color:var(--mu);font-size:13px}
+#flash{position:fixed;inset:0;z-index:2999;pointer-events:none;box-shadow:inset 0 0 0 0 rgba(255,61,90,0);transition:box-shadow .4s}
+#flash.on{box-shadow:inset 0 0 90px 10px rgba(255,61,90,.55)}
+
+@media(min-width:900px){
+ #sheet{left:12px;right:auto;width:410px;bottom:12px;height:calc(100% - var(--top) - 170px);border-radius:28px;transform:none!important;border-bottom:1px solid var(--line)}
+ #grab{display:none}#hud{right:auto;width:410px}#lvl{right:auto;width:410px}
+ #chips{left:432px;top:calc(var(--top) + 14px)}#banner{left:auto;right:12px;width:380px}
+ .leaflet-control-attribution{margin-bottom:0!important}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+</style></head><body>
+<div id="splash"><div class="sp"><div class="radar"><i></i><i></i></div><b id="spT">Нікопольщина</b><small>Карта загроз · наживо</small></div></div>
+<div id="map"></div><div id="vign"></div><div id="flash"></div>
+
+<div id="hud">
+ <div class="cap glass"><span id="live" class="dotl"></span><span class="tx"><b id="ttl">Нікопольщина</b><small><span id="clk" class="num">--:--</span> · <span id="stat">підключення…</span></small></span></div>
+ <button class="ib glass" id="predBtn" aria-label="Прогноз руху"><svg class="i" viewBox="0 0 24 24"><path d="M3 20l6-6"/><path d="M9 14l3-8 3 8"/><path d="M12 6V3"/><path d="M15 14l6-6"/><circle cx="12" cy="14" r="1.6" fill="currentColor"/></svg></button>
+ <button class="ib glass" id="meBtn" aria-label="Моє місце"><svg class="i" viewBox="0 0 24 24"><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/></svg></button>
+ <button class="ib glass" id="setBtn" aria-label="Налаштування"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
+</div>
+<div id="lvl" class="glass l1"><span class="ico" id="lvlI"></span><span class="lt" id="lvlT">СПОКІЙНО</span><span class="ld" id="lvlD">Загроз не зафіксовано</span><button class="go" id="lvlB" style="display:none">Показати</button></div>
+<div id="chips"></div>
+<div id="banner"></div>
+
+<section id="sheet" class="glass">
+ <div id="grab"><span></span></div>
+ <div id="views">
+  <div class="view" id="vList">
+   <div class="head"><div class="big"><span class="n num" id="cnt">0</span><span class="t" id="cntT">загроз зараз</span></div>
+    <div class="tabs" id="tabs"><span class="ind"></span><button data-t="now" class="on">Зараз</button><button data-t="log">Хроніка</button><button data-t="sum">Огляд</button></div></div>
+   <div id="pushCard"></div>
+   <div class="scroll" id="list"><div class="skel"></div><div class="skel" style="opacity:.6"></div><div class="skel" style="opacity:.3"></div></div>
+  </div>
+  <div class="view r" id="vDet">
+   <div class="vh"><button class="back" data-back aria-label="Назад"><svg class="i" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button><h2>Загроза</h2></div>
+   <div class="scroll" id="det"></div>
+  </div>
+  <div class="view r" id="vSet">
+   <div class="vh"><button class="back" data-back aria-label="Назад"><svg class="i" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button><h2>Налаштування</h2></div>
+   <div class="scroll" id="set"></div>
+  </div>
+ </div>
+</section>
+<div id="toast"></div>
+<div id="qc" role="dialog" aria-label="Ціль"></div>
+<div id="fb" aria-hidden="true"><div class="fbx glass">
+ <div class="fbh"><b>Відгук або пропозиція</b><button class="fbc" aria-label="Закрити">✕</button></div>
+ <div class="seg fbk"><button data-k="bug">🐞 Помилка</button><button data-k="idea" class="on">💡 Пропозиція</button><button data-k="other">💬 Інше</button></div>
+ <textarea id="fbT" maxlength="2000" placeholder="Що не так або що покращити? Якщо помилка — що ви робили і що побачили."></textarea>
+ <input id="fbC" maxlength="120" placeholder="Як з вами зв'язатись (необов'язково): @телеграм">
+ <button class="fbs" id="fbS">Надіслати</button>
+ <small>Ваше місцезнаходження не надсилається. Додається лише версія карти й тип телефона.</small>
+</div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+// ===================== Типи загроз =====================
+// Силуети (вигляд згори, ніс угору — повертаються за напрямком руху). Спрощені обриси за публічними фото.
+const T={
+ fpv:{n:'FPV',c:'#2ee6c8',k:'quad',i:'<circle cx="6" cy="6" r="3.2"/><circle cx="18" cy="6" r="3.2"/><circle cx="6" cy="18" r="3.2"/><circle cx="18" cy="18" r="3.2"/><rect x="9.3" y="7.5" width="5.4" height="9" rx="1.4"/><path d="M7.2 7.2L16.8 16.8M16.8 7.2L7.2 16.8" stroke-width="1.7"/>'},
+ molniya:{n:'Молнія',c:'#ffd84a',k:'plane',i:'<path d="M11 2.2h2l.5 3.3v11.2L12.7 21h-1.4l-.8-4.3V5.5z"/><path d="M2 7.6h20v2.6H2z"/><path d="M7.4 17.6h9.2v1.9H7.4z"/>'},
+ lancet:{n:'Ланцет',c:'#ff7a3d',k:'plane',i:'<path d="M11.25 2h1.5l.6 19.5h-2.7z"/><path d="M4.5 6.4l7.5 2.1 7.5-2.1v1.9l-7.5 2.2-7.5-2.2z"/><path d="M3.2 14.8l8.8 2.4 8.8-2.4v2.1L12 19.4l-8.8-2.5z"/>'},
+ drone:{n:'Шахед',c:'#ffa62b',k:'plane',i:'<path d="M12 1.8L21.6 18.4l-1.9.4-1.3-2.4L12 17.4l-6.4-1L4.3 18.8l-1.9-.4z"/>'},
+ orlan:{n:'Орлан',c:'#86e39a',k:'plane',i:'<path d="M11 2.5c0-.6 2-.6 2 0v15.3h-2z"/><path d="M1.5 7.2h21v2.1h-21z"/><path d="M8.2 16.6h7.6v1.7H8.2z"/><path d="M9 20.4h6v1.3H9z"/>'},
+ zala:{n:'ZALA',c:'#9fd6ff',k:'plane',i:'<path d="M12 4.2L23 13.6l-2.6 1.3L12 10.6l-8.4 4.3L1 13.6z"/><path d="M11 8.8h2v6.4h-2z"/>'},
+ supercam:{n:'Supercam',c:'#cdb0ff',k:'plane',i:'<path d="M10.8 3h2.4v9.5h-2.4z"/><path d="M2 8h20v2.2H2z"/><path d="M7.8 8h1.5v11.6H7.8zM14.7 8h1.5v11.6h-1.5z"/><path d="M6.8 18.4h10.4v1.8H6.8z"/>'},
+ mavic:{n:'Мавік/скиди',c:'#52d0ff',k:'quad',i:'<circle cx="7" cy="7" r="2.6"/><circle cx="17" cy="7" r="2.6"/><circle cx="7" cy="17" r="2.6"/><circle cx="17" cy="17" r="2.6"/><rect x="9" y="8" width="6" height="8.5" rx="2"/><path d="M8.5 8.5l2 2M15.5 8.5l-2 2M8.5 15.5l2-2M15.5 15.5l-2-2" stroke-width="1.6"/><circle cx="12" cy="6.6" r="1.4"/>'},
+ uav:{n:'Невизначений БпЛА',c:'#ffbd7a',k:'',i:'<circle cx="12" cy="12" r="8.6" fill="none" stroke-width="2.2"/><text x="12" y="16.6" text-anchor="middle" font-size="13" font-weight="800" font-family="system-ui,sans-serif" stroke="none">?</text>'},
+ recon:{n:'Розвідник',c:'#66d4ef',k:'eye',i:'<path d="M12 6C6.5 6 3 12 3 12s3.5 6 9 6 9-6 9-6-3.5-6-9-6Zm0 9.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z"/>'},
+ missile:{n:'Ракета',c:'#ff3d5a',k:'missile',i:'<path d="M12 2C14 5 14.5 9 14.5 13V17L18 21L14.5 20L12 22L9.5 20L6 21L9.5 17V13C9.5 9 10 5 12 2Z"/>'},
+ kab:{n:'КАБ',c:'#bd85ff',k:'bomb',i:'<path d="M12 3C16 3 18 8 18 13C18 16 15.5 18 12 18C8.5 18 6 16 6 13C6 8 8 3 12 3ZM9 18L8 22H16L15 18Z"/>'},
+ other:{n:'Загроза',c:'#a3a8bd',k:'',i:'<circle cx="12" cy="12" r="6"/>'}};
+const ROT={fpv:1,mavic:1,molniya:1,lancet:1,drone:1,orlan:1,zala:1,supercam:1,missile:1,kab:1};
+const APPROX=['місто','громада','пошук OSM','пошук Visicom','центр','неточно','водосховище','навчено'];
+// радіус невизначеності (км): наскільки точно відоме місце
+const ACCR={'відео':.08,'точка':.15,'вулиця':.35,"об'єкт":.3,'район':.9,'траса':1.2,'село':1.3,'місцевість':1.5,'навчено':.9,'пошук OSM':1.5,'пошук Visicom':1.2,'неточно':2.5,'центр':2,'місто':4,'водосховище':3,'громада':7};
+const ACCN={'вулиця':'вулиця','точка':'точне місце',"об'єкт":"об'єкт",'район':'район міста','село':'село','місцевість':'місцевість','траса':'траса',
+ 'місто':'місто загалом','громада':'громада загалом','центр':'центр','неточно':'неточно','водосховище':'над водосховищем','пошук OSM':'пошук OSM','пошук Visicom':'пошук Visicom','навчено':'навчено автоматично (перевір)','відео':'з відеоперехоплення'};
+// Орієнтовні швидкості (км/год) і горизонт прогнозу (хв). Прогноз — лише ймовірність за напрямком останніх точок.
+const PRED={fpv:{min:40,typ:70,max:110,h:5},mavic:{min:20,typ:40,max:65,h:8},molniya:{min:60,typ:95,max:140,h:8},lancet:{min:60,typ:95,max:130,h:8},
+ drone:{min:110,typ:165,max:200,h:15},orlan:{min:60,typ:100,max:150,h:10},zala:{min:60,typ:90,max:130,h:10},supercam:{min:60,typ:90,max:130,h:10},
+ recon:{min:40,typ:80,max:140,h:10},uav:{min:40,typ:80,max:180,h:8},other:{min:40,typ:70,max:150,h:6}};
+
+// ===================== Утиліти =====================
+const $=s=>document.querySelector(s);
+const ls={get(k,d){try{const v=localStorage.getItem('tm_'+k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem('tm_'+k,JSON.stringify(v))}catch{}}};
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const TZ='Europe/Kyiv';
+const hm=t=>new Date(t).toLocaleTimeString('uk-UA',{hour:'2-digit',minute:'2-digit',timeZone:TZ});
+const ago=t=>{const m=Math.round((Date.now()-t)/60000);return m<1?'щойно':m<60?m+' хв тому':Math.floor(m/60)+' год '+(m%60)+' хв тому'};
+const R=Math.PI/180,km=(a,b)=>6371*Math.hypot((b.lon-a.lon)*R*Math.cos((a.lat+b.lat)/2*R),(b.lat-a.lat)*R);
+const bearing=(a,b)=>(Math.atan2((b.lon-a.lon)*Math.cos(a.lat*R),b.lat-a.lat)/R+360)%360;
+const angd=(a,b)=>{const d=Math.abs(a-b)%360;return d>180?360-d:d};
+const dest=(p,brg,d)=>{const la=p.lat+d/111.2*Math.cos(brg*R);return{lat:la,lon:p.lon+d/(111.2*Math.cos(la*R))*Math.sin(brg*R)}};
+const fmtKm=d=>d<1?Math.round(d*1000)+' м':d.toFixed(1).replace('.',',')+' км';
+const plural=(n,a,b,c)=>{n=Math.abs(n)%100;const k=n%10;return n>10&&n<20?c:k===1?a:k>1&&k<5?b:c};
+const svgT=t=>`<svg viewBox="0 0 24 24">${t.i}</svg>`;
+const DIRS=['північ','північний схід','схід','південний схід','південь','південний захід','захід','північний захід'];
+const DIRS_S=['пн','пн-сх','сх','пд-сх','пд','пд-зх','зх','пн-зх'];
+const dirOf=(b,s)=>(s?DIRS_S:DIRS)[Math.round(b/45)%8];
+const I={chev:'<svg class="i chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>',ext:'<svg class="i" viewBox="0 0 24 24" style="width:16px;height:16px"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
+ shield:'<svg class="i" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>',
+ warn:'<svg class="i" viewBox="0 0 24 24"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/></svg>',
+ alarm:'<svg class="i" viewBox="0 0 24 24"><path d="M12 4a7 7 0 0 1 7 7v5l2 3H3l2-3v-5a7 7 0 0 1 7-7z"/><path d="M10 21h4"/></svg>',
+ pred:'<svg class="i" viewBox="0 0 24 24" style="width:14px;height:14px"><path d="M3 20l6-6"/><path d="M9 14l3-8 3 8"/><path d="M15 14l6-6"/></svg>'};
+
+const P={on:ls.get('on',{}),age:ls.get('age',60),ended:ls.get('ended',true),sound:ls.get('sound',false),vib:ls.get('vib',true),
+ pred:ls.get('pred',false),est:ls.get('est',true),labels:ls.get('labels',true),style:ls.get('style',null)||'auto',unc:ls.get('unc',true),places:ls.get('places',[]),pushAll:ls.get('pushAll',false),pushPred:ls.get('pushPred',true),front:ls.get('front',true),tab:'now'};
+const save=()=>{for(const k of ['on','age','ended','sound','vib','pred','labels','style','unc','places','pushAll','pushPred','front','est'])ls.set(k,P[k])};
+let data=[],cfg={},AREAS={},PLACES=[],me=null,meMk=null,watch=null,ac=null,lastOk=0,seen=null,listSeen=null,sel=null,view='list';
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// ===================== Годинник і заставка =====================
+const clk=()=>{$('#clk').textContent=new Date().toLocaleTimeString('uk-UA',{hour:'2-digit',minute:'2-digit',timeZone:TZ})};clk();setInterval(clk,10000);
+let splashGone=false;const hideSplash=()=>{if(splashGone)return;splashGone=true;$('#splash').classList.add('out')};setTimeout(hideSplash,2600);
+
+// ===================== Карта =====================
+let ADM=false;try{if(/[?&]admin\b/.test(location.search))localStorage.setItem('adm','1');if(/[?&]noadmin\b/.test(location.search))localStorage.removeItem('adm');ADM=localStorage.getItem('adm')==='1'}catch{}
+const map=L.map('map',{zoomControl:false,attributionControl:true,zoomSnap:.25}).setView([47.567,34.396],12);
+const STY={vdark:{url:'/vt/{z}/{x}/{y}.png',tms:true,cls:'t-vdark',a:'Карта © <a href="https://api.visicom.ua/">Visicom</a>'},
+ visicom:{url:'/vt/{z}/{x}/{y}.png',tms:true,cls:'',a:'Карта © <a href="https://api.visicom.ua/">Visicom</a>'},
+ dark:{url:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',cls:'t-dark',a:'© OpenStreetMap'},
+ light:{url:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',cls:'',a:'© OpenStreetMap'},
+ sat:{url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',cls:'t-sat',a:'Зображення © Esri'}};
+let tiles=null,customTiles=null;
+let hasV=false;
+function setTiles(){const st=P.style==='auto'?(hasV?'vdark':'dark'):(P.style==='vdark'||P.style==='visicom')&&!hasV?'dark':P.style;
+ const s=st==='dark'&&customTiles?{url:customTiles.url,cls:customTiles.dark===false?'':'t-dark',a:customTiles.attribution||'© OpenStreetMap'}:STY[st]||STY.dark;
+ if(tiles)map.removeLayer(tiles);tiles=L.tileLayer(s.url,{maxZoom:19,tms:!!s.tms,attribution:s.a,className:s.cls}).addTo(map)}
+setTiles();
+// Лінія фронту й окупована територія — найнижчий шар, під межами громад і загрозами; не клікабельний
+map.createPane('front');map.getPane('front').style.zIndex=350;map.getPane('front').style.pointerEvents='none';
+const frontL=L.layerGroup();let FRONT=null;
+function drawFront(){frontL.clearLayers();if(!FRONT||!P.front){map.removeLayer(frontL);return}
+ if(FRONT.occ)L.polygon(FRONT.occ,{pane:'front',stroke:false,fillColor:'#ff2d3f',fillOpacity:.13,interactive:false}).addTo(frontL);
+ for(const l of FRONT.lines||[])L.polyline(l,{pane:'front',color:'#ff2d3f',weight:2.2,opacity:.85,interactive:false}).addTo(frontL);
+ frontL.addTo(map)}
+fetch('api/front').then(r=>r.json()).then(f=>{if(f&&f.lines&&f.lines.length){FRONT=f;drawFront()}}).catch(()=>{});
+const borders=L.layerGroup().addTo(map),hotL=L.layerGroup().addTo(map),predL=L.layerGroup().addTo(map),layer=L.layerGroup().addTo(map);
+const plL=L.layerGroup().addTo(map);
+const HOME='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg>';
+function drawPlaces(hot){plL.clearLayers();for(const pl of P.places){const h=hot&&hot.has(pl.n);
+ L.circle([pl.lat,pl.lon],{radius:pl.r*1000,color:h?'#ff3d5a':'#3d8bff',weight:1.5,opacity:.6,dashArray:'6 6',fillColor:h?'#ff3d5a':'#3d8bff',fillOpacity:h?.1:.04,interactive:false}).addTo(plL);
+ L.marker([pl.lat,pl.lon],{icon:L.divIcon({className:'',html:`<div class="plc${h?' hot':''}">${HOME}</div>`,iconSize:[30,30],iconAnchor:[15,15]}),zIndexOffset:2500}).bindTooltip(esc(pl.n)+' · радіус '+pl.r+' км',{direction:'top',offset:[0,-14]}).addTo(plL)}}
+function addPlace(lat,lon,def){const n=(prompt('Назва місця (наприклад: Дім, Робота, Батьки)',def||'Дім')||'').trim();if(!n)return;
+ P.places=P.places.filter(x=>x.n!==n).concat([{n:n.slice(0,40),lat:+lat.toFixed(5),lon:+lon.toFixed(5),r:3}]).slice(-10);save();drawPlaces();drawLevel();pushSync();
+ tip('Додано «'+n+'». Радіус і сповіщення — в налаштуваннях');if(view==='set')drawSettings()}
+map.on('contextmenu',ev=>addPlace(ev.latlng.lat,ev.latlng.lng));
+const sheetVisible=()=>{if(innerWidth>=900)return 0;const sh=$('#sheet');if(typeof snaps==='function'&&typeof sheetState!=='undefined'){const s=snaps()[sheetState];if(s!=null)return Math.max(0,sh.offsetHeight-s)}const r=sh.getBoundingClientRect();return Math.max(0,innerHeight-r.top)};   // кінцева висота шторки, навіть поки вона ще їде
+function focus(ll,z){z=z||Math.max(map.getZoom(),14);
+ // загроза — посередині видимої частини карти: між панеллю фільтрів і шторкою (+ висота «підйому» значка)
+ const top=document.querySelector('#chips').getBoundingClientRect().bottom,bot=innerHeight-sheetVisible(),want=(top+bot)/2+12,off=innerHeight/2-want;
+ const pt=map.project(L.latLng(ll),z).add([0,off]);map.flyTo(map.unproject(pt,z),z,{duration:reduce?0:1.1,easeLinearity:.2})}
+
+// ===================== Прогноз руху =====================
+// Напрямок і швидкість — з останніх точок маршруту (свіжіші важать більше). Конус — розкид напрямку.
+// Ймовірні місця — населені пункти й відомі точки в конусі: чим ближче до осі й ближче за відстанню, тим вища ймовірність.
+function predict(e){
+ if(!e||e.status==='ended'||e.nopos||e.scatter||e.pts.length<2)return null;
+ const c=PRED[e.type]||PRED.other,pts=e.pts.slice(-6),segs=[];
+ for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],d=km(a,b);if(d<0.15)continue;const dt=(b.t-a.t)/3600e3;segs.push({b:bearing(a,b),d,v:dt>0.004?d/dt:null})}
+ if(!segs.length)return null;
+ let sx=0,sy=0,sw=0;segs.forEach((s,k)=>{const w=Math.pow(2,k);sx+=Math.sin(s.b*R)*w;sy+=Math.cos(s.b*R)*w;sw+=w});
+ const brg=(Math.atan2(sx,sy)/R+360)%360,Rb=Math.min(1,Math.hypot(sx,sy)/sw),spread=Math.sqrt(Math.max(0,-2*Math.log(Rb||1e-6)))/R;
+ let half=Math.max(18,Math.min(70,16+spread*.9));if(segs.length===1)half=Math.max(half,34);
+ const vs=segs.map(s=>s.v).filter(v=>v&&v>c.min*.5&&v<c.max*1.6).sort((a,b)=>a-b);
+ const v=Math.max(c.min,Math.min(c.max,vs.length?vs[vs.length>>1]:c.typ));
+ const last=e.pts[e.pts.length-1],age=(Date.now()-last.t)/60000;if(age>c.h*1.6)return null;
+ const dist=v*c.h/60;
+ const passed=e.pts.slice(0,-1);
+ const cands=[];
+ for(const p of PLACES){const q={lat:p[1],lon:p[2]},d=km(last,q);if(d<0.5||d>dist*1.2)continue;
+  const a=angd(bearing(last,q),brg);if(a>half*1.25)continue;if(passed.some(x=>km(x,q)<0.8))continue;
+  const s=Math.exp(-1.6*(a/half)**2)*Math.exp(-d/(dist*.9))*(p[3]===1?1.35:p[3]>=4?1.25:1);cands.push({n:p[0],lat:q.lat,lon:q.lon,d,s,eta:d/v*60})}
+ // історія: куди дрони з цього місця летіли раніше (сервер навчився) — підсилює відповідні варіанти
+ const mxS=cands.reduce((a,x)=>Math.max(a,x.s),.05);
+ for(const nx of e.next||[]){const q={lat:nx.lat,lon:nx.lon},d=km(last,q);if(d<0.4||d>dist*1.4)continue;
+  const ex=cands.find(c=>c.n===nx.n||km(c,q)<1);if(ex){ex.s=ex.s*(1+2*nx.p)+mxS*nx.p;ex.hist=nx.seen}
+  else cands.push({n:nx.n,lat:q.lat,lon:q.lon,d,s:mxS*nx.p*1.2,eta:d/v*60,hist:nx.seen})}
+ cands.sort((x,y)=>y.s-x.s);
+ const top=[];for(const x of cands){if(top.some(t=>km(t,x)<1.2||t.n===x.n))continue;top.push(x);if(top.length>=4)break}
+ const tot=top.reduce((a,x)=>a+x.s,0)+.35*(top[0]?top[0].s:1);
+ top.forEach(x=>x.p=Math.max(3,Math.round(x.s/tot*100)));
+ let toMe=null;if(me){const d=km(last,me),a=angd(bearing(last,me),brg);if(d<=dist*1.15&&a<=half)toMe={d,eta:d/v*60}}
+ return{brg,half,v,dist,h:c.h,last,cands:top,toMe,age};
+}
+function conePoly(p,brg,half,d,n=18){const out=[[p.lat,p.lon]];for(let i=0;i<=n;i++){const q=dest(p,brg-half+2*half*i/n,d);out.push([q.lat,q.lon])}return out}
+function drawPred(){
+ predL.clearLayers();if(!P.pred)return;
+ const act=visible().filter(e=>e.status!=='ended'&&e.pts.length>1);
+ for(const e of act){const pr=predict(e);if(!pr)continue;const t=T[e.type]||T.other,isSel=sel===e.id||act.length===1;
+  [[1,.16],[.66,.13],[.33,.1]].forEach(([f,o])=>L.polygon(conePoly(pr.last,pr.brg,pr.half,pr.dist*f),{stroke:f===1,color:'#b78cff',weight:1,opacity:.55,dashArray:'3 6',
+   fillColor:t.c,fillOpacity:o,className:'cone',interactive:false}).addTo(predL));
+  {const c0=pr.toMe?{n:'до вас',eta:pr.toMe.eta}:pr.cands[0]&&pr.cands[0].p>=20?pr.cands[0]:null,of=e._off||{la:0,lo:0};
+   if(c0&&c0.eta<=45)L.marker([pr.last.lat+of.la,pr.last.lon+of.lo],{icon:L.divIcon({className:'',html:'',iconSize:[0,0]}),interactive:false})
+    .bindTooltip('~'+Math.max(1,Math.round(c0.eta))+' хв · '+esc(c0.n),{permanent:true,direction:'bottom',offset:[0,24],className:'peta'}).addTo(predL)}
+  const tip=dest(pr.last,pr.brg,pr.dist);
+  L.polyline([[pr.last.lat,pr.last.lon],[tip.lat,tip.lon]],{color:'#d6c4ff',weight:2.5,opacity:.9,className:'pvec',interactive:false}).addTo(predL);
+  L.marker([tip.lat,tip.lon],{icon:L.divIcon({className:'',html:`<div class="parr"><svg viewBox="0 0 24 24" style="transform:rotate(${pr.brg}deg)"><path d="M12 3l7 16-7-4-7 4z"/></svg></div>`,iconSize:[22,22],iconAnchor:[11,11]}),interactive:false}).addTo(predL);
+  if(isSel){[1/3,2/3].forEach(f=>{const q=dest(pr.last,pr.brg,pr.dist*f);L.marker([q.lat,q.lon],{icon:L.divIcon({className:'',html:'',iconSize:[0,0]}),interactive:false})
+    .bindTooltip('~'+Math.round(pr.h*f)+' хв',{permanent:true,direction:'center',className:'pring'}).addTo(predL)});
+   pr.cands.forEach(c=>L.circleMarker([c.lat,c.lon],{radius:5,color:'#d6c4ff',weight:2,fillColor:'#7d5cff',fillOpacity:.9}).bindTooltip(esc(c.n)+' · '+c.p+'%',{permanent:true,direction:'right',offset:[8,0],className:'pc'}).addTo(predL))}
+ }
+ try{dcl()}catch{}
+}
+
+// ===================== Шари загроз (постійні, анімовані) =====================
+const TR={};
+setTimeout(()=>map.on('zoomend',()=>{if(Object.values(TR).length)drawMap()}),0);
+const sigOf=e=>e.status+'|'+e.count+'|'+(e.toward?e.toward.label+e.toward.lat:'')+'|'+e.pts.map(p=>p.lat.toFixed(5)+','+p.lon.toFixed(5)).join(';')+'|'+(e.doubt||[]).length+'|'+P.unc;
+const shortPl=s=>String(s||'').split(' — ')[0].split(',')[0];
+function icon(e,last,rot,op,isNew){
+ const t=T[e.type]||T.other,ended=e.status==='ended',fresh=!ended&&Date.now()-e.t<180000,hasRot=rot!=null;
+ const cls='mk '+(t.k||'')+(!ended?' fly':'')+(isNew?' pop':'')+(fresh?' new':'')+(APPROX.includes(last.acc)?' ap':'')+(ended?' end':'')+(sel===e.id?' sel':'');
+ const lab=P.labels&&!ended?`<span class="lab">${hm(last.t||e.t)} · ${esc(last.acc==='водосховище'?(/ЛБЗ/.test(last.label)?'від ЛБЗ':'над водою'):shortPl(last.label))}<i class="lage"></i></span>`:ended?'':'<span class="agep"></span>';
+ const fo=e._fan&&e._fan.n>1?e._fan:null,fa=fo?2*Math.PI*fo.k/fo.n-Math.PI/2:0,fr=fo?(fo.n>4?26:20):0;
+ return L.divIcon({className:'',iconSize:[46,46],iconAnchor:[23-Math.round(fr*Math.cos(fa)),23-Math.round(fr*Math.sin(fa))],
+  html:`<span class="${cls}" style="--c:${t.c};opacity:${op}"><span class="gs"></span><span class="stalk"></span><span class="lift"><span class="sq"></span>${ended?'':'<svg class="rim" viewBox="0 0 46 46"><circle cx="23" cy="23" r="21.5" fill="none" stroke="var(--c)" stroke-opacity=".12" stroke-width="2.5"/><circle class="ra" cx="23" cy="23" r="21.5" fill="none" stroke="var(--c)" stroke-opacity=".6" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="135 136" transform="rotate(-90 23 23)"/></svg>'}${hasRot&&!ended?`<span class="hd" style="transform:rotate(${rot}deg)"></span>`:''}<span class="ic" style="transform:rotate(${hasRot?rot:0}deg)">${svgT(t)}</span>${e.count>1?'<b>'+e.count+'</b>':''}</span>${lab}</span>`});
+}
+function ripple(ll,c){if(reduce)return;const r=L.marker(ll,{icon:L.divIcon({className:'',html:`<div class="rip" style="--c:${c}"></div>`,iconSize:[26,26],iconAnchor:[13,13]}),interactive:false}).addTo(layer);setTimeout(()=>layer.removeLayer(r),2100)}
+// Плавні завороти: крива Катмулла–Рома через точки маршруту (по 10 проміжних на відрізок)
+function splineLL(P,n=10){if(P.length<2)return P.slice();
+ if(P.length===2){const o=[];for(let j=0;j<=n;j++)o.push([P[0][0]+(P[1][0]-P[0][0])*j/n,P[0][1]+(P[1][1]-P[0][1])*j/n]);return o}
+ const out=[];for(let i=0;i<P.length-1;i++){const p0=P[i-1]||P[i],p1=P[i],p2=P[i+1],p3=P[i+2]||P[i+1];
+  for(let j=0;j<n;j++){const t=j/n,t2=t*t,t3=t2*t,f=k=>.5*(2*p1[k]+(-p0[k]+p2[k])*t+(2*p0[k]-5*p1[k]+4*p2[k]-p3[k])*t2+(-p0[k]+3*p1[k]-3*p2[k]+p3[k])*t3);out.push([f(0),f(1)])}}
+ out.push(P[P.length-1].slice());return out}
+const llp=a=>({lat:a[0],lon:a[1]});
+const lenLL=pp=>{let s=0;for(let i=1;i<pp.length;i++)s+=km(llp(pp[i-1]),llp(pp[i]));return s};
+function alongLL(pp,f){if(pp.length<2)return{lat:pp[0][0],lon:pp[0][1],b:0,i:0};const d=[];let tot=0;for(let i=1;i<pp.length;i++){const x=km(llp(pp[i-1]),llp(pp[i]));d.push(x);tot+=x}
+ let s=Math.max(0,Math.min(1,f))*tot,i=0;while(i<d.length-1&&s>d[i]){s-=d[i];i++}const k=d[i]?Math.min(1,s/d[i]):1,a=pp[i],b=pp[i+1];
+ return{lat:a[0]+(b[0]-a[0])*k,lon:a[1]+(b[1]-a[1])*k,b:bearing(llp(a),llp(b)),i}}
+function animateMove(o,to,ms,path){
+ const m=o.mk,from=m.getLatLng(),t0=performance.now();cancelAnimationFrame(o.raf);
+ if(reduce){m.setLatLng(to);o.amv=false;return}
+ o.amv=true;
+ if(path&&path.length>1){const full=[[from.lat,from.lng]].concat(path.slice(1));   // переліт по кривій маршруту, а не навпростець
+  const stepP=now=>{const k=Math.min(1,(now-t0)/ms),e=1-Math.pow(1-k,3),q=alongLL(full,e);m.setLatLng([q.lat,q.lon]);
+   if(o.tail)o.tail.setLatLngs(path.slice(0,Math.max(1,q.i)).concat([[q.lat,q.lon]]));
+   if(k<1)o.raf=requestAnimationFrame(stepP);else{o.amv=false;o.sig='';setTimeout(()=>drawMap(),60)}};
+  o.raf=requestAnimationFrame(stepP);return}
+ const step=now=>{const k=Math.min(1,(now-t0)/ms),e=1-Math.pow(1-k,3);
+  const ll=L.latLng(from.lat+(to.lat-from.lat)*e,from.lng+(to.lng-from.lng)*e);m.setLatLng(ll);
+  if(o.tail){const p=o.tail.getLatLngs();p[p.length-1]=ll;o.tail.setLatLngs(p)}
+  if(k<1)o.raf=requestAnimationFrame(step);else{o.amv=false;o.sig='';setTimeout(()=>drawMap(),60)}};
+ o.raf=requestAnimationFrame(step);
+}
+function drawTrack(o,e,isNew){
+ const now=Date.now(),lim=P.age*60000,t=T[e.type]||T.other,ended=e.status==='ended',pts=e.pts,last=pts[pts.length-1],prev=pts[pts.length-2];
+ const dim=sel&&sel!==e.id?.35:1;
+ const op=(ended?.55:Math.max(.5,1-(now-e.t)/lim*.5))*dim;
+ const off=e._off||{la:0,lo:0},S=p=>({...p,lat:p.lat+off.la,lon:p.lon+off.lo});
+ const ll=pts.map(p=>[p.lat+off.la,p.lon+off.lo]),LS=S(last);
+ const old=o.mk&&o.mk.getLatLng(),lk=LS.lat.toFixed(6)+','+LS.lon.toFixed(6),moved=!!(old&&o.lk&&o.lk!==lk);o.lk=lk;
+ o.grp.clearLayers();o.tail=null;
+ if(last.area&&AREAS[last.area])AREAS[last.area].forEach(ln=>L.polyline(ln,{color:t.c,weight:2,opacity:op*.85,dashArray:'7 7',interactive:false}).addTo(o.grp));
+ if(pts.length>1&&e.scatter){   // кілька цілей / перелік місць — без лінії маршруту
+  pts.slice(0,-1).forEach((p,j)=>L.marker(ll[j],{icon:L.divIcon({className:'',html:`<div class="dot" style="--c:${t.c}"></div>`,iconSize:[16,16],iconAnchor:[8,8]})})
+   .bindTooltip(hm(p.t)+' · '+esc(p.label)+'<br><small>перелік місць, не маршрут</small>',{direction:'top',offset:[0,-6]}).on('click',()=>openDetail(e.id)).addTo(o.grp));
+ }else if(pts.length>1){
+  // слід: старіші відрізки блідіші
+  const COARSE=['село','місто','громада','водосховище','район','центр'],SP=splineLL(ll);
+  for(let i=1;i<ll.length;i++){const f=i/(ll.length-1),a=pts[i-1],b=pts[i],rough=COARSE.includes(a.acc)||COARSE.includes(b.acc),sg=SP.slice((i-1)*10,i*10+1);
+   // відрізок до/від центру села чи громади — приблизний: малюємо пунктиром
+   const isLast=i===ll.length-1&&moved;
+   const sp=isLast?[sg[0],sg[0]]:sg;
+   if(!ended&&!rough)L.polyline(sp,{color:'#000',weight:9,opacity:.38*op,lineCap:'round',interactive:false,className:'shd'}).addTo(o.grp);
+   const seg=L.polyline(sp,{color:t.c,weight:ended?3:5,opacity:op*(ended?.35:.18+.42*f),lineCap:'round',dashArray:ended?'2 9':rough?'8 8':null,interactive:false}).addTo(o.grp);
+   if(isLast)o.tail=seg;
+   // стрілка напрямку посередині відрізка + час, щоб було видно порядок і повернення назад
+   if(km(a,b)>0.4&&!isLast){const mq=alongLL(sg,.5),r=mq.b;L.marker([mq.lat,mq.lon],{interactive:false,icon:L.divIcon({className:'',iconSize:[14,14],iconAnchor:[7,7],
+    html:`<div class="arw" style="--c:${t.c};opacity:${(ended?.5:.95)*dim};transform:rotate(${r}deg)"></div>`})}).addTo(o.grp)}}
+  if(!ended&&!moved){const fl=L.polyline(SP,{color:'#fff',weight:2,opacity:op*.55,className:'flow',interactive:false}).addTo(o.grp);
+   if(isNew&&!reduce){const el=fl.getElement();if(el){el.setAttribute('pathLength','100');el.classList.add('draw')}}}
+  pts.slice(0,-1).forEach((p,j)=>L.marker(ll[j],{icon:L.divIcon({className:'',html:`<div class="dot" style="--c:${t.c};opacity:${dim}"></div>`,iconSize:[16,16],iconAnchor:[8,8]})})
+   .bindTooltip(hm(p.t)+' · '+esc(p.label)+(COARSE.includes(p.acc)?'<br><small>приблизно: '+esc(p.acc)+'</small>':''),{direction:'top',offset:[0,-6]}).on('click',()=>openDetail(e.id)).addTo(o.grp));
+ }
+ if(P.unc&&!ended){const r=last.acc==='відео'&&last.unc?Math.max(30,last.unc):(ACCR[last.acc]||1)*1000;L.circle([LS.lat,LS.lon],{radius:r,color:t.c,weight:1,opacity:.45,dashArray:'3 5',fillColor:t.c,fillOpacity:.07,interactive:false}).addTo(o.grp)}
+ if(e.toward&&e.toward.lat!=null&&!ended&&km(last,e.toward)>0.3){const tw=e.toward;
+  L.polyline([[LS.lat,LS.lon],[tw.lat,tw.lon]],{color:t.c,weight:2,opacity:.55*dim,dashArray:'1 7',lineCap:'round',interactive:false}).addTo(o.grp);
+  L.marker([tw.lat,tw.lon],{interactive:false,icon:L.divIcon({className:'',iconSize:[0,0],html:`<span class="twd" style="--c:${t.c}">напрямок · ${esc(shortPl(tw.label))}</span>`})}).addTo(o.grp)}
+ (e.doubt||[]).forEach(p=>L.marker([p.lat,p.lon],{icon:L.divIcon({className:'',html:`<div class="dq" style="--c:${t.c}">?</div>`,iconSize:[24,24],iconAnchor:[12,12]})})
+  .bindTooltip('Сумнівно: '+esc(p.label)+' · '+hm(p.t)+'<br><small>не збігається з маршрутом — не враховано</small>',{direction:'top',offset:[0,-10]}).on('click',()=>openDetail(e.id)).addTo(o.grp));
+ const rot=!e.scatter&&prev&&ROT[e.type]&&km(prev,last)>0.05?bearing(prev,last):null;
+ if(!o.mk){o.mk=L.marker(old||[LS.lat,LS.lon],{icon:icon(e,last,rot,op,isNew),zIndexOffset:ended?0:1000}).on('click',()=>quickCard(o.id)).addTo(layer)}
+ else{o.mk.setIcon(icon(e,last,rot,op,false));o.mk.setZIndexOffset(ended?0:sel===e.id?2000:1000)}
+ // канал називає місце трохи наперед — значок прилітає за ~350 м до нього, далі підлітає сам (див. «Рух цілей»)
+ const ms0=motStart(e),TG=ms0?L.latLng(ms0.lat,ms0.lon):L.latLng(LS.lat,LS.lon);
+ let ap=null;if(moved&&pts.length>1&&!e.scatter){const sg=splineLL(ll).slice(-11),L0=lenLL(sg),fr=ms0&&L0>0?1-ms0.A/L0:1;
+  const q=alongLL(sg,fr);ap=sg.slice(0,q.i+1).concat([[q.lat,q.lon]])}
+ if(moved)animateMove(o,TG,1500,ap);else if(!EST.has(e.id)&&!o.amv)o.mk.setLatLng(TG);
+ if((isNew||moved)&&!ended)ripple([LS.lat,LS.lon],t.c);
+}
+const hiddenAct=()=>{const now=Date.now(),lim=P.age*60000;return data.filter(e=>P.on[e.type]===false&&e.status!=='ended'&&now-e.t<lim)};
+const visible=()=>{const now=Date.now(),lim=P.age*60000;
+ return data.filter(e=>P.on[e.type]!==false&&now-e.t<lim&&(P.ended||e.status!=='ended')).sort((a,b)=>(a.status==='ended')-(b.status==='ended')||(!!a.nopos)-(!!b.nopos)||b.t-a.t)};
+// Розкладка на екрані: значки, що накладаються, розсуваються (з «ниткою» до справжнього місця),
+// підписи й стрілки, які щось закривають, ховаються. Перераховується після кожного малювання й зміни масштабу.
+function declutter(){
+ const box=document.querySelector('#map').getBoundingClientRect(),items=[];
+ for(const id in TR){const o=TR[id],el=o.mk&&o.mk.getElement&&o.mk.getElement();if(!el)continue;const m=el.querySelector('.mk');if(!m)continue;
+  m.style.translate='';const l=el.querySelector('.ldr');if(l)l.remove();
+  const r=el.getBoundingClientRect();const e=data.find(x=>x.id===id);
+  items.push({el,m,lab:m.querySelector('.lab'),x:r.left+r.width/2,y:r.top+r.height/2,pri:(e&&e.status!=='ended'?2:0)+(sel===id?4:0)+(e?e.t/1e13:0)})}
+ items.sort((a,b)=>b.pri-a.pri);
+ const placed=[],D=40;
+ for(const it of items){let best=[0,0];
+  const free=(dx,dy)=>placed.every(p=>Math.hypot(it.x+dx-p.x,it.y+dy-p.y)>=D);
+  if(!free(0,0)){let ok=false;for(let r=D*.6;r<=D*2.8&&!ok;r+=7)for(let a=0;a<360;a+=30){const dx=r*Math.cos(a*Math.PI/180),dy=r*Math.sin(a*Math.PI/180);if(free(dx,dy)){best=[dx,dy];ok=true;break}}}
+  const [dx,dy]=best;it.x+=dx;it.y+=dy;placed.push(it);
+  if(dx||dy){it.m.style.translate=`${dx.toFixed(1)}px ${dy.toFixed(1)}px`;const ld=document.createElement('span');ld.className='ldr';ld.style.setProperty('--c',getComputedStyle(it.m).getPropertyValue('--c'));
+   ld.style.width=Math.hypot(dx,dy).toFixed(1)+'px';ld.style.transform=`rotate(${Math.atan2(dy,dx)}rad)`;it.el.insertBefore(ld,it.el.firstChild)}}
+ // підписи: не закривають значки й одне одного (важливіші — першими)
+ const R=[];for(const p of placed)R.push({l:p.x-20,r:p.x+20,t:p.y-34,b:p.y+12});
+ const hit=(a,b)=>a.l<b.r&&a.r>b.l&&a.t<b.b&&a.b>b.t;
+ for(const p of placed){if(!p.lab)continue;p.lab.classList.remove('dclH');const lr=p.lab.getBoundingClientRect();const q={l:lr.left,r:lr.right,t:lr.top,b:lr.bottom};
+  if(R.some(b=>hit(q,b)&&!(b.l===p.x-20&&b.t===p.y-34)))p.lab.classList.add('dclH');else R.push(q)}
+ // стрілки й підписи напрямку під значками — ховаємо
+ for(const a of document.querySelectorAll('.arw,.twd,.leaflet-tooltip.pc,.leaflet-tooltip.pring')){a.classList.remove('dclH');const r=a.getBoundingClientRect();
+  if(placed.some(p=>r.left<p.x+30&&r.right>p.x-30&&r.top<p.y+18&&r.bottom>p.y-41))a.classList.add('dclH')}
+ // підписи прогнозу («Соцмісто · 17%», «~3 хв») не налазять на підписи загроз і один на одного: вищий відсоток — першим
+ const pt=[...document.querySelectorAll('.leaflet-tooltip.pc:not(.dclH),.leaflet-tooltip.pring:not(.dclH)')].map(el=>({el,r:el.getBoundingClientRect(),w:el.classList.contains('pc')?(parseInt((el.textContent.match(/(\d+)%/)||[])[1])||0):-1}))
+  .sort((a,b)=>b.w-a.w);
+ for(const x of pt){const q={l:x.r.left-2,r:x.r.right+2,t:x.r.top-2,b:x.r.bottom+2};if(R.some(b=>hit(q,b)))x.el.classList.add('dclH');else R.push(q)}
+}
+let dclT=0;const dcl=()=>{cancelAnimationFrame(dclT);dclT=requestAnimationFrame(declutter)};
+setTimeout(()=>{map.on('zoomend',dcl);map.on('moveend',dcl)},0);
+function drawMap(force){
+ const v=visible().filter(e=>e.pts.length),keep=new Set(v.map(e=>e.id)),now=Date.now(),lim=P.age*60000;
+ for(const id in TR)if(!keep.has(id)){const o=TR[id];cancelAnimationFrame(o.raf);layer.removeLayer(o.grp);if(o.mk)layer.removeLayer(o.mk);delete TR[id]}
+ for(const [id,g] of GH)if(!keep.has(id)){layer.removeLayer(g.m);GH.delete(id)}
+ for(const id of [...EST.keys()])if(!keep.has(id))estDrop(id);
+ // кілька загроз в одній точці (напр. «над водосховищем») — розводимо значки віялом, щоб не ховались один під одним
+ const fanG=[];for(const e of v){const l=e.pts[e.pts.length-1];let g=fanG.find(g=>km(g.p,l)<0.15);if(!g)fanG.push(g={p:l,a:[]});g.a.push(e)}
+ for(const g of fanG)g.a.forEach((e,k)=>e._fan={k,n:g.a.length});
+ // маршрути з однаковими місцями (Держбуд, Стадіон…) лягали один на одного — розводимо їх паралельними «смугами»
+ const key=p=>p.lat.toFixed(3)+','+p.lon.toFixed(3),par=new Map(),fd=x=>{while(par.get(x)!==x)x=par.get(x);return x};
+ const routes=v.filter(e=>e.pts.length>1&&!e.scatter);routes.forEach(e=>par.set(e.id,e.id));
+ const owner=new Map();for(const e of routes)for(const p of e.pts){const k=key(p),o=owner.get(k);if(o&&fd(o)!==fd(e.id))par.set(fd(e.id),fd(o));else if(!o)owner.set(k,e.id)}
+ const lanes=new Map();for(const e of routes){const r=fd(e.id);if(!lanes.has(r))lanes.set(r,[]);lanes.get(r).push(e)}
+ for(const e of v){e._lane=null;e._off=null}
+ // дозволено: дві й більше загроз поруч розводимо на місцевості, але не далі 500 м від справжнього місця
+ const spread=g=>{const n=g.length,r=n===2?300:400;g.sort((a,b)=>a.t-b.t).forEach((e,k)=>{const a=n===2?(k?Math.PI/2:-Math.PI/2):2*Math.PI*k/n,lat=e.pts[e.pts.length-1].lat;
+  e._off={la:r*Math.cos(a)/111320,lo:r*Math.sin(a)/(111320*Math.cos(lat*Math.PI/180)),m:r};e._lane={k,n};e._fan={k:0,n:1}})};
+ for(const g of lanes.values())if(g.length>1)spread(g);
+ for(const g of fanG){const rest=g.a.filter(e=>!e._off);if(rest.length>1)spread(rest)}
+ for(const e of v.slice().reverse()){
+  setGhost(e);
+  let o=TR[e.id],isNew=false;
+  if(!o){o=TR[e.id]={id:e.id,grp:L.layerGroup().addTo(layer),sig:''};isNew=!!listSeen}
+  const s=sigOf(e)+'|'+e._fan.k+'/'+e._fan.n+'|'+(e._lane?e._lane.k+'/'+e._lane.n:'')+'|'+(sel?1:0)+'|'+(now-e.t>180000)+'|'+Math.round((now-e.t)/lim*6)+'|'+(sel===e.id)+'|'+P.labels;
+  if(force||o.sig!==s){drawTrack(o,e,isNew);o.sig=s}
+  setEst(e);
+ }
+ drawHot();drawPred();dcl();
+}
+
+// ===================== Громади під загрозою =====================
+// Межі громад приходять як набір ліній; точку всередині визначаємо «променем» (кількість перетинів), порядок ліній не важливий.
+function inArea(p,lines){let c=0;for(const ln of lines)for(let i=1;i<ln.length;i++){const a=ln[i-1],b=ln[i];
+ if((a[0]>p.lat)!==(b[0]>p.lat)&&p.lon<a[1]+(p.lat-a[0])/(b[0]-a[0])*(b[1]-a[1]))c++}return c%2===1}
+const LBL={};
+function drawHot(){
+ hotL.clearLayers();const hot=new Map();
+ for(const e of visible())if(e.status!=='ended'&&e.pts.length){const l=e.pts[e.pts.length-1];
+  for(const k in AREAS)if(inArea(l,AREAS[k])){if(!hot.has(k))hot.set(k,T[e.type]||T.other);break}}
+ for(const k in LBL){const el=LBL[k].getElement&&LBL[k].getElement();if(el)el.classList.toggle('hot',hot.has(k))}
+ for(const [k,t] of hot)AREAS[k].forEach(ln=>{L.polyline(ln,{color:'#ff3d5a',weight:9,opacity:.14,interactive:false}).addTo(hotL);
+  L.polyline(ln,{color:'#ff6b81',weight:2,opacity:.75,dashArray:'6 6',className:'flow',interactive:false}).addTo(hotL)});
+ return hot;
+}
+
+// ===================== Імітація польоту по відомому маршруту =====================
+// «Привид» дрона пролітає реальні точки маршруту від першої до поточної й повторює це. Далі останньої точки не летить.
+const GH=new Map();
+function setGhost(e){
+ const t=T[e.type]||T.other,old=GH.get(e.id);
+ if(e.status==='ended'||e.scatter||e.pts.length<2||reduce){if(old){layer.removeLayer(old.m);GH.delete(e.id)}return}
+ const o0=e._off||{la:0,lo:0},pts=e.pts.map(p=>({lat:p.lat+o0.la,lon:p.lon+o0.lo})),seg=[];let tot=0;
+ for(let i=1;i<pts.length;i++){const d=km(pts[i-1],pts[i]);seg.push(d);tot+=d}
+ if(tot<0.05){if(old){layer.removeLayer(old.m);GH.delete(e.id)}return}
+ const html=`<div class="ghost ${t.k||''}" style="--c:${t.c}"><svg viewBox="0 0 24 24">${t.i}</svg></div>`;
+ if(old){old.pts=pts;old.seg=seg;old.tot=tot;return}
+ const m=L.marker([pts[0].lat,pts[0].lon],{icon:L.divIcon({className:'',html,iconSize:[26,26],iconAnchor:[13,13]}),interactive:false,zIndexOffset:500}).addTo(layer);
+ GH.set(e.id,{m,pts,seg,tot,t0:performance.now(),dur:Math.min(9000,Math.max(3500,tot*700))});ghostKick();
+}
+let ghostOn=false,ghostLast=0;
+function ghostKick(){if(!ghostOn&&GH.size&&!document.hidden){ghostOn=true;requestAnimationFrame(ghostLoop)}}
+function ghostLoop(now){
+ if(!GH.size||document.hidden){ghostOn=false;return}
+ if(now-ghostLast<33){requestAnimationFrame(ghostLoop);return}ghostLast=now;   // ~30 кадрів/с вистачає
+ for(const g of GH.values()){
+  const cyc=g.dur+1200,k=((now-g.t0)%cyc)/g.dur;
+  const el=g.m.getElement&&g.m.getElement();if(el)el.style.opacity=k>1?0:k<.06?k/.06:k>.94?(1-k)/.06:1;
+  if(k>1)continue;
+  let d=k*g.tot,i=0;while(i<g.seg.length-1&&d>g.seg[i]){d-=g.seg[i];i++}
+  const a=g.pts[i],b=g.pts[i+1],f=g.seg[i]?Math.min(1,d/g.seg[i]):1;
+  g.m.setLatLng([a.lat+(b.lat-a.lat)*f,a.lon+(b.lon-a.lon)*f]);
+  const s=el&&el.querySelector('svg');if(s)s.style.rotate=bearing(a,b)+'deg';
+ }
+ requestAnimationFrame(ghostLoop);
+}
+document.addEventListener('visibilitychange',ghostKick);
+
+// ===================== Рух цілей: підліт до названого місця і слід уперед =====================
+// Канал називає місце за 200–500 м до нього: значок з'являється трохи раніше точки, підлітає до неї,
+// проскакує щонайбільше на 400 м і гальмує. Далі світлий слід — де ціль може бути зараз (до 3 хв і 5 км), по ньому біжить хвиля.
+const EST=new Map(),EST_MS=3*60000,EST_KM=5,APP=.7,OVER=.4;   // APP — канал називає місце, коли до нього лишається ~500–900 м
+const FIRM=['точка','вулиця',"об'єкт",'село','район','навчено','траса','місцевість','пошук OSM','пошук Visicom'];
+function motOf(e){if(!P.est||!e||e.status==='ended'||e.scatter||e.nopos||!e.pts||!e.pts.length)return null;
+ const n=e.pts.length,last=e.pts[n-1],prev=e.pts[n-2],of=e._off||{la:0,lo:0};
+ if(Date.now()-last.t>EST_MS+120000)return null;
+ const pr=predict(e),c=PRED[e.type]||PRED.other,path=prev?splineLL(e.pts.slice(-3).map(p=>[p.lat+of.la,p.lon+of.lo])).slice(-11):null,seg=path?lenLL(path):0;
+ const head=path&&seg>0.05?bearing(llp(path[path.length-2]),llp(path[path.length-1])):null,app=head!=null&&seg>0.3&&FIRM.includes(last.acc);
+ return{path,seg,P:{lat:last.lat+of.la,lon:last.lon+of.lo},A:app?Math.min(APP,seg*.45):0,v:speedOf(e)||(pr?pr.v:c.typ),head,t0:last.t,
+  moving:head!=null&&stateOf(e).t==='рухається',lab:shortPl(last.label),pr,exp:e.exp||0}}
+function motPos(g,now){const s=g.v*Math.max(0,now-g.t0)/3600e3;
+ if(g.A&&s<g.A){const q=alongLL(g.path,1-(g.A-s)/g.seg);return{p:q,passed:false,disp:s,b:q.b}}
+ const ex=g.head==null?0:OVER*(1-Math.exp(-Math.max(0,s-g.A)/OVER));return{p:ex?dest(g.P,g.head,ex):g.P,passed:true,disp:g.A+ex}}
+function motStart(e){const g=motOf(e);if(!g||!g.A)return null;const q=alongLL(g.path,1-g.A/g.seg);return{lat:q.lat,lon:q.lon,A:g.A}}
+function estPos(g,now){const m=motPos(g,now);return{d:m.passed&&g.moving?Math.max(0,Math.min(EST_KM,g.v*Math.min(now-g.t0,EST_MS)/3600e3)-m.disp):0}}
+function estDrop(id){const g=EST.get(id);if(!g)return;layer.removeLayer(g.lay);if(g.band)layer.removeLayer(g.band);EST.delete(id)}
+function setEst(e){const x=motOf(e);if(!x){estDrop(e.id);return}
+ let g=EST.get(e.id);if(!g){g={lay:L.layerGroup().addTo(layer),wt:0};EST.set(e.id,g)}
+ if(g.t0!==x.t0)g.ps=null;
+ Object.assign(g,x,{c:(T[e.type]||T.other).c});estKick()}
+// форма сліду: вузький біля значка, найширший біля кінця
+function wakePts(p,h,Lk,W,f0=0,f1=1){const out=[],M=18,sh=f=>W*Math.pow(f,.8)*Math.sqrt(Math.max(0,1-Math.pow(f,6)));
+ for(let i=0;i<=M;i++){const f=f0+(f1-f0)*i/M,q=dest(dest(p,h,f*Lk*1.12),h+90,sh(f));out.push([q.lat,q.lon])}
+ for(let i=M;i>=0;i--){const f=f0+(f1-f0)*i/M,q=dest(dest(p,h,f*Lk*1.12),h-90,sh(f));out.push([q.lat,q.lon])}return out}
+let estOn=false,estLast=0;
+function estKick(){if(!estOn&&EST.size&&!document.hidden){estOn=true;requestAnimationFrame(estLoop)}}
+function estLoop(t){if(!EST.size||document.hidden){estOn=false;return}
+ if(t-estLast<50){requestAnimationFrame(estLoop);return}estLast=t;const now=Date.now();
+ for(const [id,g] of [...EST]){if(now-g.t0>EST_MS+120000){estDrop(id);continue}
+  const tr=TR[id],m=motPos(g,now),age=(now-g.t0)/1000,old=now-g.t0>EST_MS;
+  if(tr&&tr.mk&&!tr.amv)tr.mk.setLatLng([m.p.lat,m.p.lon]);
+  const el=tr&&tr.mk&&tr.mk.getElement&&tr.mk.getElement();
+  if(el){const a=el.querySelector('.agep,.lage');if(a){const tx=(a.classList.contains('lage')?' · ':'')+(age<8?'щойно':Math.floor(age/60)+':'+String(Math.floor(age%60)).padStart(2,'0')+' тому');if(a.textContent!==tx)a.textContent=tx}
+   const ra=el.querySelector('.rim .ra');if(ra&&g.exp>g.t0){const f=Math.max(0,Math.min(1,(g.exp-now)/(g.exp-g.t0))),C=135.1;ra.setAttribute('stroke-dasharray',(C*f).toFixed(1)+' 136')}}
+  const wL=estPos(g,now).d,W=Math.max(.1,wL*(.14+.26*Math.min(1,(now-g.t0)/EST_MS)));
+  if(g.ps===false&&m.passed)ripple([g.P.lat,g.P.lon],g.c);   // минула назване місце
+  if(t-g.wt>250||m.passed!==g.ps){g.wt=t;g.ps=m.passed;g.lay.clearLayers();
+   if(!m.passed)L.marker([g.P.lat,g.P.lon],{interactive:false,icon:L.divIcon({className:'',iconSize:[30,30],iconAnchor:[15,15],html:`<div class="wp" style="--c:${g.c}"><span class="wpc">летить на ${esc(g.lab)}</span></div>`})}).addTo(g.lay);
+   if(wL>.05){const col=old?'#7c8496':g.c,tip=dest(m.p,g.head,wL);
+    L.polygon(wakePts(m.p,g.head,wL,W),{stroke:false,fillColor:col,fillOpacity:old?.07:.14,interactive:false}).addTo(g.lay);
+    L.marker([tip.lat,tip.lon],{interactive:false,icon:L.divIcon({className:'',iconSize:[20,20],iconAnchor:[10,10],html:`<div class="halo${old?' old':''}" style="--c:${g.c}"></div>`})}).addTo(g.lay);
+    if(!old&&!P.pred&&g.pr)for(const c of g.pr.cands.slice(0,2)){if(c.p<20)continue;   // куди найімовірніше (з прогнозу), коли конус прогнозу вимкнено
+     L.polyline([[tip.lat,tip.lon],[c.lat,c.lon]],{color:g.c,weight:1.2,opacity:.5,dashArray:'1 5',interactive:false}).addTo(g.lay);
+     L.circleMarker([c.lat,c.lon],{radius:5,color:g.c,weight:1.5,fillColor:'#0b0f17',fillOpacity:1,interactive:false}).addTo(g.lay);
+     L.marker([c.lat,c.lon],{interactive:false,icon:L.divIcon({className:'',iconSize:[0,0],html:`<span class="fkc">${esc(c.n)} · <b>${c.p}%</b> · ~${Math.max(1,Math.round(c.eta))} хв</span>`})}).addTo(g.lay)}}}
+  if(wL>.05&&!old&&!reduce){const ph=(now/1500)%1,ll=wakePts(m.p,g.head,wL,W,Math.max(0,ph-.1),Math.min(1,ph+.1));   // хвиля по сліду в бік руху
+   if(!g.band)g.band=L.polygon(ll,{stroke:false,fillColor:g.c,fillOpacity:.22,interactive:false}).addTo(layer);else g.band.setLatLngs(ll)}
+  else if(g.band){layer.removeLayer(g.band);g.band=null}
+ }
+ requestAnimationFrame(estLoop)}
+document.addEventListener('visibilitychange',estKick);
+
+
+// ===================== Рівень небезпеки =====================
+function drawLevel(){
+ const act=visible().filter(e=>e.status!=='ended');
+ const near=me?act.filter(e=>e.pts.length).map(e=>({e,d:km(me,e.pts[e.pts.length-1]),pr:P.pred?predict(e):null})).sort((a,b)=>a.d-b.d):[];
+ const toMe=near.find(x=>x.pr&&x.pr.toMe);
+ // мої місця: загроза в радіусі або прогноз у їхній бік
+ const plHot=new Set();let plMsg=null,plGo=null;
+ for(const pl of P.places)for(const e of act){if(!e.pts.length)continue;const d=km(pl,e.pts[e.pts.length-1]);
+  if(d<=pl.r){plHot.add(pl.n);if(!plMsg){plMsg=`${(T[e.type]||T.other).n} за ${fmtKm(d)} від «${pl.n}»`;plGo=e.id}}}
+ drawPlaces(plHot);
+ let lv=1,txt,title,go=null;
+ const hid=hiddenAct();
+ if(!act.length&&hid.length){lv=2;title='ПРИХОВАНО';txt=`Вимкнено фільтром: ${hid.length} ${plural(hid.length,'загроза','загрози','загроз')}`;go='__all'}
+ else if(!act.length){title='СПОКІЙНО';txt=me?'Поруч загроз немає':'Загроз не зафіксовано'}
+ else if(plMsg&&!(me&&near[0]&&near[0].d<=3)){lv=3;title='НЕБЕЗПЕКА';txt=plMsg;go=plGo}
+ else if(me&&near[0]&&(near[0].d<=3||toMe)){lv=3;title='НЕБЕЗПЕКА';const x=toMe||near[0],t=T[x.e.type]||T.other;
+  txt=toMe?`${t.n} рухається у ваш бік · ~${Math.max(1,Math.round(toMe.pr.toMe.eta))} хв`:`${t.n} за ${fmtKm(x.d)} від вас`;go=x.e.id}
+ else{lv=2;title='УВАГА';const n=act.length;
+  txt=near[0]?`${n} ${plural(n,'загроза','загрози','загроз')} · найближча ${fmtKm(near[0].d)}`:`${n} ${plural(n,'загроза','загрози','загроз')} у районі`;go=(near[0]&&near[0].e.id)||act[0].id}
+ const el=$('#lvl'),was=el.className;el.className='glass l'+lv;
+ $('#lvlI').innerHTML=lv===1?I.shield:lv===2?I.warn:I.alarm;$('#lvlT').textContent=title;$('#lvlD').textContent=txt;
+ const b=$('#lvlB');b.style.display=go?'':'none';b.textContent=go==='__all'?'Увімкнути':'Показати';
+ b.onclick=()=>{if(go==='__all'){for(const e of hiddenAct())P.on[e.type]=true;save();document.querySelectorAll('.chip').forEach(c=>c.classList.toggle('off',P.on[c.dataset.k]===false));drawAll(true);pushSync()}else openDetail(go)};
+ if(lv===3&&!was.includes('l3')){const f=$('#flash');f.classList.add('on');setTimeout(()=>f.classList.remove('on'),900)}
+}
+
+// ===================== Шторка =====================
+const sheet=$('#sheet');
+const snaps=()=>{const h=sheet.offsetHeight;return{peek:h-176,half:Math.max(0,h-Math.round(innerHeight*.54)),full:0}};
+let sheetState='peek';
+function setSheet(s,anim=true){if(innerWidth>=900)return;sheetState=s;sheet.classList.toggle('anim',anim);sheet.style.transform=`translateY(${snaps()[s]}px)`}
+(function drag(){
+ let y0=0,start=0,dragging=false,moved=false,vy=0,lastY=0,lastT=0;
+ const cur=()=>{const m=sheet.style.transform.match(/-?[\d.]+/);return m?+m[0]:snaps().peek};
+ const down=e=>{if(innerWidth>=900||e.target.closest('button'))return;dragging=true;moved=false;y0=e.clientY;start=cur();lastY=y0;lastT=performance.now();sheet.classList.remove('anim')};
+ const move=e=>{if(!dragging)return;const s=snaps();let y=start+(e.clientY-y0);if(Math.abs(e.clientY-y0)>4)moved=true;
+  if(y<0)y=y*.25;if(y>s.peek)y=s.peek+(y-s.peek)*.25;
+  sheet.style.transform=`translateY(${y}px)`;const n=performance.now();vy=(e.clientY-lastY)/Math.max(1,n-lastT);lastY=e.clientY;lastT=n};
+ const up=()=>{if(!dragging)return;dragging=false;
+  if(!moved){setSheet(sheetState==='peek'?'half':sheetState==='half'?'full':'peek');return}
+  const s=snaps(),y=cur()+vy*180;setSheet(Object.entries(s).sort((a,b)=>Math.abs(a[1]-y)-Math.abs(b[1]-y))[0][0])};
+ for(const el of [$('#grab'),...document.querySelectorAll('.vh,.head')])el.addEventListener('pointerdown',down);
+ addEventListener('pointermove',move);addEventListener('pointerup',up);addEventListener('pointercancel',up);
+})();
+addEventListener('resize',()=>{setSheet(sheetState,false);moveInd()});
+
+// ===================== Вікна (переходи) =====================
+const VIEWS={list:'#vList',det:'#vDet',set:'#vSet'};
+function go(to){
+ if(to===view)return;const from=view;view=to;
+ const a=$(VIEWS[from]),b=$(VIEWS[to]),back=to==='list';
+ b.classList.remove('l','r');a.classList.add(back?'r':'l');
+ if(!back&&sheetState==='peek')setSheet('half');
+ if(back){sel=null;drawMap(true)}
+}
+document.querySelectorAll('[data-back]').forEach(b=>b.onclick=()=>go('list'));
+function moveInd(){const on=$('#tabs .on'),ind=$('#tabs .ind');if(on&&ind){ind.style.left=on.offsetLeft+'px';ind.style.width=on.offsetWidth+'px'}}
+$('#tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{P.tab=b.dataset.t;$('#tabs').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));moveInd();
+ $('#list').scrollTop=0;listSeen=null;drawList();if(sheetState==='peek')setSheet('half')});
+requestAnimationFrame(moveInd);
+
+// ===================== Список / хроніка / огляд =====================
+let shownCount=0;
+function tweenCount(n){const el=$('#cnt'),from=shownCount;shownCount=n;if(reduce||from===n){el.textContent=n;return}
+ const t0=performance.now();const f=now=>{const k=Math.min(1,(now-t0)/650);el.textContent=Math.round(from+(n-from)*(1-Math.pow(1-k,3)));if(k<1)requestAnimationFrame(f)};requestAnimationFrame(f)}
+// ===================== Стан цілі, швидкість, достовірність =====================
+function speedOf(e){const p=e.pts;if(!p||p.length<2||e.scatter||e.nopos)return null;const c=PRED[e.type]||PRED.other;
+ let d=0;const k=p.length-1;let j=k;while(j>0&&k-j<4){d+=km(p[j-1],p[j]);j--}
+ const dt=(p[k].t-p[j].t)/3600e3;if(dt<1/60||d<0.5)return null;const v=d/dt;if(v>c.max*1.6)return null;return Math.max(5,Math.round(v/5)*5)}
+function stateOf(e){if(e.status==='ended')return{t:'завершено',k:'e'};if(e.nopos)return{t:'без точки',k:'q'};
+ const p=e.pts,age=(Date.now()-e.t)/60000;
+ if(age>10)return{t:'неактивна · '+Math.round(age)+' хв без оновлень',k:'q'};
+ if(p.length>1&&!e.scatter&&km(p[p.length-2],p[p.length-1])>0.3)return{t:'рухається',k:''};
+ return{t:'курс невідомий',k:'q'}}
+const srcN=e=>(e.srcs||[e.src]).filter(Boolean).length;
+function relOf(e){const n=srcN(e);return n>=3?'дуже висока · '+n+' канали':n===2?'висока · 2 канали':'один канал'}
+let qcId=null;
+function quickCard(id,upd){const e=data.find(x=>x.id===id),el=$('#qc');if(!e){hideQc();return}qcId=id;
+ const t=T[e.type]||T.other,st=stateOf(e),v=speedOf(e),pr=P.pred?predict(e):null,n=srcN(e),last=e.pts[e.pts.length-1];
+ const to=e.toward?' → '+esc(shortPl(e.toward.label)):pr&&pr.cands[0]?' → '+esc(pr.cands[0].n)+' <small>'+pr.cands[0].p+'%</small>':'';
+ el.style.setProperty('--c',t.c);
+ el.innerHTML=`<div class="qh"><span class="qi">${svgT(t)}</span><span>${t.n}${e.count>1?' ×'+e.count:''}${to}</span><button class="qx" aria-label="Закрити">✕</button></div>
+  <div class="qr"><span class="qs ${st.k}"><i></i>${esc(st.t)}</span><span>✓ ${n} ${plural(n,'канал','канали','каналів')}</span><span>${ago(e.t)}</span></div>
+  <div class="qr">${last&&!e.nopos?'<span>'+esc(shortPl(last.label))+'</span>':''}${v?'<span>Швидкість <b>≈ '+v+' км/год</b> · орієнтовно</span>':''}${(()=>{const g=EST.get(e.id);if(!g)return'';const m=motPos(g,Date.now()),d=estPos(g,Date.now()).d;return !m.passed?'<span>летить на <b>'+esc(g.lab)+'</b></span>':d>.05?'<span>слід уперед ~'+d.toFixed(1)+' км</span>':''})()}${pr&&pr.toMe?'<span style="color:var(--hot)">до вас ~'+Math.max(1,Math.round(pr.toMe.eta))+' хв</span>':''}</div>
+  <button class="qm">Детальніше ›</button>`;
+ el.className='show';el.querySelector('.qx').onclick=ev=>{ev.stopPropagation();hideQc()};el.querySelector('.qm').onclick=()=>openDetail(id);
+ if(!upd&&sel!==id){sel=id;drawMap(true)}}
+function hideQc(keep){const el=$('#qc');if(!el)return;el.className='';if(!keep&&qcId&&sel===qcId&&view!=='det'){sel=null;drawMap(true)}qcId=null}
+function card(e,i,isNew){
+ const t=T[e.type]||T.other,ended=e.status==='ended',last=e.pts[e.pts.length-1];
+ const d=me&&last?km(me,last):null,pr=P.pred?predict(e):null;
+ const place=e.nopos?(e.lines&&e.lines.length?e.lines.join(' · '):'місце не вказано'):last.label;
+ const st=ended?'<span class="st e">завершено</span>':e.nopos?'<span class="st q">без точки</span>':'<span class="st">триває</span>';
+ const route=e.pts.length>1?'старт: '+esc(shortPl(e.pts[0].label)):'';
+ const pp=pr&&pr.cands[0]?`<span class="pp">${I.pred}${dirOf(pr.brg,1)} → ${esc(pr.cands[0].n)} ${pr.cands[0].p}%</span>`:pr?`<span class="pp">${I.pred}курс ${dirOf(pr.brg,1)}</span>`:'';
+ return `<button class="card${ended?' end':''}${isNew?' in':''}" style="--c:${t.c};animation-delay:${Math.min(i,8)*45}ms" data-id="${esc(e.id)}">
+  <span class="badge${!ended&&Date.now()-e.t<180000?' live':''}">${svgT(t)}</span>
+  <span class="cb"><span class="ct"><span>${t.n}${e.count>1?' ×'+e.count:''}</span>${st}${e.video?'<span class="vid">відео</span>':''}</span>
+  <span class="cp">${esc(place)}</span>
+  <span class="cm"><b class="num">${hm(e.t)}</b><span>${ago(e.t)}</span>${route?'<span>· '+route+'</span>':''}${e.toward?'<span>· → '+(e.toward.transit?'транзит: ':'напрямок: ')+esc(shortPl(e.toward.label))+'</span>':''}${d!=null?'<span>· <b>'+fmtKm(d)+'</b></span>':''}${pp}</span></span>${I.chev}</button>`;
+}
+let listHtml='',listTab='';
+function setList(list,h){if(h===listHtml&&P.tab===listTab)return false;list.classList.toggle('calm',P.tab===listTab&&listHtml!=='');listHtml=h;listTab=P.tab;list.innerHTML=h;return true}
+const FBB='<button class="fbb fbOpen">💬 Бета-тест: залишити відгук чи пропозицію</button>';
+function bindFb(){document.querySelectorAll('.fbOpen').forEach(b=>b.onclick=openFb)}
+let fbKind='idea';
+function openFb(){const f=$('#fb');f.classList.add('show');f.setAttribute('aria-hidden','false');setTimeout(()=>$('#fbT').focus(),250)}
+function closeFb(){const f=$('#fb');f.classList.remove('show');f.setAttribute('aria-hidden','true')}
+(function(){const f=$('#fb');f.onclick=e=>{if(e.target===f)closeFb()};$('#fb .fbc').onclick=closeFb;
+ f.querySelectorAll('.fbk button').forEach(b=>b.onclick=()=>{fbKind=b.dataset.k;f.querySelectorAll('.fbk button').forEach(x=>x.classList.toggle('on',x===b))});
+ $('#fbS').onclick=async()=>{const t=$('#fbT').value.trim(),btn=$('#fbS');if(t.length<3){tip('Напишіть хоча б кілька слів');return}
+  btn.disabled=true;btn.textContent='Надсилаю…';
+  try{const ua=navigator.userAgent,dev=(/iPhone|iPad/.test(ua)?'iPhone':/Android/.test(ua)?'Android':'комп’ютер')+(standalone()?' · з початкового екрана':'');
+   const r=await(await fetch('api/feedback',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({text:t,kind:fbKind,contact:$('#fbC').value.trim(),ver:$('#verS')?$('#verS').textContent:'',dev})})).json();
+   if(r.ok){$('#fbT').value='';closeFb();tip('Дякуємо! Відгук №'+r.n+' надіслано')}else tip(r.err||'Не вдалося надіслати')}
+  catch{tip('Немає зв’язку — спробуйте ще раз')}
+  btn.disabled=false;btn.textContent='Надіслати'}})();
+function drawList(){
+ const v=visible(),act=v.filter(e=>e.status!=='ended');
+ tweenCount(act.length);
+ $('#cnt').classList.toggle('hot',act.length>0);
+ $('#cntT').textContent=plural(act.length,'загроза зараз','загрози зараз','загроз зараз');
+ const cnt={};act.concat(hiddenAct()).forEach(e=>cnt[e.type]=(cnt[e.type]||0)+1);
+ document.querySelectorAll('.chip').forEach(c=>{const n=cnt[c.dataset.k]||0;c.classList.toggle('has',n>0);c.querySelector('.cn').textContent=n;c.style.order=n>0?-n:0});
+ const list=$('#list'),st=list.scrollTop;
+ if(P.tab==='log')setList(list,logHtml(v));
+ else if(P.tab==='sum')setList(list,sumHtml(v));
+ else{
+  if(!v.length){setList(list,`<div class="empty"><div class="radar"></div><b>Загроз не зафіксовано</b>за останні ${P.age<60?P.age+' хв':P.age/60+' год'}. Карта оновлюється наживо.</div>`+FBB);listSeen=listSeen||new Set();bindFb();return}
+  const live=v.filter(e=>e.status!=='ended'),done=v.filter(e=>e.status==='ended');let i=0,h='';
+  if(live.length)h+=`<div class="sec">Зараз</div>`+live.map(e=>card(e,i++,listSeen&&!listSeen.has(e.id))).join('');
+  if(done.length)h+=`<div class="sec">Завершені</div>`+done.map(e=>card(e,i++,listSeen&&!listSeen.has(e.id))).join('');
+  setList(list,h+FBB);listSeen=new Set(v.map(e=>e.id));
+ }
+ list.scrollTop=st;
+ list.querySelectorAll('[data-id]').forEach(c=>c.onclick=()=>openDetail(c.dataset.id));bindFb();
+}
+function logHtml(v){
+ const evs=[];for(const e of v)for(const p of e.pts)evs.push({e,p});
+ v.filter(e=>e.nopos).forEach(e=>evs.push({e,p:{t:e.t,label:(e.lines||[]).join(' · ')||'без точки'}}));
+ if(!evs.length)return`<div class="empty"><div class="radar"></div><b>Хроніка порожня</b>Тут з'являтиметься кожен рух загроз за обраний період.</div>`;
+ evs.sort((a,b)=>b.p.t-a.p.t);let h='',hour='';
+ evs.slice(0,160).forEach(({e,p},k)=>{const hh=new Date(p.t).toLocaleTimeString('uk-UA',{hour:'2-digit',timeZone:TZ})+':00';
+  if(hh!==hour){hour=hh;h+=(h?'</div>':'')+`<div class="sec">${hh}</div><div class="tlx">`}
+  const t=T[e.type]||T.other;h+=`<button class="ev" data-id="${esc(e.id)}" style="--c:${t.c};animation-delay:${Math.min(k,12)*25}ms"><span class="et num">${hm(p.t)}</span>${svgT(t)}<span class="en">${esc(p.label)}</span></button>`});
+ return h+'</div>';
+}
+function sumHtml(v){
+ const act=v.filter(e=>e.status!=='ended'),now=Date.now(),by={},hr={};
+ v.forEach(e=>by[e.type]=(by[e.type]||0)+1);
+ const mx=Math.max(1,...Object.values(by));
+ // активність по 10-хвилинних інтервалах
+ const N=Math.max(6,Math.round(P.age/10)),bins=new Array(N).fill(0);
+ v.forEach(e=>e.pts.forEach(p=>{const k=N-1-Math.floor((now-p.t)/600000);if(k>=0&&k<N)bins[k]++}));
+ const bm=Math.max(1,...bins),W=100,H=40,pts=bins.map((b,i)=>[i/(N-1)*W,H-4-b/bm*(H-8)]);
+ const path=pts.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join(' ');
+ for(const e of act)if(e.pts.length){const l=e.pts[e.pts.length-1];for(const k in AREAS)if(inArea(l,AREAS[k])){hr[k]=(hr[k]||0)+1;break}}
+ const nearest=me?act.filter(e=>e.pts.length).map(e=>km(me,e.pts[e.pts.length-1])).sort((a,b)=>a-b)[0]:null;
+ return `<div class="stats">
+  <div class="sc"><small>Активних зараз</small><b class="num" style="color:${act.length?'var(--hot)':'var(--calm)'}">${act.length}</b></div>
+  <div class="sc" style="animation-delay:60ms"><small>Всього за ${P.age<60?P.age+' хв':P.age/60+' год'}</small><b class="num">${v.length}</b></div>
+  <div class="sc" style="animation-delay:120ms"><small>Найближча до вас</small>${nearest!=null?`<b class="num">${fmtKm(nearest)}</b>`:`<b style="font-size:14px;font-weight:600;color:var(--mut,#9aa)">натисни ◎ угорі</b>`}</div>
+  <div class="sc" style="animation-delay:180ms"><small>Громад під загрозою</small><b class="num">${Object.keys(hr).length}</b></div></div>
+  <div class="sec">Активність</div><div class="sc" style="padding:10px"><svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+   <defs><linearGradient id="sg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#ff3d5a" stop-opacity=".45"/><stop offset="1" stop-color="#ff3d5a" stop-opacity="0"/></linearGradient></defs>
+   <path d="${path} L${W} ${H} L0 ${H}Z" fill="url(#sg)"/><path d="${path}" fill="none" stroke="#ff6b81" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>
+   <div style="display:flex;justify-content:space-between;color:var(--mu);font-size:11px;margin-top:4px"><span>${P.age<60?P.age+' хв':P.age/60+' год'} тому</span><span>зараз</span></div></div>
+  <div class="sec">За типами</div><div class="sc"><div class="bars">${Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([k,n],i)=>{const t=T[k]||T.other;
+   return `<div class="bar" style="--c:${t.c}">${svgT(t)}<span class="tr"><i style="width:${n/mx*100}%;animation-delay:${i*70}ms"></i></span><b class="num">${n}</b></div>`}).join('')||'<span style="color:var(--mu)">Немає даних</span>'}</div></div>
+  ${Object.keys(hr).length?`<div class="sec">Громади під загрозою</div><div class="sc">${Object.entries(hr).map(([k,n])=>`<div class="bar" style="--c:#ff3d5a"><span>●</span><span>${esc(areaLabel[k]||k)}</span><b>${n}</b></div>`).join('')}</div>`:''}`;
+}
+
+// ===================== Деталі загрози =====================
+function compass(b){return `<div class="comp"><svg viewBox="0 0 54 54" style="transform:rotate(${b}deg)"><path d="M27 6l6 22-6-4-6 4z" fill="#d6c4ff"/><path d="M27 48l-4-14 4 3 4-3z" fill="rgba(255,255,255,.25)"/></svg><em style="top:2px">ПН</em></div>`}
+function openDetail(id,refresh){
+ const e=data.find(x=>x.id===id);if(!e)return;if(!refresh)hideQc(true);sel=id;const dEl=$('#det'),keep=dEl.scrollTop;dEl.classList.toggle('calm',!!refresh);
+ const t=T[e.type]||T.other,ended=e.status==='ended',last=e.pts[e.pts.length-1],first=e.pts[0];
+ const d=me&&last?km(me,last):null,dur=e.pts.length>1?Math.max(1,Math.round((last.t-first.t)/60000)):null,pr=P.pred?predict(e):null;
+ const srcs=(e.srcs||[e.src]).map((s,k)=>{const u=(e.links||[e.link])[k];return u?`<a class="src" href="${esc(u)}" target="_blank" rel="noopener">@${esc(s)} ${I.ext}</a>`:`<span class="src">${esc(s)}</span>`}).join('');
+ const facts=[['Зараз',e.nopos?'невідомо':shortPl(last.label)],['Оновлено',hm(e.t)+' · '+ago(e.t)],
+  d!=null?['Від вас',fmtKm(d)]:['Точність',e.nopos?'без точки':ACCN[last.acc]||last.acc],
+  dur?['Тривалість',dur+' хв · '+e.pts.length+' '+plural(e.pts.length,'пункт','пункти','пунктів')]:['Джерел',String((e.srcs||[e.src]).length)]];
+ let pbox='';
+ if(P.pred&&!ended&&!e.nopos){
+  if(pr)pbox=`<div class="sec">Прогноз · ймовірно</div><div class="predbox"><div class="ph">${compass(pr.brg)}<div><b>Курс на ${dirOf(pr.brg)}</b><small>~${Math.round(pr.v)} км/год · горизонт ${pr.h} хв · розкид ±${Math.round(pr.half)}°</small></div></div>
+   ${pr.cands.length?pr.cands.map((c,k)=>`<div class="cand"><span>${esc(c.n)}${c.hist?`<span class="hist">історія ×${c.hist}</span>`:''}</span><em class="num">${c.p}%</em><span class="tr"><i style="width:${c.p}%;animation-delay:${k*90}ms"></i></span><small>${fmtKm(c.d)} · ~${Math.max(1,Math.round(c.eta))} хв</small></div>`).join(''):'<div class="cand"><span style="color:var(--mu);font-weight:500">У конусі руху немає відомих населених пунктів</span></div>'}
+   ${pr.toMe?`<div class="tome">${I.warn} Ви в конусі руху · ~${fmtKm(pr.toMe.d)}, приблизно ${Math.max(1,Math.round(pr.toMe.eta))} хв</div>`:''}
+   <div class="note" style="padding:10px 0 0">Розрахунок за напрямком останніх точок. Дрон може змінити курс будь-якої миті — це не факт, а ймовірність.</div></div>`;
+  else pbox=`<div class="sec">Прогноз</div><div class="note" style="padding:4px 6px">Замало точок для прогнозу — потрібно щонайменше два різні місця на маршруті.</div>`;
+ }
+ $('#det').innerHTML=`<div class="hero" style="--c:${t.c}"><span class="badge${ended?'':' live'}">${svgT(t)}</span>
+  <div><h3>${t.n}${e.count>1?' ×'+e.count:''}</h3><p>${e.stale?'Канал давно не оновлював — ймовірно, завершено':ended?'Загрозу завершено':e.nopos?'Канал повідомив без точного місця':'Загроза триває'}${e.header&&!/^загроза/i.test(e.header)?' · '+esc(e.header):''}</p></div></div>
+  <div class="facts">${facts.map((f,k)=>`<div class="fact" style="animation-delay:${80+k*60}ms"><small>${f[0]}</small><b>${esc(f[1])}</b></div>`).join('')}</div>
+  ${e.toward?`<div class="sec">Напрямок руху (за каналом)</div><div class="note" style="padding:4px 6px">→ <b>${esc(e.toward.label)}</b> · ${hm(e.toward.t)}${e.toward.transit?'<br><span style="color:var(--mu2)">Транзит — летить за межі району. Це напрямок, а не місце дрона.</span>':'<br><span style="color:var(--mu2)">Куди летить — не місце дрона. На карті тонкий пунктир.</span>'}</div>`:''}
+  ${e._off?`<div class="note" style="padding:4px 6px">Поруч ще ${e._lane.n-1} ${plural(e._lane.n-1,'загроза','загрози','загроз')} — на карті значки розведено до ${e._off.m} м, щоб не злипались.</div>`:''}
+  <div class="sec">Стан цілі</div><div class="kv">${(()=>{const st=stateOf(e),v=speedOf(e),src0=(e.srcs||[e.src])[0];
+   return [['Стан',st.t],v?['Швидкість','≈ '+v+' км/год · орієнтовно']:null,['Достовірність',relOf(e)],src0?['Веде канал','@'+src0]:null,
+    !ended&&e.exp?['Зникне',hm(e.exp)+', якщо канал не напише нового']:null].filter(Boolean).map(r=>`<small>${r[0]}</small><b>${esc(r[1])}</b>`).join('')})()}</div>
+  ${pbox}
+  ${e.nopos?`<div class="sec">Що написав канал</div><div class="note">${(e.lines||[]).map(esc).join('<br>')||'Місце не вказано.'}</div>`:
+  `<div class="sec">Маршрут</div><div class="tl" style="--c:${t.c}">${e.pts.slice().reverse().map((p,k)=>`<div class="tli${k===0&&!ended?' now':''}" style="animation-delay:${200+k*70}ms"><b class="num">${hm(p.t)}</b><span>${esc(p.label)}</span><i>${esc(ACCN[p.acc]||p.acc)}</i></div>`).join('')}</div>`}
+  ${(e.doubt||[]).length?`<div class="sec">Сумнівні точки</div><div class="note" style="padding:4px 6px">${e.doubt.map(p=>`<b class="num">${hm(p.t)}</b> ${esc(p.label)}`).join('<br>')}<br><span style="color:var(--mu2)">Дрон фізично не міг туди долетіти за цей час — найімовірніше, помилка назви. На маршрут не впливає, на карті позначено «?».</span></div>`:''}
+  <div class="sec">${(e.srcs||[]).length>1?'Джерела':'Джерело'}</div><div class="srcs">${srcs}</div>
+  ${e.nopos?'':`<button class="btn" id="showOnMap"><svg class="i" viewBox="0 0 24 24"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/></svg>Показати на карті</button>`}
+  <button class="btn" id="badMap" style="margin-top:8px">Помилка на мапі?</button>
+  <div class="note">Дані з відкритих Telegram-каналів, можливі помилки й затримка. Не замінює офіційні тривоги.</div>`;
+ const bm=$('#badMap');if(bm)bm.onclick=()=>{openFb();const kb=document.querySelector('#fb .fbk button[data-k="bug"]');if(kb)kb.click();
+  const tx=$('#fbT');if(!tx.value.trim())tx.value='Помилка на мапі: '+t.n+' · '+(e.nopos?'без точки':shortPl(last.label))+' · '+hm(e.t)+' · '+e.id+'\nЩо не так: '};
+ const b=$('#showOnMap');if(b)b.onclick=()=>{setSheet('peek');setTimeout(()=>fit(e),150)};
+ if(refresh){dEl.scrollTop=keep;return}
+ $('#det').scrollTop=0;go('det');drawMap(true);setTimeout(()=>{$('#det').scrollTop=0},520);
+ if(last)setTimeout(()=>fit(e),reduce?0:250);
+}
+function fit(e){if(!e.pts.length)return;const pr=P.pred?predict(e):null,of=e._off||{la:0,lo:0},ll=e.pts.map(p=>[p.lat+of.la,p.lon+of.lo]);
+ if(pr){const q=dest(pr.last,pr.brg,pr.dist);ll.push([q.lat,q.lon])}
+ if(ll.length===1){focus(ll[0],14);return}
+ const tp=document.querySelector('#chips').getBoundingClientRect().bottom,sv=sheetVisible(),pad=innerHeight-tp-sv>260?52:14;   // мало місця (піднята шторка) — менші відступи
+ map.flyToBounds(L.latLngBounds(ll),{paddingTopLeft:[44,tp+pad],paddingBottomRight:[44,sv+pad],maxZoom:15,duration:reduce?0:1.1})}
+
+// ===================== Налаштування =====================
+function drawSettings(){
+ const tg=(k,label,hint,col,ic,cls)=>`<div class="row">${ic?`<span class="ri" style="--rc:${col}">${ic}</span>`:''}<span>${label}${hint?'<br><small>'+hint+'</small>':''}</span><button class="sw${cls?' '+cls:''}${P[k]?' on':''}" data-k="${k}" aria-label="${label}"></button></div>`;
+ const ic=p=>`<svg class="i" viewBox="0 0 24 24">${p}</svg>`;
+ $('#set').innerHTML=`<div class="sec">Бета-тест</div><div class="grp"><button class="addb fbOpen">💬 Залишити відгук або пропозицію</button></div>
+  <div class="sec">Прогноз</div><div class="grp">
+  ${tg('est','Рух цілей','канал називає місце за 200–500 м до нього: значок підлітає до названої точки, а далі світлий слід показує, де ціль може бути зараз (до 3 хв і 5 км)','#ffb020',ic('<path d="M4 12h11"/><path d="M13 6l6 6-6 6"/>'))}
+  ${tg('pred','Прогноз руху','конус ймовірного напрямку й місця, куди може полетіти. Лише ймовірність, не факт','#7d5cff',ic('<path d="M3 20l6-6"/><path d="M9 14l3-8 3 8"/><path d="M15 14l6-6"/>'),'pv')}</div>
+  <div class="sec">Мої місця</div><div class="grp" id="plGrp">
+  ${P.places.map((pl,k)=>`<div class="pl-row"><span class="ri" style="--rc:#3d8bff">${HOME.replace('<svg','<svg class="i"')}</span><b>${esc(pl.n)}</b><div class="seg" data-pk="${k}">${[1,2,3,5,10].map(r=>`<button data-r="${r}" class="${r==pl.r?'on':''}">${r}</button>`).join('')}</div><button class="x" data-del="${k}" aria-label="Видалити">✕</button></div>`).join('')}
+  <button class="addb" id="addMe">＋ Додати моє поточне місце</button>
+  <div class="pst">Або утримуй палець на карті в потрібному місці. Радіус — у км: загроза в ньому підніме рівень небезпеки й надішле сповіщення.</div></div>
+  <div class="sec">Сповіщення на телефон</div><div class="grp">
+  <div class="pst" id="pushSt">Перевіряю…</div>
+  <button class="addb" id="pushOn">🔔 Увімкнути сповіщення</button>
+  ${tg('pushAll','Про всі нові загрози в районі','інакше — лише біля моїх місць','#ff3d5a',ic('<path d="M12 4a7 7 0 0 1 7 7v5l2 3H3l2-3v-5a7 7 0 0 1 7-7z"/>'))}
+  ${tg('pushPred','Коли рухається в бік моїх місць','за прогнозом руху','#7d5cff',ic('<path d="M3 20l6-6"/><path d="M9 14l3-8 3 8"/><path d="M15 14l6-6"/>'),'pv')}
+  <button class="addb" id="pushTest" style="display:none">Надіслати тестове</button></div>
+  <div class="sec">${'vibrate' in navigator?'Звук і вібрація':'Звук'}</div><div class="grp">
+  ${tg('sound','Звук при новій загрозі','поки карта відкрита','#ff3d5a',ic('<path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>'))}
+  ${'vibrate' in navigator?tg('vib','Вібрація','','#ff8a3d',ic('<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M3 8v8M21 8v8"/>')):''}</div>
+  <div class="sec">Карта</div><div class="grp">
+  <div class="row"><span class="ri" style="--rc:#2f6bff">${ic('<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z"/>')}</span><span>Вигляд</span><div class="seg" id="stySeg">${(hasV?[['vdark','Visicom темна'],['visicom','Visicom'],['sat','Супутник']]:[['dark','Темна'],['sat','Супутник'],['light','Світла']]).map(([k,n])=>`<button data-s="${k}" class="${k===P.style||(P.style==='auto'&&k===(hasV?'vdark':'dark'))?'on':''}">${n}</button>`).join('')}</div></div>
+  ${tg('labels','Підписи біля загроз','назва місця й час під значком','#2fb7a1',ic('<path d="M4 7h16M4 12h10M4 17h7"/>'))}
+  ${tg('unc','Коло точності','чим більше коло — тим менш точно відоме місце','#4a8cff',ic('<circle cx="12" cy="12" r="8" stroke-dasharray="3 3"/><circle cx="12" cy="12" r="2"/>'))}
+  ${tg('ended','Завершені загрози','','#6b7086',ic('<path d="M5 12l4 4L19 6"/>'))}
+  ${tg('front','Лінія фронту',"червона лінія й окупована територія"+(FRONT&&FRONT.date?' · станом на '+FRONT.date.split('-').reverse().join('.'):''),'#ff2d3f',ic('<path d="M3 17c4-2 6 2 9 0s5-6 9-4"/><path d="M3 21h18" opacity=".5"/>'))}
+  <div class="row"><span class="ri" style="--rc:#8a6cff">${ic('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>')}</span><span>За останні</span><div class="seg" id="ageSeg">${[15,30,60,120].map(m=>`<button data-m="${m}" class="${m==P.age?'on':''}">${m<60?m+' хв':m/60+' год'}</button>`).join('')}</div></div></div>
+  <div class="sec">Про карту</div><div class="grp">
+  ${ADM?`<div class="row"><span>Що розпізнано з каналів</span><a class="lnk" href="debug" target="_blank" rel="noopener">відкрити</a></div>
+  <div class="row"><span>Невідомі місця (Excel)</span><a class="lnk" href="points" target="_blank" rel="noopener">відкрити</a></div>`:''}
+  <div class="row"><span>Версія</span><small id="verS">—</small></div>
+  <div class="row"><span>Канали</span><small>${(cfg.channels||[]).map(c=>'@'+esc(c)).join(', ')}</small></div></div>
+  <div class="note">Карта збирає повідомлення відкритих каналів і показує їх наживо. Влучання, наслідки, роботу ППО та наших сил вона свідомо не показує.
+  Можливі помилки й затримка — у разі тривоги дійте за офіційними сигналами й одразу йдіть в укриття.<br><br>Щоб карта була як застосунок: «Поділитися» → «На початковий екран».</div>`;
+ fetch('api/status').then(r=>r.json()).then(s=>{const v=$('#verS');if(v)v.textContent=s.version||'стара'}).catch(()=>{});
+ $('#set').querySelectorAll('.sw').forEach(b=>b.onclick=()=>{const k=b.dataset.k;P[k]=!P[k];b.classList.toggle('on',P[k]);save();
+  if(k==='sound'&&P.sound){unlockAudio();beep(1)}if(k==='pred')predUI();if(k==='pushAll'||k==='pushPred')pushSync();if(k==='front')drawFront();drawAll(true)});
+ $('#addMe').onclick=()=>{if(me)addPlace(me.lat,me.lon,'Дім');else{tip('Спершу натисни кнопку «Моє місце» вгорі або утримуй палець на карті');}};
+ $('#set').querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{P.places.splice(+b.dataset.del,1);save();pushSync();drawPlaces();drawLevel();drawSettings()});
+ $('#set').querySelectorAll('[data-pk]').forEach(sg=>sg.querySelectorAll('button').forEach(b=>b.onclick=()=>{P.places[+sg.dataset.pk].r=+b.dataset.r;save();pushSync();drawLevel();
+  sg.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b))}));
+ pushUI();bindFb();
+ $('#ageSeg').querySelectorAll('button').forEach(b=>b.onclick=()=>{P.age=+b.dataset.m;save();$('#ageSeg').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));drawAll(true)});
+ $('#stySeg').querySelectorAll('button').forEach(b=>b.onclick=()=>{P.style=b.dataset.s;save();$('#stySeg').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));setTiles()});
+}
+$('#setBtn').onclick=()=>{if(view==='set'){go('list');return}drawSettings();go('set');if(sheetState==='peek')setSheet('half')};
+function predUI(){$('#predBtn').classList.toggle('on',P.pred)}
+$('#predBtn').onclick=()=>{P.pred=!P.pred;save();predUI();drawAll(true);
+ tip(P.pred?'Прогноз руху увімкнено — фіолетовий конус показує ймовірний напрямок':'Прогноз руху вимкнено');
+ if(P.pred&&!PLACES.length)loadPlaces();if(view==='det'&&sel)openDetail(sel)};
+predUI();
+
+// ===================== Веб-сповіщення =====================
+const standalone=()=>navigator.standalone||matchMedia('(display-mode: standalone)').matches;
+const pushOK=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+const u8=s=>{const b=atob(s.replace(/-/g,'+').replace(/_/g,'/')+'==='.slice((s.length+3)%4));return Uint8Array.from(b,c=>c.charCodeAt(0))};
+async function curSub(){try{const r=await navigator.serviceWorker.ready;return await r.pushManager.getSubscription()}catch{return null}}
+async function pushUI(){const st=$('#pushSt'),on=$('#pushOn'),te=$('#pushTest');if(!st)return;
+ if(!pushOK()){st.className='pst bad';st.innerHTML=/iPhone|iPad/.test(navigator.userAgent)&&!standalone()?'На айфоні сповіщення працюють, лише якщо відкрити карту з початкового екрана: <b>Поділитися → На початковий екран</b>, потім відкрий іконку «Загрози» і зайди сюди знову.':'Цей браузер не підтримує сповіщення.';on.style.display='none';return}
+ const s=await curSub();
+ if(s&&Notification.permission==='granted'){st.className='pst ok';st.textContent='✓ Сповіщення увімкнено'+(P.places.length?' · місць: '+P.places.length:'')+(P.pushAll?' · усі нові загрози':'');on.textContent='Вимкнути сповіщення';te.style.display='';
+  on.onclick=async()=>{try{await fetch('api/push/unsub',{method:'POST',body:JSON.stringify({sub:s.toJSON()})});await s.unsubscribe()}catch{}pushUI()}}
+ else{st.className='pst';st.textContent=Notification.permission==='denied'?'Сповіщення заборонені в налаштуваннях телефона (Налаштування → Сповіщення → Загрози).':(P.places.length||P.pushAll?'':'Додай свої місця вище або увімкни «Про всі нові загрози». ')+'Сповіщення прийдуть, навіть коли карта закрита.';
+  on.textContent='🔔 Увімкнути сповіщення';te.style.display='none';on.onclick=pushEnable}
+ te.onclick=async()=>{const s=await curSub();if(!s)return;const r=await(await fetch('api/push/test',{method:'POST',body:JSON.stringify({sub:s.toJSON()})})).json();tip(r.ok?'Тестове сповіщення надіслано':'Не вдалося: '+(r.err||''))}}
+async function pushEnable(){try{
+ const perm=await Notification.requestPermission();if(perm!=='granted'){pushUI();pushCard();return}
+ if(!P.places.length&&!P.pushAll){P.pushAll=true;save()}   // інакше сповіщення не приходили б зовсім
+ const k=(await(await fetch('api/push/key')).json()).key;if(!k){tip('Сервер ще готує ключі — спробуй за хвилину');return}
+ const reg=await navigator.serviceWorker.ready;const s=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:u8(k)});
+ await pushSync(s);tip('Сповіщення увімкнено — прийдуть, навіть коли карта згорнута');pushUI();pushCard()}catch(e){tip('Не вдалося увімкнути: '+e.message)}}
+async function pushCard(){const c=$('#pushCard');if(!c)return;let h='';
+ try{if(ls.get('pcHide',false)){c.innerHTML='';return}
+  const ios=/iPhone|iPad/.test(navigator.userAgent);
+  if(ios&&!standalone())h='<b>Сповіщення, коли карта згорнута</b>На айфоні: <b>Поділитися → На початковий екран</b>, відкрий іконку і натисни тут «Увімкнути».';
+  else if(pushOK()&&Notification.permission==='default'){h='<b>Сповіщення, коли карта згорнута</b>Нові загрози прийдуть у шторку телефона.<button class="pcOn">🔔 Увімкнути</button>'}
+  else if(pushOK()&&Notification.permission==='denied')h='<b>Сповіщення заборонені</b>'+(ios?'Налаштування айфона → Сповіщення → Загрози → дозволити.':'Налаштування сайту в браузері → Сповіщення → Дозволити.');
+  else if(pushOK()&&Notification.permission==='granted'&&!(await curSub())){h='<b>Сповіщення вимкнені</b><button class="pcOn">🔔 Увімкнути знову</button>'}
+ }catch{}
+ c.innerHTML=h?`<div class="pcard">${h}<button class="pcX" aria-label="Сховати">✕</button></div>`:'';
+ const on=c.querySelector('.pcOn');if(on)on.onclick=pushEnable;const x=c.querySelector('.pcX');if(x)x.onclick=()=>{ls.set('pcHide',true);c.innerHTML=''}}
+async function pushSync(s){try{s=s||await curSub();if(!s)return;
+ await fetch('api/push/sub',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({sub:s.toJSON(),prefs:{all:P.pushAll,pred:P.pushPred,places:P.places,types:P.on}})})}catch{}}
+
+// ===================== Фільтри =====================
+function chips(){
+ $('#chips').innerHTML=Object.entries(T).filter(([k])=>k!=='other').map(([k,v])=>`<button class="chip glass${P.on[k]===false?' off':''}" data-k="${k}" style="--c:${v.c}"><span class="cc">${svgT(v)}</span>${v.n}<span class="cn num">0</span></button>`).join('');
+ $('#chips').querySelectorAll('.chip').forEach(b=>b.onclick=()=>{const k=b.dataset.k;P.on[k]=P.on[k]===false;save();b.classList.toggle('off',P.on[k]===false);drawAll(true);pushSync()});
+}
+
+// ===================== Моє місце =====================
+$('#meBtn').onclick=()=>{
+ if(watch!=null){if(me)focus([me.lat,me.lon],14);return}
+ if(!navigator.geolocation){banner('Геолокація недоступна');return}
+ let first=true;
+ watch=navigator.geolocation.watchPosition(p=>{me={lat:p.coords.latitude,lon:p.coords.longitude};$('#meBtn').classList.add('on');
+  if(!meMk)meMk=L.marker([me.lat,me.lon],{icon:L.divIcon({className:'',html:'<div class="me"></div>',iconSize:[24,24],iconAnchor:[12,12]}),zIndexOffset:3000,interactive:false}).addTo(map);
+  else meMk.setLatLng([me.lat,me.lon]);
+  if(first){focus([me.lat,me.lon],13.5);first=false}drawLevel();drawList()},
+  ()=>{banner('Немає доступу до місцезнаходження. Налаштування → Конфіденційність → Служби локації → Safari.');watch=null},
+  {enableHighAccuracy:true,maximumAge:15000});
+};
+
+// ===================== Сповіщення =====================
+function banner(text,info){const b=$('#banner');b.className=text?'show'+(info?' info':''):'';b.textContent=text||''}
+const TX='<button class="tx" aria-label="Закрити">✕</button>',muted=new Map();
+function hideToast(){const el=$('#toast');el.classList.remove('show');el.style.transform='';clearTimeout(toast.h);if(el.dataset.eid)muted.set(el.dataset.eid,Date.now())}
+(function(){const el=$('#toast');let y0=null;
+ el.addEventListener('touchstart',e=>{y0=e.touches[0].clientY},{passive:true});
+ el.addEventListener('touchmove',e=>{if(y0==null)return;const dy=e.touches[0].clientY-y0;if(dy<0)el.style.transform=`translateY(${dy}px)`},{passive:true});
+ el.addEventListener('touchend',e=>{if(y0==null)return;const dy=(e.changedTouches[0].clientY-y0);y0=null;if(dy<-30){el.dataset.swiped='1';hideToast();setTimeout(()=>delete el.dataset.swiped,400)}else el.style.transform=''});
+ el.addEventListener('click',e=>{if(e.target.closest('.tx')){e.stopPropagation();hideToast()}},true)})();
+function tip(text){const el=$('#toast');el.dataset.eid='';el.innerHTML=`<span class="badge" style="--c:#b78cff">${I.pred.replace('14px','22px').replace('14px','22px')}</span><span style="flex:1"><b>${esc(text)}</b></span>${TX}`;
+ el.onclick=()=>{if(!el.dataset.swiped)hideToast()};el.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(()=>el.classList.remove('show'),3200)}
+function toast(e,title){const t=T[e.type]||T.other,last=e.pts[e.pts.length-1],el=$('#toast');
+ if(muted.has(e.id)&&Date.now()-muted.get(e.id)<10*60000&&title!=='Нова загроза')return;el.dataset.eid=e.id;
+ el.innerHTML=`<span class="badge" style="--c:${t.c}">${svgT(t)}</span><span><b>${title}: ${t.n}${e.count>1?' ×'+e.count:''}</b><small>${esc(last?last.label:'місце не вказано')}${me&&last?' · '+fmtKm(km(me,last)):''}</small></span>${TX}`;
+ el.onclick=()=>{if(el.dataset.swiped)return;hideToast();openDetail(e.id)};el.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(()=>el.classList.remove('show'),6500)}
+function beep(lv){if(!ac)return;try{if(ac.state!=='running')ac.resume();const t0=ac.currentTime,seq=lv>=3?[[0,988],[.14,1319],[.28,988],[.42,1319]]:[[0,880],[.18,1175],[.36,1480]];
+ seq.forEach(([d,f])=>{const o=ac.createOscillator(),g=ac.createGain();o.type=lv>=3?'square':'sine';o.frequency.value=f;
+ g.gain.setValueAtTime(.0001,t0+d);g.gain.exponentialRampToValueAtTime(lv>=3?.14:.3,t0+d+.02);g.gain.exponentialRampToValueAtTime(.0001,t0+d+.13);o.connect(g).connect(ac.destination);o.start(t0+d);o.stop(t0+d+.15)})}catch{}}
+function unlockAudio(){try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume()}catch{}}
+addEventListener('touchend',unlockAudio,{once:true});addEventListener('click',unlockAudio,{once:true});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ac&&ac.state!=='running')try{ac.resume()}catch{}});
+function alerts(){
+ const cur=new Map(data.filter(e=>e.status!=='ended').map(e=>[e.id,e.pts.length]));
+ if(seen)for(const e of data){if(e.status==='ended'||P.on[e.type]===false)continue;
+  const prevN=seen.get(e.id),last=e.pts[e.pts.length-1],isNew=prevN==null,moved=prevN!=null&&e.pts.length>prevN;
+  const close=!!last&&((me&&km(me,last)<=3)||P.places.some(pl=>km(pl,last)<=(pl.r||3)));
+  if(isNew||(moved&&close)){toast(e,isNew?'Нова загроза':'Рух');if(P.sound)beep(close?3:1);if(P.vib)try{navigator.vibrate&&navigator.vibrate(close?[300,120,300,120,300]:[220,110,220])}catch{};break}}
+ seen=cur;
+}
+
+// ===================== Дані наживо =====================
+let stale=false;
+function drawAll(force){drawMap(force);drawList();drawLevel()}
+let wantOpen=new URLSearchParams(location.search).get('e');
+navigator.serviceWorker&&navigator.serviceWorker.addEventListener('message',m=>{const u=m.data&&m.data.open;if(u){wantOpen=new URL(u,location.href).searchParams.get('e');if(wantOpen&&data.find(x=>x.id===wantOpen)){openDetail(wantOpen);wantOpen=null}}});
+function nice(l){l=String(l||'');let m=l.match(/^(.*?) — над водосховищем навпроти: (.+)$/);if(m)return 'над водою навпроти: '+m[2];
+ m=l.match(/^(.*?) — від ЛБЗ навпроти: (.+)$/);if(m)return 'від ЛБЗ навпроти: '+m[2];
+ m=l.match(/^(.*?) — від ЛБЗ$/);if(m)return 'від ЛБЗ · '+m[1];
+ m=l.match(/^(.*?) — над водосховищем$/);if(m)return 'над водою · '+m[1];return l}
+const offMsg=t=>'Немає зв\'язку · дані на '+hm(t)+' — збережені на цьому пристрої · нові цілі можуть бути не показані — під час тривоги в укриття';
+let cacheT=0;
+function apply(arr){for(const e of arr){for(const p of e.pts||[])p.label=nice(p.label);for(const p of e.doubt||[])p.label=nice(p.label)}data=arr;lastOk=Date.now();
+ if(lastOk-cacheT>20000){cacheT=lastOk;ls.set('last',{t:lastOk,d:arr})}
+ if(qcId)quickCard(qcId,true);hideSplash();if(!stale)banner('');alerts();drawAll();
+ if(wantOpen&&data.find(x=>x.id===wantOpen)){const w=wantOpen;wantOpen=null;setTimeout(()=>openDetail(w),400)}
+ if(view==='det'&&sel){if(!data.find(x=>x.id===sel))go('list');else{const h=JSON.stringify(data.find(x=>x.id===sel));if(h!==detSig){detSig=h;openDetail(sel,true)}}}}
+let detSig='';
+let es=null,pollT=null;
+let esBeat=0;
+function connect(){
+ if(es)try{es.close()}catch{}
+ if(window.EventSource){try{es=new EventSource('api/stream');esBeat=Date.now();es.addEventListener('events',m=>{esBeat=Date.now();try{apply(JSON.parse(m.data))}catch{}});es.addEventListener('ping',()=>{esBeat=Date.now()});
+  es.onerror=()=>{if(!lastOk||Date.now()-lastOk>15000)banner(lastOk?offMsg(lastOk):navigator.onLine===false?offMsg(cacheT||Date.now()):'Сервер прокидається (до хвилини)…',!lastOk&&navigator.onLine!==false);if(!pollT)pollT=setInterval(poll,4000)};
+  es.onopen=()=>{esBeat=Date.now();if(pollT){clearInterval(pollT);pollT=null}};return}catch{}}
+ pollT=setInterval(poll,3000);poll();
+}
+async function poll(){try{const r=await fetch('api/events',{cache:'no-store'});if(r.ok)apply(await r.json())}catch{}}
+async function status(){
+ try{const s=await(await fetch('api/status',{cache:'no-store'})).json(),live=$('#live');
+  const ok=s.health&&s.health.ok;live.className='dotl '+(ok?'ok':'bad');
+  $('#stat').textContent=!s.channels.length?'канали не вказані':ok?'наживо · '+s.channels.length+' '+plural(s.channels.length,'канал','канали','каналів'):'⚠ не всі канали';
+  stale=!ok&&s.channels.length>0;
+  if(stale)banner('Частина каналів зараз не читається ('+(s.health.bad||[]).map(c=>'@'+c).join(', ')+'). Дані можуть бути неповні.');
+  else if($('#banner').textContent.startsWith('Частина'))banner('');
+ }catch{$('#live').className='dotl bad';$('#stat').textContent='немає зв\'язку'}
+}
+addEventListener('offline',()=>banner(offMsg(lastOk||cacheT||Date.now())));
+addEventListener('online',()=>{banner('Зв\'язок є — оновлюю…',true);poll();status();connect()});
+map.on('click',()=>{if(qcId)hideQc()});
+// Без інтернету на старті — показуємо останні збережені дані (до 6 год) з попередженням
+setTimeout(()=>{if(lastOk)return;const c=ls.get('last',null);if(!c||!Array.isArray(c.d)||Date.now()-c.t>6*3600e3)return;
+ cacheT=c.t;data=c.d;hideSplash();drawAll(true);banner(offMsg(c.t))},4000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){poll();status();if(es&&(es.readyState===2||Date.now()-esBeat>30000))connect()}});
+setInterval(()=>{if(document.hidden||!es)return;if(es.readyState===2||Date.now()-esBeat>50000)connect()},10000);
+
+// ===================== Старт =====================
+fetch('api/config').then(r=>r.json()).then(c=>{cfg=c;hasV=!!c.visicom;setTiles();if(c.title){$('#ttl').textContent=c.title;$('#spT').textContent=c.title;document.title=c.title+' — загрози'}
+ if(c.tiles){customTiles=c.tiles;setTiles()}if(c.center)map.setView(c.center,c.zoom||12,{animate:false})}).catch(()=>{});
+const areaLabel={};
+function loadAreas(){fetch('api/areas').then(r=>r.json()).then(a=>{
+ if(!a.length){setTimeout(loadAreas,60000);return}   // межі ще вантажаться на сервері — спробуємо пізніше
+ borders.clearLayers();
+ for(const x of a){AREAS[x.key]=x.lines;areaLabel[x.key]=x.label;
+  x.lines.forEach(ln=>L.polyline(ln,{color:'#ffffff',weight:1.2,opacity:.2,dashArray:'4 7',interactive:false}).addTo(borders));
+  if(x.centre)LBL[x.key]=L.marker(x.centre,{icon:L.divIcon({className:'',html:'',iconSize:[0,0]}),interactive:false}).bindTooltip(esc(x.label.replace(/ (МТГ|СТГ)$/,'')),{permanent:true,direction:'center',className:'hl'}).addTo(borders)}
+ drawMap(true)}).catch(()=>setTimeout(loadAreas,60000))}
+function loadPlaces(){fetch('api/places').then(r=>r.json()).then(a=>{PLACES=a;drawAll(true)}).catch(()=>{})}
+loadAreas();loadPlaces();setInterval(loadPlaces,30*60000);
+chips();setSheet('peek',false);drawPlaces();setTimeout(pushSync,4000);
+connect();status();setInterval(status,15000);setTimeout(pushCard,1500);document.addEventListener('visibilitychange',()=>{if(!document.hidden)pushCard()});setTimeout(()=>{if(!lastOk){hideSplash();banner('Сервер прокидається (до хвилини)…',true)}},6000);setInterval(()=>{drawAll();if(view==='det'&&sel)openDetail(sel,true)},30000);
+if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
+</script><script>['#views','#sheet'].forEach(q=>{const el=document.querySelector(q);if(el)el.addEventListener('scroll',()=>{if(el.scrollLeft)el.scrollLeft=0},{passive:true})})</script>
+</body></html>

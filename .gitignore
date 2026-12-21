@@ -1,0 +1,7 @@
+# Робочі файли сервера (кеші) — не в репозиторій
+*.json
+!package.json
+!package-lock.json
+!channels.json
+!local.json
+node_modules/

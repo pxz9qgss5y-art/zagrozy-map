@@ -4,11 +4,15 @@
 // server.js при цьому не змінюється.
 const fs = require('fs'), path = require('path'), vm = require('vm'), os = require('os');
 
-const EXPORTS = ['parsePost', 'norm', 'itemTime', 'countOf', 'clean', 'SKIP', 'SKIPSEC', 'END', 'VAGUE', 'VERSION', 'GZ', 'LOCAL_CONFIG'];
+const EXPORTS = ['parsePost', 'norm', 'itemTime', 'countOf', 'clean', 'SKIP', 'SKIPSEC', 'END', 'VAGUE', 'VERSION', 'GZ', 'loc'];
 
 function load(file = path.join(__dirname, '..', 'server.js')) {
   const src = fs.readFileSync(file, 'utf8');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'zagrozy-test-'));
+  // сервер тепер читає налаштування й сторінку з файлів поруч — кладемо їх у тимчасову теку
+  const root = path.dirname(file);
+  for (const f of ['channels.json', 'local.json']) if (fs.existsSync(path.join(root, f))) fs.copyFileSync(path.join(root, f), path.join(tmp, f));
+  if (fs.existsSync(path.join(root, 'public'))) fs.cpSync(path.join(root, 'public'), path.join(tmp, 'public'), { recursive: true });
   const noop = () => ({ unref() { }, ref() { } });
   const fakeServer = { on() { return fakeServer; }, listen() { return fakeServer; }, close() { } };
   const realRequire = require;

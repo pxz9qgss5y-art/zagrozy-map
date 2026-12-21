@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#080b12">
+<title>Карта загроз · GL (тест)</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<style>
+:root{--bg:#080b12;--tx:#e9edf5;--mu:#8d96a8;--line:rgba(255,255,255,.12);--top:env(safe-area-inset-top);--bot:env(safe-area-inset-bottom)}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:15px/1.45 -apple-system,system-ui,"Segoe UI",sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
+#map{position:fixed;inset:0}
+.maplibregl-ctrl-attrib{font-size:9px;background:rgba(0,0,0,.35)!important;color:#777}.maplibregl-ctrl-attrib a{color:#999}
+.bar{position:fixed;z-index:5;left:10px;right:10px;top:calc(var(--top) + 10px);display:flex;gap:8px;align-items:center;pointer-events:none}
+.gl{pointer-events:auto;background:rgba(12,15,23,.78);border:1px solid var(--line);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-radius:14px}
+.ttl{padding:8px 12px;font-weight:800;font-size:14px;line-height:1.15}.ttl small{display:block;font-weight:600;font-size:11px;color:var(--mu)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#3ddc84;margin-right:6px;box-shadow:0 0 8px #3ddc84}.dot.bad{background:#ff4d5e;box-shadow:0 0 8px #ff4d5e}
+.btns{margin-left:auto;display:flex;gap:6px}
+.btns button,.btns a{pointer-events:auto;height:40px;min-width:40px;padding:0 11px;border-radius:12px;border:1px solid var(--line);background:rgba(12,15,23,.78);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);color:var(--tx);font:inherit;font-weight:700;font-size:13px;display:grid;place-items:center;text-decoration:none;cursor:pointer}
+.btns .on{background:rgba(70,52,14,.85);border-color:#7a5a16;color:#ffd58a}
+/* картка цілі */
+#qc{position:fixed;z-index:6;left:10px;right:10px;bottom:calc(var(--bot) + 14px);max-width:440px;margin:0 auto;padding:12px 14px;display:none}
+#qc.show{display:block;animation:up .3s ease}@keyframes up{from{transform:translateY(20px);opacity:0}}
+#qc .h{display:flex;gap:10px;align-items:center;font-weight:800;font-size:15px}#qc .h small{color:var(--mu);font-weight:600}
+#qc .x{margin-left:auto;background:none;border:0;color:var(--mu);font-size:18px;padding:4px 6px}
+#qc .r{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:7px;font-size:13px;color:var(--mu)}#qc .r b{color:var(--tx)}
+#qc a{display:block;margin-top:10px;text-align:center;padding:9px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--tx);font-weight:700;font-size:13px;text-decoration:none}
+/* значок цілі */
+.tg{width:46px;height:46px;position:relative;--c:#2ee6c8;cursor:pointer}
+.tg .rim{position:absolute;inset:0;overflow:visible}
+.tg .core{position:absolute;inset:7px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#2a3142,#0d1119 70%);box-shadow:0 0 0 2.5px var(--c),0 6px 14px rgba(0,0,0,.6),0 0 18px color-mix(in srgb,var(--c) 45%,transparent);display:grid;place-items:center}
+.tg .core svg{width:21px;height:21px;fill:var(--c);stroke:var(--c);filter:drop-shadow(0 0 3px color-mix(in srgb,var(--c) 70%,transparent))}
+.tg .nose{position:absolute;inset:0;pointer-events:none}
+.tg .nose::before{content:"";position:absolute;left:50%;top:-3px;margin-left:-6px;border:6px solid transparent;border-bottom:8px solid var(--c);border-top:0;filter:drop-shadow(0 0 4px var(--c))}
+.tg .shd{position:absolute;left:11px;right:11px;bottom:-5px;height:9px;border-radius:50%;background:rgba(0,0,0,.6);filter:blur(3px)}
+.tg .core,.tg .nose,.tg .rim{animation:bob 2.4s ease-in-out infinite}@keyframes bob{50%{translate:0 -3px}}
+.tg .son{position:absolute;inset:7px;border-radius:50%;border:2px solid var(--c);opacity:0}
+.tg.fresh .son{animation:son 1.6s ease-out 2}@keyframes son{0%{transform:scale(1);opacity:.9}100%{transform:scale(2.6);opacity:0}}
+.tg .age{position:absolute;left:50%;top:48px;transform:translateX(-50%);font-size:10.5px;font-weight:800;font-variant-numeric:tabular-nums;color:#dfe4ee;background:rgba(8,11,18,.88);border:1px solid color-mix(in srgb,var(--c) 45%,transparent);padding:2px 6px;border-radius:7px;white-space:nowrap}
+.tg .cnt{position:absolute;right:-3px;top:-3px;min-width:17px;height:17px;border-radius:9px;background:var(--c);color:#06080d;font:800 11px/17px system-ui;text-align:center;padding:0 4px}
+.tg.end{filter:grayscale(.85) brightness(.75)}.tg.end .nose,.tg.end .rim,.tg.end .age{display:none}.tg.end .core,.tg.end .rim,.tg.end .nose{animation:none}
+.tg.quad .core svg{animation:hov 1.1s ease-in-out infinite}@keyframes hov{50%{transform:scale(.92)}}
+.wp{width:30px;height:30px;border-radius:50%;border:2px solid var(--c);box-shadow:0 0 12px var(--c);position:relative;animation:wp 1.2s ease-in-out infinite}
+.wp::after{content:"";position:absolute;inset:9px;border-radius:50%;background:var(--c);opacity:.5}@keyframes wp{50%{transform:scale(.82)}}
+.chip{position:absolute;left:36px;top:50%;transform:translateY(-50%);font-size:11px;font-weight:700;color:#eef1f7;background:rgba(8,11,18,.88);border:1px solid rgba(255,255,255,.16);padding:4px 8px;border-radius:9px;white-space:nowrap}
+.fk{font-size:11px;font-weight:600;color:#c3c9d6;background:rgba(8,11,18,.88);border:1px solid rgba(255,255,255,.16);padding:4px 8px;border-radius:9px;white-space:nowrap;transform:translateX(12px)}.fk b{color:#fff}
+.halo{width:20px;height:20px;border-radius:50%;border:2px dashed var(--c);background:color-mix(in srgb,var(--c) 18%,transparent);animation:halo 2.2s ease-in-out infinite}
+.halo.old{border-color:#7c8496;background:rgba(124,132,150,.12);animation:none}@keyframes halo{50%{transform:scale(1.25);opacity:.6}}
+.arr{width:30px;height:30px;border-radius:50%;border:2px solid var(--c);animation:arr 1.5s ease-out forwards}@keyframes arr{to{transform:scale(3);opacity:0}}
+.note{position:fixed;z-index:4;left:50%;transform:translateX(-50%);top:calc(var(--top) + 62px);font-size:12px;color:#c9cfdb;padding:6px 10px;display:none}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div class="bar"><div class="ttl gl"><span class="dot" id="live"></span>Карта загроз · GL<small id="st">тестова версія на MapLibre</small></div>
+ <div class="btns"><button id="b3d" aria-label="Нахил і рельєф">3D</button><button id="bsat" aria-label="Супутник">🛰</button><button id="bn" aria-label="На північ">N</button><a href="./" aria-label="Звичайна карта">↩</a></div></div>
+<div class="note gl" id="note"></div>
+<div id="qc" class="gl" role="dialog"></div>
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script>
+{
+const T={
+ fpv:{n:'FPV',c:'#2ee6c8',k:'quad',i:'<circle cx="6" cy="6" r="3.2"/><circle cx="18" cy="6" r="3.2"/><circle cx="6" cy="18" r="3.2"/><circle cx="18" cy="18" r="3.2"/><rect x="9.3" y="7.5" width="5.4" height="9" rx="1.4"/><path d="M7.2 7.2L16.8 16.8M16.8 7.2L7.2 16.8" stroke-width="1.7"/>'},
+ molniya:{n:'Молнія',c:'#ffd84a',k:'plane',i:'<path d="M11 2.2h2l.5 3.3v11.2L12.7 21h-1.4l-.8-4.3V5.5z"/><path d="M2 7.6h20v2.6H2z"/><path d="M7.4 17.6h9.2v1.9H7.4z"/>'},
+ lancet:{n:'Ланцет',c:'#ff7a3d',k:'plane',i:'<path d="M11.25 2h1.5l.6 19.5h-2.7z"/><path d="M4.5 6.4l7.5 2.1 7.5-2.1v1.9l-7.5 2.2-7.5-2.2z"/><path d="M3.2 14.8l8.8 2.4 8.8-2.4v2.1L12 19.4l-8.8-2.5z"/>'},
+ drone:{n:'Шахед',c:'#ffa62b',k:'plane',i:'<path d="M12 1.8L21.6 18.4l-1.9.4-1.3-2.4L12 17.4l-6.4-1L4.3 18.8l-1.9-.4z"/>'},
+ orlan:{n:'Орлан',c:'#86e39a',k:'plane',i:'<path d="M11 2.5c0-.6 2-.6 2 0v15.3h-2z"/><path d="M1.5 7.2h21v2.1h-21z"/><path d="M8.2 16.6h7.6v1.7H8.2z"/><path d="M9 20.4h6v1.3H9z"/>'},
+ zala:{n:'ZALA',c:'#9fd6ff',k:'plane',i:'<path d="M12 4.2L23 13.6l-2.6 1.3L12 10.6l-8.4 4.3L1 13.6z"/><path d="M11 8.8h2v6.4h-2z"/>'},
+ supercam:{n:'Supercam',c:'#cdb0ff',k:'plane',i:'<path d="M10.8 3h2.4v9.5h-2.4z"/><path d="M2 8h20v2.2H2z"/><path d="M7.8 8h1.5v11.6H7.8zM14.7 8h1.5v11.6h-1.5z"/><path d="M6.8 18.4h10.4v1.8H6.8z"/>'},
+ mavic:{n:'Мавік/скиди',c:'#52d0ff',k:'quad',i:'<circle cx="7" cy="7" r="2.6"/><circle cx="17" cy="7" r="2.6"/><circle cx="7" cy="17" r="2.6"/><circle cx="17" cy="17" r="2.6"/><rect x="9" y="8" width="6" height="8.5" rx="2"/><path d="M8.5 8.5l2 2M15.5 8.5l-2 2M8.5 15.5l2-2M15.5 15.5l-2-2" stroke-width="1.6"/><circle cx="12" cy="6.6" r="1.4"/>'},
+ uav:{n:'Невизначений БпЛА',c:'#ffbd7a',k:'',i:'<circle cx="12" cy="12" r="8.6" fill="none" stroke-width="2.2"/><text x="12" y="16.6" text-anchor="middle" font-size="13" font-weight="800" font-family="system-ui,sans-serif" stroke="none">?</text>'},
+ recon:{n:'Розвідник',c:'#66d4ef',k:'eye',i:'<path d="M12 6C6.5 6 3 12 3 12s3.5 6 9 6 9-6 9-6-3.5-6-9-6Zm0 9.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z"/>'},
+ missile:{n:'Ракета',c:'#ff3d5a',k:'missile',i:'<path d="M12 2C14 5 14.5 9 14.5 13V17L18 21L14.5 20L12 22L9.5 20L6 21L9.5 17V13C9.5 9 10 5 12 2Z"/>'},
+ kab:{n:'КАБ',c:'#bd85ff',k:'bomb',i:'<path d="M12 3C16 3 18 8 18 13C18 16 15.5 18 12 18C8.5 18 6 16 6 13C6 8 8 3 12 3ZM9 18L8 22H16L15 18Z"/>'},
+ other:{n:'Загроза',c:'#a3a8bd',k:'',i:'<circle cx="12" cy="12" r="6"/>'}};
+const PRED={fpv:[40,70,110],mavic:[20,40,65],molniya:[60,95,140],lancet:[60,95,130],drone:[110,165,200],orlan:[60,100,150],zala:[60,90,130],supercam:[60,90,130],recon:[40,80,140],uav:[40,80,180],missile:[500,800,1000],kab:[200,400,600],other:[40,70,150]};
+const MAXMIN={fpv:20,mavic:45,molniya:40,lancet:40,orlan:60,zala:60,supercam:60,recon:60,uav:60,drone:90,missile:15,kab:15,other:30};
+const ROTT={fpv:0,mavic:0,uav:0,recon:0,other:0};
+const R=Math.PI/180,$=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const km=(a,b)=>{const dLa=(b.lat-a.lat)*R,dLo=(b.lon-a.lon)*R,x=Math.sin(dLa/2)**2+Math.cos(a.lat*R)*Math.cos(b.lat*R)*Math.sin(dLo/2)**2;return 12742*Math.asin(Math.sqrt(x))};
+const brg=(a,b)=>{const y=Math.sin((b.lon-a.lon)*R)*Math.cos(b.lat*R),x=Math.cos(a.lat*R)*Math.sin(b.lat*R)-Math.sin(a.lat*R)*Math.cos(b.lat*R)*Math.cos((b.lon-a.lon)*R);return(Math.atan2(y,x)/R+360)%360};
+const dest=(p,b,d)=>{const r=d/6371,la=p.lat*R,lo=p.lon*R,bb=b*R,la2=Math.asin(Math.sin(la)*Math.cos(r)+Math.cos(la)*Math.sin(r)*Math.cos(bb));return{lat:la2/R,lon:(lo+Math.atan2(Math.sin(bb)*Math.sin(r)*Math.cos(la),Math.cos(r)-Math.sin(la)*Math.sin(la2)))/R}};
+const hm=t=>{const d=new Date(t);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
+const shortPl=s=>String(s||'').replace(/^.* — (над водосховищем|від ЛБЗ)( навпроти: )?/,'').split(',')[0];
+const nice=l=>{l=String(l||'');let m=l.match(/ — над водосховищем навпроти: (.+)$/);if(m)return 'над водою навпроти: '+m[1];m=l.match(/ — від ЛБЗ навпроти: (.+)$/);if(m)return 'від ЛБЗ навпроти: '+m[1];return l};
+// криві через точки
+function spline(P,n=10){if(P.length<2)return P.slice();if(P.length===2){const o=[];for(let j=0;j<=n;j++)o.push([P[0][0]+(P[1][0]-P[0][0])*j/n,P[0][1]+(P[1][1]-P[0][1])*j/n]);return o}
+ const out=[];for(let i=0;i<P.length-1;i++){const p0=P[i-1]||P[i],p1=P[i],p2=P[i+1],p3=P[i+2]||P[i+1];
+  for(let j=0;j<n;j++){const t=j/n,t2=t*t,t3=t2*t,f=k=>.5*(2*p1[k]+(-p0[k]+p2[k])*t+(2*p0[k]-5*p1[k]+4*p2[k]-p3[k])*t2+(-p0[k]+3*p1[k]-3*p2[k]+p3[k])*t3);out.push([f(0),f(1)])}}
+ out.push(P[P.length-1].slice());return out}
+const llp=a=>({lat:a[0],lon:a[1]}),lenLL=pp=>{let s=0;for(let i=1;i<pp.length;i++)s+=km(llp(pp[i-1]),llp(pp[i]));return s};
+function along(pp,f){if(pp.length<2)return{lat:pp[0][0],lon:pp[0][1],b:0,i:0};const d=[];let tot=0;for(let i=1;i<pp.length;i++){const x=km(llp(pp[i-1]),llp(pp[i]));d.push(x);tot+=x}
+ let s=Math.max(0,Math.min(1,f))*tot,i=0;while(i<d.length-1&&s>d[i]){s-=d[i];i++}const k=d[i]?Math.min(1,s/d[i]):1,a=pp[i],b=pp[i+1];return{lat:a[0]+(b[0]-a[0])*k,lon:a[1]+(b[1]-a[1])*k,b:brg(llp(a),llp(b)),i}}
+const LL=a=>[a[1],a[0]];   // [lat,lon] → [lon,lat]
+const FC=f=>({type:'FeatureCollection',features:f});
+
+// ===== карта =====
+const SAT={version:8,sources:{s:{type:'raster',tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],tileSize:256,attribution:'© Esri'}},layers:[{id:'s',type:'raster',source:'s'}]};
+let sat=false,ready=false,data=[],sel=null;
+const map=new maplibregl.Map({container:'map',style:'https://tiles.openfreemap.org/styles/liberty',center:[34.396,47.567],zoom:11.5,attributionControl:{compact:true},maxPitch:70,dragRotate:true,touchPitch:true});
+function darken(){const st=map.getStyle();if(!st)return;
+ for(const l of st.layers){const id=l.id,set=(k,v)=>{try{map.setPaintProperty(id,k,v)}catch{}},lay=(k,v)=>{try{map.setLayoutProperty(id,k,v)}catch{}};
+  if(l.type==='background')set('background-color','#0b0f17');
+  else if(l.type==='fill'){if(/water/.test(id))set('fill-color','#0c1a28');else if(/building/.test(id))set('fill-color','#1a202b');else{set('fill-color','#121721');set('fill-opacity',.6)}}
+  else if(l.type==='fill-extrusion'){set('fill-extrusion-color','#1b2130');set('fill-extrusion-opacity',.7)}
+  else if(l.type==='line'){if(/water|river|stream|canal/.test(id))set('line-color','#12314a');else if(/boundary|admin/.test(id))set('line-color','#3a4458');else if(/rail/.test(id))set('line-color','#2a303c');else set('line-color',/motorway|trunk|primary/.test(id)?'#39414f':'#252b37')}
+  else if(l.type==='symbol'){set('text-color','#9aa4b8');set('text-halo-color','#0b0f17');set('text-halo-width',1.2);if(/poi/.test(id))lay('visibility','none');else set('icon-opacity',.5)}}}
+function firstSymbol(){const st=map.getStyle();const l=st&&st.layers.find(x=>x.type==='symbol');return l?l.id:undefined}
+function addLayers(){
+ const before=firstSymbol();
+ try{map.addSource('dem',{type:'raster-dem',tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],tileSize:256,encoding:'terrarium',maxzoom:13,attribution:'Terrain Tiles (AWS)'});
+  map.addLayer({id:'hill',type:'hillshade',source:'dem',paint:{'hillshade-shadow-color':'#000','hillshade-highlight-color':'#3a4050','hillshade-accent-color':'#000','hillshade-exaggeration':.35}},before)}catch{}
+ const src=(id)=>map.addSource(id,{type:'geojson',data:FC([])});
+ ['occ','front','areas','trk','tpt','wake','band','fork'].forEach(src);
+ map.addLayer({id:'occ',type:'fill',source:'occ',paint:{'fill-color':'#ff2d3f','fill-opacity':.12}},before);
+ map.addLayer({id:'areas',type:'line',source:'areas',paint:{'line-color':'#8f9ab0','line-opacity':.35,'line-width':1,'line-dasharray':[3,3]}},before);
+ map.addLayer({id:'front-glow',type:'line',source:'front',paint:{'line-color':'#ff5a3d','line-width':8,'line-opacity':.25,'line-blur':4}});
+ map.addLayer({id:'front',type:'line',source:'front',paint:{'line-color':'#ff6a3d','line-width':2}});
+ map.addLayer({id:'wake',type:'fill',source:'wake',paint:{'fill-color':['get','c'],'fill-opacity':['get','o']}});
+ map.addLayer({id:'band',type:'fill',source:'band',paint:{'fill-color':['get','c'],'fill-opacity':.22}});
+ map.addLayer({id:'trk-glow',type:'line',source:'trk',filter:['==',['get','top'],1],layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':['get','c'],'line-width':12,'line-opacity':.18,'line-blur':6}});
+ map.addLayer({id:'trk',type:'line',source:'trk',layout:{'line-cap':'butt','line-join':'round'},paint:{'line-color':['get','c'],'line-width':['get','w'],'line-opacity':['get','o']}});
+ map.addLayer({id:'fork',type:'line',source:'fork',paint:{'line-color':['get','c'],'line-width':1.3,'line-opacity':.55,'line-dasharray':[1,4]}});
+ map.addLayer({id:'tpt',type:'circle',source:'tpt',paint:{'circle-radius':4,'circle-color':'#fff','circle-stroke-color':['get','c'],'circle-stroke-width':2.5}});
+ ready=true;loadStatic();draw(true)}
+map.on('style.load',()=>{if(!sat)darken();addLayers();if(on3d)set3d(true)});
+
+// ===== статичні шари: ЛБЗ, окупація, межі громад =====
+let FRONT=null,AREAS=null;
+async function loadStatic(){try{if(!FRONT)FRONT=await (await fetch('api/front')).json();
+  const ok=FRONT&&FRONT.lines&&FRONT.lines.length;
+  if(ok){map.getSource('front').setData(FC(FRONT.lines.map(l=>({type:'Feature',geometry:{type:'LineString',coordinates:l.map(LL)}}))));
+   if(FRONT.occ&&FRONT.occ.length){const rings=typeof FRONT.occ[0][0]==='number'?[FRONT.occ]:FRONT.occ;map.getSource('occ').setData(FC([{type:'Feature',geometry:{type:'Polygon',coordinates:rings.map(r=>r.map(LL))}}]))}}}catch{}
+ try{if(!AREAS)AREAS=await (await fetch('api/areas')).json();map.getSource('areas').setData(FC(AREAS.flatMap(a=>(a.lines||[]).map(l=>({type:'Feature',geometry:{type:'LineString',coordinates:l.map(LL)}}))))) }catch{}}
+
+// ===== значки =====
+const MK=new Map();
+function tgEl(e){const t=T[e.type]||T.other,el=document.createElement('div');el.className='tg'+(t.k==='quad'?' quad':'');el.style.setProperty('--c',t.c);
+ el.innerHTML=`<span class="shd"></span><svg class="rim" viewBox="0 0 46 46"><circle cx="23" cy="23" r="21.5" fill="none" stroke="${t.c}" stroke-opacity=".12" stroke-width="2.5"/><circle class="ra" cx="23" cy="23" r="21.5" fill="none" stroke="${t.c}" stroke-opacity=".6" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="135 136" transform="rotate(-90 23 23)"/></svg><span class="son"></span><span class="core"><svg viewBox="0 0 24 24">${t.i}</svg></span><span class="nose"></span><span class="age"></span>`;
+ el.addEventListener('click',ev=>{ev.stopPropagation();openQc(e.id)});return el}
+const SURE=['точка','вулиця',"об'єкт",'село','район','навчено','траса','місцевість','пошук OSM','пошук Visicom'];
+const APP=.7,OVER=.4,EST_MS=180000,EST_KM=5;
+function speedOf(e){const p=e.pts,c=PRED[e.type]||PRED.other;if(p.length<2||e.scatter)return c[1];let d=0;const k=p.length-1;let j=k;while(j>0&&k-j<4){d+=km(p[j-1],p[j]);j--}
+ const h=(p[k].t-p[j].t)/3600e3;if(h<1/60||d<.5)return c[1];return Math.max(c[0],Math.min(c[2],d/h))}
+function model(e){const n=e.pts.length,last=e.pts[n-1],prev=e.pts[n-2],act=e.status!=='ended'&&!e.scatter&&!e.nopos;
+ const all=e.pts.map(p=>[p.lat,p.lon]),SP=spline(all),path=prev?SP.slice(-11):null,seg=path?lenLL(path):0;
+ const head=path&&seg>.05?brg(llp(path[path.length-2]),llp(path[path.length-1])):null,age=Date.now()-last.t;
+ const app=act&&head!=null&&seg>.3&&SURE.includes(last.acc)&&age<EST_MS+120000;
+ return{e,SP,path,seg,head,P:{lat:last.lat,lon:last.lon},A:app?Math.min(APP,seg*.45):0,v:speedOf(e),t0:last.t,act,
+  moving:act&&head!=null&&age<600000&&prev&&km(prev,last)>.3,lab:shortPl(last.label),exp:e.exp||0}}
+function posOf(g,now){const s=g.v*Math.max(0,now-g.t0)/3600e3;
+ if(g.A&&s<g.A){const q=along(g.path,1-(g.A-s)/g.seg);return{p:q,passed:false,disp:s,b:q.b}}
+ if(!g.act||g.head==null)return{p:g.P,passed:true,disp:0,b:g.head};
+ const ex=OVER*(1-Math.exp(-Math.max(0,s-g.A)/OVER));return{p:dest(g.P,g.head,ex),passed:true,disp:g.A+ex,b:g.head}}
+
+// ===== малювання =====
+const G=new Map();
+function draw(force){if(!ready)return;const now=Date.now(),keep=new Set();
+ const vis=data.filter(e=>e.pts&&e.pts.length&&!e.nopos&&now-e.t<60*60000);
+ const trk=[],tpt=[];
+ for(const e of vis){keep.add(e.id);let g=G.get(e.id);const sig=JSON.stringify([e.status,e.pts.map(p=>[p.lat,p.lon,p.t])]);
+  if(!g||g.sig!==sig){const old=g;g=model(e);g.sig=sig;g.anim=old&&old.t0!==g.t0&&g.path?{t0:performance.now(),ms:1600,from:old.cur||old.P}:null;g.fresh=performance.now();g.ps=null;g.wt=0;g.mk=old&&old.mk;g.wp=old&&old.wp;g.chips=old&&old.chips||[];G.set(e.id,g)}
+  const t=T[e.type]||T.other;
+  for(const p of e.pts.slice(0,-1))tpt.push({type:'Feature',properties:{c:t.c},geometry:{type:'Point',coordinates:[p.lon,p.lat]}});
+  if(!g.mk){g.mk=new maplibregl.Marker({element:tgEl(e),anchor:'center'}).setLngLat([g.P.lon,g.P.lat]).addTo(map)}
+  g.mk.getElement().classList.toggle('end',e.status==='ended')}
+ for(const [id,g] of G)if(!keep.has(id)){g.mk&&g.mk.remove();g.wp&&g.wp.remove();(g.chips||[]).forEach(c=>c.remove());G.delete(id)}
+ map.getSource('tpt').setData(FC(tpt))}
+function trailFeat(g,cur){const t=T[g.e.type]||T.other,ended=g.e.status==='ended';let pp;
+ if(!g.path||g.e.scatter)return[];
+ const base=g.SP.slice(0,g.SP.length-11);
+ if(cur.cut)pp=base.concat(cur.cut);else pp=g.SP.concat(g.act?[[cur.p.lat,cur.p.lon]]:[]);
+ const N=pp.length,part=f=>pp.slice(Math.max(0,Math.floor(N*(1-f))-1)).map(LL),out=[];
+ [[1,2,.28,0],[.5,3.5,.5,0],[.22,5.5,.9,1]].forEach(([f,w,o,top])=>{const c=part(f);if(c.length>1)out.push({type:'Feature',properties:{c:t.c,w:ended?2:w,o:ended?o*.35:o,top:ended?0:top},geometry:{type:'LineString',coordinates:c}})});return out}
+function wakePts(p,h,Lk,W,f0=0,f1=1){const out=[],M=18,sh=f=>W*Math.pow(f,.8)*Math.sqrt(Math.max(0,1-Math.pow(f,6)));
+ for(let i=0;i<=M;i++){const f=f0+(f1-f0)*i/M,q=dest(dest(p,h,f*Lk*1.12),h+90,sh(f));out.push([q.lon,q.lat])}
+ for(let i=M;i>=0;i--){const f=f0+(f1-f0)*i/M,q=dest(dest(p,h,f*Lk*1.12),h-90,sh(f));out.push([q.lon,q.lat])}out.push(out[0]);return out}
+const marker=(ll,html,cls='')=>{const el=document.createElement('div');el.innerHTML=html;return new maplibregl.Marker({element:el.firstElementChild,anchor:'center'}).setLngLat([ll.lon,ll.lat]).addTo(map)};
+let lastSlow=0;
+function frame(){requestAnimationFrame(frame);if(!ready||document.hidden)return;
+ const now=Date.now(),pn=performance.now(),slow=pn-lastSlow>250;if(slow)lastSlow=pn;
+ const trk=[],wake=[],band=[],fork=[],bear=map.getBearing();
+ for(const [id,g] of G){const t=T[g.e.type]||T.other;let cur;
+  if(g.anim){const k=Math.min(1,(pn-g.anim.t0)/g.anim.ms),ee=1-Math.pow(1-k,3),target=g.A?1-g.A/g.seg:1,full=[[g.anim.from.lat,g.anim.from.lon]].concat(g.path.slice(1)),
+    q=along(full,ee*target+(1-ee)*0);cur={p:q,passed:false,b:q.b,cut:g.path.slice(0,Math.max(1,Math.round(ee*target*10))).concat([[q.lat,q.lon]])};if(k>=1)g.anim=null}
+  else{cur=posOf(g,now);if(!cur.passed&&g.path){const q=along(g.path,1-(g.A-g.v*(now-g.t0)/3600e3)/g.seg);cur.cut=g.path.slice(0,q.i+1).concat([[q.lat,q.lon]])}}
+  g.cur=cur.p;g.mk.setLngLat([cur.p.lon,cur.p.lat]);
+  // значок: поворот носа відносно карти, кільце, таймер
+  const el=g.mk.getElement(),age=(now-g.t0)/1000,rot=cur.b!=null&&ROTT[g.e.type]!==0?cur.b:null,hb=cur.b;
+  const nose=el.querySelector('.nose'),sv=el.querySelector('.core svg');
+  if(nose){nose.style.display=hb==null?'none':'';nose.style.transform=`rotate(${Math.round((hb||0)-bear)}deg)`}
+  if(sv)sv.style.transform=rot==null?'':`rotate(${Math.round(rot-bear)}deg)`;
+  el.classList.toggle('fresh',pn-g.fresh<3200);
+  if(slow){const a=el.querySelector('.age');if(a){const tx=age<8?'щойно':Math.floor(age/60)+':'+String(Math.floor(age%60)).padStart(2,'0')+' тому';if(a.textContent!==tx)a.textContent=tx}
+   const ra=el.querySelector('.ra');if(ra&&g.exp>g.t0){const f=Math.max(0,Math.min(1,(g.exp-now)/(g.exp-g.t0)));ra.setAttribute('stroke-dasharray',(135.1*f).toFixed(1)+' 136')}}
+  trk.push(...trailFeat(g,cur));
+  // кільце «летить на …» і хвиля при проходженні
+  if(slow&&g.act){if(!cur.passed&&!g.wp){g.wp=marker(g.P,`<div class="wp" style="--c:${t.c}"><span class="chip">летить на ${esc(g.lab)}</span></div>`)}
+   if(cur.passed&&g.wp){g.wp.remove();g.wp=null;if(g.ps===false){const r=marker(g.P,`<div class="arr" style="--c:${t.c}"></div>`);setTimeout(()=>r.remove(),1600)}}
+   g.ps=cur.passed}
+  // слід уперед
+  const wL=cur.passed&&g.moving?Math.max(0,Math.min(EST_KM,g.v*Math.min(now-g.t0,EST_MS)/3600e3)-(cur.disp||0)):0,old=now-g.t0>EST_MS;
+  if(wL>.05){const W=Math.max(.1,wL*(.14+.26*Math.min(1,(now-g.t0)/EST_MS))),c=old?'#7c8496':t.c;
+   wake.push({type:'Feature',properties:{c,o:old?.07:.15},geometry:{type:'Polygon',coordinates:[wakePts(cur.p,g.head,wL,W)]}});
+   if(!old){const ph=(now/1500)%1;band.push({type:'Feature',properties:{c:t.c},geometry:{type:'Polygon',coordinates:[wakePts(cur.p,g.head,wL,W,Math.max(0,ph-.1),Math.min(1,ph+.1))]}})}
+   if(slow){const tip=dest(cur.p,g.head,wL);(g.chips||[]).forEach(c=>c.remove());g.chips=[marker(tip,`<div class="halo${old?' old':''}" style="--c:${t.c}"></div>`)];
+    if(!old)for(const x of forks(g,tip)){fork.push({type:'Feature',properties:{c:t.c},geometry:{type:'LineString',coordinates:[[tip.lon,tip.lat],[x.lon,x.lat]]}});
+     g.chips.push(marker(x,`<div class="fk">${esc(x.n)} · <b>${x.p}%</b> · ~${Math.max(1,Math.round(x.d/g.v*60))} хв</div>`))}
+    g.forkF=fork.slice()}}
+  else if(slow&&g.chips&&g.chips.length){g.chips.forEach(c=>c.remove());g.chips=[]}
+ }
+ map.getSource('trk').setData(FC(trk));map.getSource('wake').setData(FC(wake));map.getSource('band').setData(FC(band));
+ if(slow)map.getSource('fork').setData(FC(fork))}
+// куди найімовірніше: населені пункти з меж громад у конусі руху
+let PLACES=[];fetch('api/places').then(r=>r.json()).then(a=>{PLACES=a}).catch(()=>{});
+function forks(g,tip){const R5=Math.max(2.5,g.v*5/60),c=[],passed=g.e.pts;
+ for(const p of PLACES){const q={lat:p[1],lon:p[2]},d=km(g.cur,q),a=Math.abs(((brg(g.cur,q)-g.head)%360+540)%360-180);
+  if(d<.8||d>R5||a>38||passed.some(x=>km(x,q)<.8))continue;c.push({n:p[0],lat:q.lat,lon:q.lon,d,s:Math.exp(-((a/22)**2))*Math.exp(-d/R5)*(p[3]===1?1.3:1)})}
+ c.sort((a,b)=>b.s-a.s);const top=[];for(const x of c){if(top.some(y=>km(y,x)<1.2))continue;top.push(x);if(top.length>=2)break}
+ const tot=top.reduce((a,x)=>a+x.s,0)+.25;return top.map(x=>({...x,p:Math.round(x.s/tot*100)})).filter(x=>x.p>=20)}
+
+// ===== картка =====
+function openQc(id){const e=data.find(x=>x.id===id);if(!e)return;sel=id;const t=T[e.type]||T.other,g=G.get(id),last=e.pts[e.pts.length-1],n=(e.srcs||[e.src]).filter(Boolean).length;
+ const age=Math.round((Date.now()-e.t)/60000),cur=g?posOf(g,Date.now()):null;
+ $('#qc').style.setProperty('--c',t.c);
+ $('#qc').innerHTML=`<div class="h"><span style="color:${t.c}">●</span>${esc(t.n)}${e.count>1?' ×'+e.count:''}${e.toward?' <small>→ '+esc(shortPl(e.toward.label))+'</small>':''}<button class="x" aria-label="Закрити">✕</button></div>
+  <div class="r"><span><b>${e.status==='ended'?'завершено':cur&&!cur.passed?'летить на '+esc(g.lab):g&&g.moving?'рухається':'курс невідомий'}</b></span><span>✓ ${n} ${n===1?'канал':n<5?'канали':'каналів'}</span><span>${age<1?'щойно':age+' хв тому'}</span></div>
+  <div class="r"><span>${esc(nice(last.label))} · ${hm(last.t)}</span>${g?'<span>≈ '+Math.round(g.v/5)*5+' км/год · орієнтовно</span>':''}</div>
+  <a href="./?e=${encodeURIComponent(id)}">Відкрити на звичайній карті</a>`;
+ $('#qc').classList.add('show');$('#qc .x').onclick=()=>{$('#qc').classList.remove('show');sel=null}}
+map.on('click',()=>{$('#qc').classList.remove('show');sel=null});
+
+// ===== дані =====
+function apply(arr){data=Array.isArray(arr)?arr:[];draw();$('#live').className='dot';if(sel)openQc(sel)}
+let es=null,pt=null;
+function connect(){try{es=new EventSource('api/stream');es.addEventListener('events',m=>{try{apply(JSON.parse(m.data))}catch{}});
+  es.onerror=()=>{$('#live').className='dot bad';if(!pt)pt=setInterval(poll,5000)};es.onopen=()=>{if(pt){clearInterval(pt);pt=null}}}catch{pt=setInterval(poll,4000)}poll()}
+async function poll(){try{const r=await fetch('api/events',{cache:'no-store'});if(r.ok)apply(await r.json())}catch{$('#live').className='dot bad'}}
+connect();setInterval(()=>draw(),15000);requestAnimationFrame(frame);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()});
+
+// ===== кнопки =====
+let on3d=false;
+function set3d(v){on3d=v;$('#b3d').classList.toggle('on',v);try{if(v){map.setTerrain({source:'dem',exaggeration:1.6});map.easeTo({pitch:55,duration:900})}else{map.setTerrain(null);map.easeTo({pitch:0,duration:700})}}catch{}}
+$('#b3d').onclick=()=>set3d(!on3d);
+$('#bn').onclick=()=>map.easeTo({bearing:0,pitch:on3d?55:0,duration:700});
+$('#bsat').onclick=()=>{sat=!sat;ready=false;$('#bsat').classList.toggle('on',sat);for(const g of G.values()){g.mk&&g.mk.remove();g.wp&&g.wp.remove();(g.chips||[]).forEach(c=>c.remove())}G.clear();
+ map.setStyle(sat?SAT:'https://tiles.openfreemap.org/styles/liberty')};
+map.on('error',e=>{const m=e&&e.error&&e.error.message||'';if(/style|tiles\.openfreemap/.test(m)){const n=$('#note');n.textContent='Не вдалося завантажити підкладку — спробуйте 🛰';n.style.display='block'}});
+}
+</script>
+</body>
+</html>
