@@ -120,7 +120,7 @@ test('сервер: приклади з журналу цілей, курс дл
   assert.match(T.courseStat(), /шахеди — працює/);
 });
 
-test('справжній формат журналу: FPV «від ЛБЗ навпроти» вчить, «неточно» й «місто» — ні', () => {
+test('справжній формат журналу: FPV «від ЛБЗ навпроти» вчить, «неточно» — ні, «місто» — лише для шахедів', () => {
   // скорочені записи з журналу карти (21.12.2026)
   const ev = [
     { id: 'ShoKudaNik/218329#0', type: 'fpv', status: 'ended', pts: [
@@ -134,7 +134,8 @@ test('справжній формат журналу: FPV «від ЛБЗ нав
       { lat: 47.62015, lon: 34.36358, t: 1797720900600, label: 'НЗФ, Нікополь', acc: 'точка' },
       { lat: 47.56921, lon: 34.39173, t: 1797720960650, label: 'Нікополь', acc: 'місто' }] }];
   const s = Object.values(C.samplesFrom(ev));
-  assert.strictEqual(s.length, 2, JSON.stringify(s.map(x => x.la + '>' + x.lb)));
+  assert.strictEqual(s.length, 3, JSON.stringify(s.map(x => x.la + '>' + x.lb)));
+  assert.strictEqual(s[2].lb, 'нікополь', 'шахед: місто — достатньо точне');
   assert.strictEqual(s[0].la, 'марганецька мтг — від лбз навпроти: іллінка');
   assert.strictEqual(s[1].h.length, 2, 'друга пара пам\'ятає попередню точку');
   assert.strictEqual(C.normLabel('Кам’янське'), C.normLabel("Кам'янське"));

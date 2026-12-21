@@ -28,7 +28,9 @@ const LEARNS = t => !['missile', 'kab', 'arty', 'plane', 'heli'].includes(t);
 const HOP = { 0: [40, 30], 1: [15, 15], 2: [20, 20] };
 // таке місце не годиться для навчання напрямку: «громада», «місто», «неточно» (кілька варіантів назви).
 // «водосховище» лишаємо: це точка на березі навпроти (FPV «від ЛБЗ»), з неї почисляється більшість перельотів FPV.
-const COARSE = new Set(['громада', 'місто', 'центр', 'неточно']);
+const COARSE = new Set(['громада', 'місто', 'центр', 'неточно']), COARSE_D = new Set(['громада', 'центр', 'неточно']);
+// для шахедів (кроки по 5–20 км) «місто» — достатньо точне місце; для FPV — ні
+const coarse = (g, acc) => (g === 0 ? COARSE_D : COARSE).has(acc);
 
 const NIN = 25;
 // налаштування мережі (підібрані перевіркою «наперед» на журналі карти; див. tools/eval-course.js)
@@ -157,7 +159,7 @@ function samplesFrom(events) {
   for (const e of events) {
     if (!e || !e.pts || e.pts.length < 2 || e.scatter || e.nopos || e.video || !LEARNS(e.type)) continue;
     const g = GROUP(e.type), [hop, gap] = HOP[g];
-    const ps = e.pts.filter(p => p && isFinite(p.lat) && isFinite(p.lon) && isFinite(p.t) && !COARSE.has(p.acc)).sort((a, b) => a.t - b.t);
+    const ps = e.pts.filter(p => p && isFinite(p.lat) && isFinite(p.lon) && isFinite(p.t) && !coarse(g, p.acc)).sort((a, b) => a.t - b.t);
     for (let i = 0; i + 1 < ps.length; i++) {
       const a = ps[i], b = ps[i + 1], d = km(a, b), dt = (b.t - a.t) / 60000;
       if (d < 0.3 || d > hop || dt < 0 || dt > gap) continue;
@@ -374,7 +376,7 @@ function placesOf(model, ty, pts, o = {}) {
   if (!model || !model.R || !model.X || !pts || !pts.length) return null;
   const g = GROUP(ty); if (model.trustP && !model.trustP[g]) return null;
   const last = pts[pts.length - 1], prev = pts.length > 1 ? pts[pts.length - 2] : null, c = { lat: last.lat, lon: last.lon }, la = normLabel(last.label);
-  if (COARSE.has(last.acc) || !la) return null;
+  if (coarse(g, last.acc) || !la) return null;
   const q = { ty, c, la, pa: prev ? normLabel(prev.label) : '', p: null, wave: o.recent ? waveFrom(o.recent, ty, c, last.t || Date.now(), o.ev) : [], self: null };
   const r = rankWith(model.R, candidates(model.X, q)).slice(0, 3), cl = model.rcal && model.rcal[g] && model.rcal[g][stratum(la)];
   return r.map((x, i) => ({ lb: x.lb, lat: +x.lat.toFixed(5), lon: +x.lon.toFixed(5), d: +x.d.toFixed(2), p: +(i ? x.p : calib(cl, x.p)).toFixed(2), raw: +x.p.toFixed(2) }));   // перше — відкаліброване (частка справджених), решта — частки ранжувальника
@@ -418,8 +420,8 @@ function courseOf(model, ty, pts, o = {}) {
   if (!model.net || !model.trusted) return null;
   const g = GROUP(ty), last = pts[pts.length - 1];
   if (model.trustG && !model.trustG[g]) return null;   // для цього типу мережа ще не довела, що вгадує краще
-  if (COARSE.has(last.acc)) return null;   // місце відоме лише як громада чи місто — курс від нього не будуємо
-  const hist = []; for (let i = pts.length - 1; i >= 0 && hist.length < 3; i--) { const q = pts[i]; if (COARSE.has(q.acc)) break; if (hist.length && km(q, hist[0]) < 0.1) continue; hist.unshift({ lat: q.lat, lon: q.lon, t: q.t }); }
+  if (coarse(g, last.acc)) return null;   // місце відоме лише як громада (FPV — і як місто) — курс від нього не будуємо
+  const hist = []; for (let i = pts.length - 1; i >= 0 && hist.length < 3; i--) { const q = pts[i]; if (coarse(g, q.acc)) break; if (hist.length && km(q, hist[0]) < 0.1) continue; hist.unshift({ lat: q.lat, lon: q.lon, t: q.t }); }
   const step = o.step || STEP[g], maxKm = o.maxKm || MAXKM[g], minConf = o.minConf || CONF_MIN;
   const path = [[+last.lat.toFixed(5), +last.lon.toFixed(5)]]; let h = hist.slice(), cur = h[h.length - 1], first = null, conf = 1;
   for (let s = step; s <= maxKm + 1e-9; s += step) {
