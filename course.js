@@ -62,7 +62,9 @@ function newNet(seed = 7) {
     for (let k = 0; k < W.length; k++) W[k] = (r() * 2 - 1) * s; L.push({ n, m, W, b }); }
   return { L };
 }
+// ансамбль: кілька мереж з різним початком навчання, відповідь — середнє (стабільніше й чесніша впевненість)
 function forward(net, x, keep) {
+  if (net.ens) { const q = new Float64Array(SECT); for (const m of net.ens) { const p = forward(m, x); for (let j = 0; j < SECT; j++) q[j] += p[j] / net.ens.length; } return q; }
   let a = x; const acts = [x];
   for (let i = 0; i < net.L.length; i++) { const { n, m, W, b } = net.L[i], z = new Float64Array(m);
     for (let j = 0; j < m; j++) { let s = b[j]; const o = j * n; for (let k = 0; k < n; k++) s += W[o + k] * a[k]; z[j] = s; }
@@ -225,7 +227,9 @@ function* trainModelSteps(samples, box, o = {}) {
   // калібрування впевненості); найновіші 20% — чесна перевірка, якої мережа й налаштування не бачили
   const c1 = Math.floor(all.length * 0.7), c2 = Math.floor(all.length * 0.8), old = all.slice(0, c1);
   const pool = o.noWave ? null : all, T0 = transTable(o.noTrans ? [] : old), tr = old.map(s => prep(s, box, T0, true, pool)), tu = all.slice(c1, c2).map(s => prep(s, box, T0, false, pool)), va = all.slice(c2).map(s => prep(s, box, T0, false, pool));
-  const net = newNet(o.seed || 7), res = yield* trainSteps(net, tr, tu, o);
+  const K = o.ens || 2, net = { ens: [] }, eps = [];
+  for (let k = 0; k < K; k++) { const m = newNet((o.seed || 7) + k * 101), r = yield* trainSteps(m, tr, tu, { ...o, seed: (o.seed || 11) + k * 31 }); net.ens.push(m); eps.push(r.ep); }
+  const res = { ep: eps.sort((a, b) => a - b)[eps.length >> 1] };
   const pn = tu.map(s => forward(net, s.x)), alpha = [0, 0, 0];
   for (let g = 0; g < 3; g++) { const ix = tu.map((s, i) => i).filter(i => tu[i].g === g && tu[i].td); if (ix.length < 8) continue;
     let best = Infinity; for (const a of [0, 0.25, 0.5, 0.75, 1]) { let e = 0; for (const i of ix) e += angD(headingOf(mix(pn[i], tu[i].td, a)).brg, tu[i].b); if (e < best - 1e-9) { best = e; alpha[g] = a; } } }
@@ -253,7 +257,7 @@ function* trainModelSteps(samples, box, o = {}) {
   let fin = net;
   if (trusted && !o.noFinal) {   // остаточна — на всіх даних
     const T = transTable(all), set = all.map(s => prep(s, box, T, true, all));
-    fin = newNet(o.seed || 7); yield* trainSteps(fin, set, [], { ...o, epochs: res.ep + 1, fixed: true });
+    fin = { ens: [] }; for (let k = 0; k < K; k++) { const m = newNet((o.seed || 7) + k * 101); yield* trainSteps(m, set, [], { ...o, seed: (o.seed || 11) + k * 31, epochs: res.ep + 1, fixed: true }); fin.ens.push(m); }
     return finish(fin, trusted, stat, set, T, box, alpha, cal, trustG);
   }
   return finish(fin, trusted, stat, tr.concat(tu, va), T0, box, alpha, cal, trustG);

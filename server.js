@@ -2141,7 +2141,7 @@ function courseCollect() { const n = courseAdd(CRS.samplesFrom(Object.values(EVL
   if (n || cRecent.some(s => s.t < lim)) { cRecent = Object.values(CSMP).filter(s => s.t >= lim).sort((a, b) => a.t - b.t); cRecVer++; } return n; }
 async function courseTrain() {
   const n = Object.keys(CSMP).length; if (cBusy || n === cTrainedN) return; cBusy = true;
-  try { const m = await CRS.trainModelAsync(CSMP, CBOX, { max: 5000 }); cModel = m; cTrainedN = n; cVer++; cCache.clear();
+  try { const m = await CRS.trainModelAsync(CSMP, CBOX, { max: 4000 }); cModel = m; cTrainedN = n; cVer++; cCache.clear();
     log('курс: ' + (m.trusted ? 'нейромережа працює' : 'нейромережа поки не використовується') + ' · ' + JSON.stringify(m.stat)); }
   catch (e) { log('курс: навчання', e.message); } finally { cBusy = false; }
 }
