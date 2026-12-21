@@ -450,14 +450,14 @@ function serialize(m) {
   if (!m || (!m.net && !m.R)) return null;
   const nets = !m.net ? [] : (m.net.ens || [m.net]).map(n => n.L.map(l => ({ n: l.n, m: l.m, W: Array.from(l.W, x => +x.toFixed(5)), b: Array.from(l.b, x => +x.toFixed(5)) })));
   const R = m.R ? { H: m.R.H, W1: Array.from(m.R.W1, x => +x.toFixed(5)), b1: Array.from(m.R.b1, x => +x.toFixed(5)), W2: Array.from(m.R.W2, x => +x.toFixed(5)), b2: m.R.b2 } : null;
-  const X = m.X ? { T1: m.X.T1, T2: m.X.T2, P: m.X.P, D: m.X.D.map(d => Array.from(d)) } : null;
+  const X = m.X ? { T1: m.X.T1, T2: m.X.T2, P: m.X.P, D: m.X.D.map(d => Array.from(d)), tRef: m.X.tRef } : null;
   return { v: 2, nin: NIN, rin: RIN, nets, trusted: m.trusted, trustG: m.trustG, stat: m.stat, dens: m.dens, box: m.box, T: m.T, alpha: m.alpha, cal: m.cal, vel: m.v, pm: m.pm, at: m.at || Date.now(), R, X, rcal: m.rcal, trustP: m.trustP, lastT: m.lastT || null };
 }
 function deserialize(o) {
   if (!o || o.v !== 2 || o.nin !== NIN || o.rin !== RIN || !Array.isArray(o.nets)) return null;   // інша будова мережі — модель навчиться наново
   const ens = o.nets.map(L => ({ L: L.map(l => ({ n: l.n, m: l.m, W: Float64Array.from(l.W), b: Float64Array.from(l.b) })) }));
   const R = o.R ? { H: o.R.H, W1: Float64Array.from(o.R.W1), b1: Float64Array.from(o.R.b1), W2: Float64Array.from(o.R.W2), b2: o.R.b2 } : null;
-  const X = o.X ? { T1: o.X.T1, T2: o.X.T2, P: o.X.P, Pl: o.X.P.map(x => Object.values(x)), D: o.X.D.map(d => Float64Array.from(d)) } : null;
+  const X = o.X ? { T1: o.X.T1, T2: o.X.T2, P: o.X.P, Pl: o.X.P.map(x => Object.values(x)), D: o.X.D.map(d => Float64Array.from(d)), tRef: o.X.tRef } : null;
   return { net: ens.length ? { ens } : null, trusted: o.trusted, trustG: o.trustG, stat: o.stat, dens: o.dens || {}, box: o.box, T: o.T || {}, alpha: o.alpha, cal: o.cal, v: o.vel, pm: o.pm, at: o.at, R, X, rcal: o.rcal, trustP: o.trustP, lastT: o.lastT || null };
 }
 // Похибка вже наявної моделі на найновіших перельотах — щоб нова версія замінила стару лише тоді, коли вгадує не гірше.
@@ -487,21 +487,26 @@ module.exports.placesOf = placesOf; module.exports.serialize = serialize; module
 // Тож наступне місце обирає окрема маленька мережа, яка зважує все разом: лічильник переходів (звідси і з урахуванням
 // попереднього місця), напрямок від мережі курсу, звичайну довжину кроку, популярність місця, куди щойно летіла «хвиля»,
 // і чи це не повернення назад. Кандидати — місця з лічильника, з «хвилі» й найімовірніші за напрямком.
-const RIN = 13;
+const RIN = 14;
+const REC_MS = 30 * 864e5;   // «свіжість» переходу: вага переходу місячної давності — 1/e
 function placeCtx(list) {
   const T1 = {}, T2 = {}, P = [{}, {}, {}], D = [new Float64Array(12), new Float64Array(12), new Float64Array(12)];
-  const inc = (T, k, s) => { const a = T[k] || (T[k] = {}), b = a[s.lb] || (a[s.lb] = { n: 0, lat: s.y[0], lon: s.y[1] }); b.n++; };
+  const tRef = list.reduce((a, s) => Math.max(a, s.t || 0), 0);
+  // r — та сама кількість, але свіжі перельоти важать більше: маршрути змінюються з місяцями (на історії 2026 це +2 пункти на складних)
+  const inc = (T, k, s) => { const a = T[k] || (T[k] = {}), b = a[s.lb] || (a[s.lb] = { n: 0, r: 0, lat: s.y[0], lon: s.y[1] }); b.n++; b.r = +(b.r + Math.exp(-(tRef - s.t) / REC_MS)).toFixed(4); };
   for (const s of list) { if (!s.lb || !s.la) continue; const g = GROUP(s.ty); inc(T1, g + '|' + s.la, s); if (s.pa) inc(T2, g + '|' + s.pa + '|' + s.la, s);
     const o = P[g][s.lb] || (P[g][s.lb] = { lb: s.lb, lat: 0, lon: 0, n: 0 }); o.lat = (o.lat * o.n + s.y[0]) / (o.n + 1); o.lon = (o.lon * o.n + s.y[1]) / (o.n + 1); o.n++;
     const c = { lat: s.h[s.h.length - 1][0], lon: s.h[s.h.length - 1][1] }; D[g][dBin(km(c, { lat: s.y[0], lon: s.y[1] }))]++; }
   for (const d of D) { let t = 0; for (let i = 0; i < d.length; i++) { d[i] += 0.5; t += d[i]; } for (let i = 0; i < d.length; i++) d[i] /= t; }
-  return { T1, T2, P, Pl: P.map(o => Object.values(o)), D };
+  return { T1, T2, P, Pl: P.map(o => Object.values(o)), D, tRef };
 }
 // q: { ty, c, la, pa, p (розподіл напрямків мережі курсу), wave: [{lb, lat, lon, w}], self (приклад, що не рахується) }
 function candidates(X, q) {
   const g = GROUP(q.ty), sub = (o, lb) => o.n - (q.self && q.self.lb === lb ? 1 : 0);
   const t1 = X.T1[g + '|' + q.la] || {}, t2 = (q.pa && X.T2[g + '|' + q.pa + '|' + q.la]) || {};
   const n1 = Object.entries(t1).reduce((a, [lb, o]) => a + Math.max(0, sub(o, lb)), 0), n2 = Object.entries(t2).reduce((a, [lb, o]) => a + Math.max(0, sub(o, lb)), 0);
+  const selfR = q.self && X.tRef ? Math.exp(-(X.tRef - q.self.t) / REC_MS) : 0, subR = (o, lb) => Math.max(0, (o.r || 0) - (q.self && q.self.lb === lb ? selfR : 0));
+  const r1 = Object.entries(t1).reduce((a, [lb, o]) => a + subR(o, lb), 0);
   const W = {}; let wt = 0; for (const w of q.wave || []) { const o = W[w.lb] || (W[w.lb] = { lat: w.lat, lon: w.lon, w: 0 }); o.w += w.w; wt += w.w; }
   const C = new Map(), put = (lb, lat, lon) => { if (!lb || lb === q.la || C.has(lb)) return; C.set(lb, { lb, lat, lon }); };
   for (const [lb, o] of Object.entries(t1)) if (sub(o, lb) > 0) put(lb, o.lat, o.lon);
@@ -516,7 +521,7 @@ function candidates(X, q) {
     const f = new Float64Array(RIN);
     f[0] = Math.log1p(c1) / 3; f[1] = n1 ? c1 / n1 : 0; f[2] = Math.log1p(c2) / 3; f[3] = n2 ? c2 / n2 : 0; f[4] = q.p ? Math.log(Math.max(1e-4, dirP(q.p, brg(q.c, o)) * SECT)) / 3 : 0;
     f[5] = Math.log(X.D[g][dBin(d)] * 12) / 3; f[6] = Math.log1p(pop) / 5; f[7] = w && wt ? w.w / wt : 0; f[8] = w ? Math.log1p(w.w) / 2 : 0;
-    f[9] = q.pa && o.lb === q.pa ? 1 : 0; f[10] = Math.min(2, d / HOP[g][0] * 4); f[11] = tgt && o.lb.startsWith(tgt.split(',')[0]) ? 1 : 0; f[12] = n1 ? 0 : 1;
+    f[9] = q.pa && o.lb === q.pa ? 1 : 0; f[10] = Math.min(2, d / HOP[g][0] * 4); f[11] = tgt && o.lb.startsWith(tgt.split(',')[0]) ? 1 : 0; f[12] = n1 ? 0 : 1; f[13] = a && r1 > 1e-6 ? subR(a, o.lb) / r1 : 0;
     out.push({ ...o, d, f });
   }
   return out;
