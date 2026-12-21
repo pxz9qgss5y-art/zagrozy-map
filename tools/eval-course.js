@@ -26,6 +26,8 @@ function report(name, set) {
   console.log(row('  «далі тим самим курсом»', ev.kin));
   console.log(row('  де є лічильник: мережа', ev.nnT));
   console.log(row('  лічильник переходів', ev.trans));
+  console.log(row('  де поруч летіла хвиля: мережа', ev.nnW));
+  console.log(row('  «туди, куди летіли попередні»', ev.wave));
   console.log('Довіряти мережі:', m.trusted ? 'так' : 'ні — ' + m.stat.why, '· епох', m.stat.ep);
   return m;
 }

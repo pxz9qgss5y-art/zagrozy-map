@@ -9,10 +9,12 @@ function rnd(seed) { let a = seed >>> 0; return () => { a = (Math.imul(a, 166452
 const PL = Object.entries(loc.points).map(([k, v]) => ({ label: k.replace(' | ', ', '), lat: v[0], lon: v[1] }));
 const nearest = (p, max) => { let b = null, bd = max; for (const q of PL) { const d = C.km(p, q); if (d < bd) { bd = d; b = q; } } return b; };
 const cell = p => { const i = Math.round(p.lat / 0.027), j = Math.round(p.lon / 0.04); return { label: 'Квадрат ' + i + '-' + j, lat: i * 0.027, lon: j * 0.04 }; };
-function shahed(r, i, t0) {
-  const west = r() < 0.5, J = { lat: 47.60, lon: 34.30 };
+// хвиля: кілька шахедів за ~40 хв заходять з одного боку й летять до однієї цілі; цілі хвиль — випадкові (з точки збору — у три боки)
+const GOALS = [{ lat: 47.72, lon: 34.62 }, { lat: 47.70, lon: 34.02 }, { lat: 47.80, lon: 34.30 }];
+function shahed(r, i, t0, wave) {
+  const west = wave ? wave.west : r() < 0.5, J = { lat: 47.60, lon: 34.30 };
   let p = { lat: 47.30 + r() * 0.03, lon: west ? 33.95 + r() * 0.08 : 34.62 + r() * 0.08 }, t = t0;
-  const goal = west ? { lat: 47.72, lon: 34.62 } : { lat: 47.70, lon: 34.02 }, pts = []; let passed = false, last = null;
+  const goal = wave ? wave.goal : (west ? GOALS[0] : GOALS[1]), pts = []; let passed = false, last = null;
   for (let k = 0; k < 40; k++) {
     const tgt = passed ? goal : J; if (C.km(p, J) < 3) passed = true; if (passed && C.km(p, goal) < 3) break;
     const b = C.brg(p, tgt) + (r() - 0.5) * 16, d = 2 + r() * 1.5; p = C.dest(p, b, d); t += d / 170 * 3600e3;
@@ -29,10 +31,13 @@ function fpv(r, i, t0) {
   }
   return { id: 'sim-f' + i, type: 'fpv', status: 'ended', t: pts[pts.length - 1].t, pts };
 }
-function simReplay(n = 120, seed = 3, t0 = Date.UTC(2026, 11, 18)) {
+function simReplay(n = 120, seed = 3, t0 = Date.UTC(2026, 11, 18), o = {}) {
   const r = rnd(seed), out = [];
-  for (let i = 0; i < n; i++) { const t = t0 + Math.floor(r() * 72 * 3600e3); out.push(shahed(r, i, t), fpv(r, i, t + 600e3)); }
+  if (o.waves) {   // шахеди хвилями по 4–8, FPV окремо
+    let i = 0; while (i < n) { const tw = t0 + Math.floor(r() * 72 * 3600e3), w = { west: r() < 0.5, goal: GOALS[Math.floor(r() * 3)] }, k = 4 + Math.floor(r() * 5);
+      for (let j = 0; j < k && i < n; j++, i++) { out.push(shahed(r, i, tw + Math.floor(r() * 40 * 60000), w)); out.push(fpv(r, i, t0 + Math.floor(r() * 72 * 3600e3))); } }
+  } else for (let i = 0; i < n; i++) { const t = t0 + Math.floor(r() * 72 * 3600e3); out.push(shahed(r, i, t), fpv(r, i, t + 600e3)); }
   return out.filter(e => e.pts.length >= 2);
 }
 module.exports = { simReplay };
-if (require.main === module) process.stdout.write(JSON.stringify(simReplay(+process.argv[2] || 120)));
+if (require.main === module) process.stdout.write(JSON.stringify(simReplay(+process.argv[2] || 120, 3, undefined, { waves: process.argv[3] === 'waves' })));

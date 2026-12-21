@@ -2132,11 +2132,13 @@ function predictS(e) {
 // Модель перенавчається раз на 10 хв, якщо прибули нові перельоти; навчання йде шматками, сервер не зависає.
 const CRS = require('./course');
 const CFILE = path.join(DIR, 'course.json'), CBOX = { S, W, N, E }, C_MAX = 15000;
-let CSMP = {}, cDirty = false, cModel = null, cBusy = false, cTrainedN = -1, cVer = 0; const cCache = new Map();
+let CSMP = {}, cDirty = false, cModel = null, cBusy = false, cTrainedN = -1, cVer = 0, cRecent = [], cRecVer = 0; const cCache = new Map();
 function courseAdd(o) { let n = 0; for (const [k, v] of Object.entries(o || {})) if (v && v.h && v.y && !CSMP[k]) { CSMP[k] = v; n++; }
   const ks = Object.keys(CSMP); if (ks.length > C_MAX) ks.sort((a, b) => CSMP[a].t - CSMP[b].t).slice(0, ks.length - C_MAX).forEach(k => delete CSMP[k]);
   if (n) cDirty = true; return n; }
-const courseCollect = () => courseAdd(CRS.samplesFrom(Object.values(EVLOG)));
+// «хвиля»: перельоти за останні 2 год — щохвилини, щоб курс враховував, куди щойно полетіли попередні цілі
+function courseCollect() { const n = courseAdd(CRS.samplesFrom(Object.values(EVLOG))), lim = Date.now() - 2 * 3600e3;
+  if (n || cRecent.some(s => s.t < lim)) { cRecent = Object.values(CSMP).filter(s => s.t >= lim).sort((a, b) => a.t - b.t); cRecVer++; } return n; }
 async function courseTrain() {
   const n = Object.keys(CSMP).length; if (cBusy || n === cTrainedN) return; cBusy = true;
   try { const m = await CRS.trainModelAsync(CSMP, CBOX, { max: 5000 }); cModel = m; cTrainedN = n; cVer++; cCache.clear();
@@ -2146,15 +2148,17 @@ async function courseTrain() {
 // ймовірний курс для активної цілі (шахед або FPV); null — курсу немає (замало даних, низька впевненість, неточне місце)
 function courseFor(e) {
   const last = e.pts[e.pts.length - 1]; if (!last || Date.now() - last.t > 30 * 60000) return null;
-  const sig = e.type + '|' + e.pts.length + '|' + last.t + '|' + last.lat + '|' + last.lon + '|' + cVer, c = cCache.get(e.id);
+  const sig = e.type + '|' + e.pts.length + '|' + last.t + '|' + last.lat + '|' + last.lon + '|' + cVer + '|' + cRecVer, c = cCache.get(e.id);
   if (c && c.sig === sig) return c.v;
-  let v = null; try { v = CRS.courseOf(cModel, e.type, e.pts); } catch (x) { log('курс', x.message); }
+  const own = new Set(e.pts.map(p => +p.lat.toFixed(5) + '|' + +p.lon.toFixed(5) + '|' + p.t));
+  let v = null; try { v = CRS.courseOf(cModel, e.type, e.pts, { recent: cRecent, ev: own }); } catch (x) { log('курс', x.message); }
   if (cCache.size > 500) cCache.clear(); cCache.set(e.id, { sig, v }); return v;
 }
 CACHE_GET[CFILE] = () => ({ v: 1, s: CSMP });
 CACHE_MERGE[CFILE] = o => { if (o && o.s && courseAdd(o.s)) courseTrain(); };
 (async () => { const o = await readCache(CFILE, 120000); if (o && o.s) courseAdd(o.s); setTimeout(() => { try { courseCollect(); } catch { } courseTrain(); }, 20000); })().catch(e => log('курс: кеш', e.message));
-setInterval(() => { try { courseCollect(); } catch (e) { log('курс: приклади', e.message); } courseTrain(); if (cDirty) { cDirty = false; writeCache(CFILE, { v: 1, s: CSMP }); } }, 10 * 60000);
+setInterval(() => { try { courseCollect(); } catch (e) { log('курс: приклади', e.message); } }, 60000);
+setInterval(() => { courseTrain(); if (cDirty) { cDirty = false; writeCache(CFILE, { v: 1, s: CSMP }); } }, 10 * 60000);
 const courseStat = () => { const m = cModel, st = m && m.stat;
   if (!st) return 'ще не навчалась · ' + Object.keys(CSMP).length + ' перельотів';
   const NM = ['шахеди', 'FPV', 'інші БпЛА'], f = e => e && e.n ? e.err + '°' : '—';

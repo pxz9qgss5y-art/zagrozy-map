@@ -28,13 +28,14 @@ const LEARNS = t => !['missile', 'kab', 'arty', 'plane', 'heli'].includes(t);
 const HOP = { 0: [40, 30], 1: [8, 12], 2: [20, 20] };
 const COARSE = new Set(['громада', 'місто', 'водосховище', 'центр', 'неточно']);   // таке місце не годиться для навчання напрямку
 
-const NIN = 20, NH = 24;
+const NIN = 25, NH = 24;
 // назва місця для лічильника переходів: «Кам'янка, Покров — над водосховищем» → «кам'янка»
 const normLabel = s => String(s || '').split(' — ')[0].split(',')[0].replace(/\s*\(.*?\)\s*/g, ' ').trim().toLowerCase();
 // ---------- Ознаки ----------
 // hist: до 3 точок {lat, lon, t} від старішої до поточної; box: межі району {S, W, N, E}
 // tp: підказка з лічильника переходів «з цього місця зазвичай летять у …» ({brg, share, n}) або null
-function features(ty, hist, box, tp) {
+// rf: «куди щойно летіли інші цілі цієї хвилі поруч» ({brg, R, n}) або null
+function features(ty, hist, box, tp, rf) {
   const c = hist[hist.length - 1], g = GROUP(ty), x = new Float64Array(NIN);
   x[g] = 1;
   x[3] = (c.lat - (box.N + box.S) / 2) / ((box.N - box.S) / 2 || 1);
@@ -46,6 +47,7 @@ function features(ty, hist, box, tp) {
     x[7] = 1; x[8] = Math.sin(b); x[9] = Math.cos(b); x[10] = Math.log1p(d) / 3; x[11] = Math.min(1.5, Math.log1p(dt) / 3); }
   if (p && pp && km(pp, p) > 0.1 && x[7]) { const b = brg(pp, p) * R; x[12] = 1; x[13] = Math.sin(b); x[14] = Math.cos(b); }
   if (tp) { x[15] = 1; x[16] = Math.sin(tp.brg * R); x[17] = Math.cos(tp.brg * R); x[18] = tp.share; x[19] = Math.min(1.5, Math.log1p(tp.n) / 3); }
+  if (rf) { x[20] = 1; x[21] = Math.sin(rf.brg * R); x[22] = Math.cos(rf.brg * R); x[23] = rf.R; x[24] = Math.min(1.5, Math.log1p(rf.n) / 2); }
   return x;
 }
 const sectorOf = b => Math.round(((b % 360) + 360) % 360 / SW) % SECT;
@@ -143,7 +145,7 @@ function samplesFrom(events) {
       const h = [a];
       for (let j = i - 1; j >= 0 && h.length < 3; j--) { const q = ps[j], n = h[0]; if ((n.t - q.t) / 60000 > gap || km(q, n) > hop) break; if (km(q, n) < 0.1) continue; h.unshift(q); }
       const key = e.type + '|' + a.label + '|' + Math.round(a.t / 60000) + '>' + b.label + '|' + Math.round(b.t / 60000);
-      out[key] = { ty: e.type, h: h.map(p => [+p.lat.toFixed(5), +p.lon.toFixed(5), p.t]), y: [+b.lat.toFixed(5), +b.lon.toFixed(5), b.t], t: a.t, la: normLabel(a.label), lb: normLabel(b.label) };
+      out[key] = { ty: e.type, h: h.map(p => [+p.lat.toFixed(5), +p.lon.toFixed(5), p.t]), y: [+b.lat.toFixed(5), +b.lon.toFixed(5), b.t], t: a.t, la: normLabel(a.label), lb: normLabel(b.label), ev: String(e.id || '') };
     }
   }
   return out;
@@ -175,25 +177,41 @@ function transDist(T, ty, la, c, self) {
   for (const [lb, v] of Object.entries(a)) { const n = v.n - (self && self.lb === lb ? 1 : 0); if (n <= 0 || km(c, v) < 0.2) continue; const st = softTarget(sectorOf(brg(c, v))); for (let j = 0; j < SECT; j++) q[j] += n * st[j]; tot += n; }
   if (tot < 2) return null; for (let j = 0; j < SECT; j++) q[j] /= tot; return q;
 }
-function prep(s, box, T, self) { const h = histOf(s), c = h[h.length - 1], y = { lat: s.y[0], lon: s.y[1] }, sf = self ? s : null, tp = transHint(T, s.ty, s.la, c, sf);
-  const dt = s.y[2] ? (s.y[2] - c.t) / 3600e3 : 0, d = km(c, y);
-  return { x: features(s.ty, h, box, tp), y: sectorOf(brg(c, y)), b: brg(c, y), d, v: dt >= 1 / 60 ? d / dt : null, ty: s.ty, g: GROUP(s.ty), h, c, yp: y, tp, td: transDist(T, s.ty, s.la, c, sf), t: s.t }; }
+// ---------- «Хвиля»: шахеди й FPV часто летять групами одним маршрутом. Куди за останні 90 хв полетіли інші цілі того ж типу
+// в радіусі 3 км від цього місця — сильна підказка. Беремо лише перельоти, що вже завершились до цього моменту (без підглядання в майбутнє).
+const RF_MS = 90 * 60000, RF_KM = 3;
+function recentFlow(pool, ty, c, t, ev) {
+  const g = GROUP(ty); let sx = 0, sy = 0, sw = 0, n = 0;
+  for (const s of pool) {
+    if (s.t >= t || s.t < t - RF_MS || GROUP(s.ty) !== g || !(s.y[2] <= t)) continue;
+    if (ev && (typeof ev === 'string' ? s.ev === ev : ev.has(s.y[0] + '|' + s.y[1] + '|' + s.y[2]))) continue;   // власні перельоти цієї цілі — не «хвиля»
+    const a = { lat: s.h[s.h.length - 1][0], lon: s.h[s.h.length - 1][1] }; if (km(a, c) > RF_KM) continue;
+    const b = brg(a, { lat: s.y[0], lon: s.y[1] }) * R, w = Math.exp(-(t - s.t) / (40 * 60000)); sx += w * Math.sin(b); sy += w * Math.cos(b); sw += w; n++;
+  }
+  return n ? { brg: (Math.atan2(sx, sy) / R + 360) % 360, R: Math.hypot(sx, sy) / sw, n } : null;
+}
+// часове вікно з упорядкованого списку: лише ті, що могли вплинути (останні 90 хв)
+function windowOf(sorted, t) { let lo = 0, hi = sorted.length; while (lo < hi) { const m = (lo + hi) >> 1; if (sorted[m].t < t - RF_MS) lo = m + 1; else hi = m; } const out = []; for (let i = lo; i < sorted.length && sorted[i].t < t; i++) out.push(sorted[i]); return out; }
+function prep(s, box, T, self, pool) { const h = histOf(s), c = h[h.length - 1], y = { lat: s.y[0], lon: s.y[1] }, sf = self ? s : null, tp = transHint(T, s.ty, s.la, c, sf);
+  const dt = s.y[2] ? (s.y[2] - c.t) / 3600e3 : 0, d = km(c, y), rf = pool ? recentFlow(windowOf(pool, s.t), s.ty, c, s.t, s.ev) : null;
+  return { rf, x: features(s.ty, h, box, tp, rf), y: sectorOf(brg(c, y)), b: brg(c, y), d, v: dt >= 1 / 60 ? d / dt : null, ty: s.ty, g: GROUP(s.ty), h, c, yp: y, tp, td: transDist(T, s.ty, s.la, c, sf), t: s.t }; }
 
 // Перевірка якості на перельотах, яких мережа не бачила. Порівнюємо три способи вгадати, куди ціль полетить далі:
 //  мережа; «далі тим самим курсом» (за двома останніми точками); лічильник переходів (куди найчастіше летіли з цього місця).
 // errX — середня похибка напрямку в градусах; hitX — частка випадків, коли напрямок вгадано з точністю ±34°;
 // kmX — середня відстань між вгаданою і справжньою наступною точкою (на тій самій відстані польоту).
 function evaluate(net, set, alpha) {
-  const z = () => ({ n: 0, e: 0, hit: 0, km: 0 }), r = { nn: z(), kin: z(), trans: z(), nnK: z(), nnT: z() };
+  const z = () => ({ n: 0, e: 0, hit: 0, km: 0 }), r = { nn: z(), kin: z(), trans: z(), nnK: z(), nnT: z(), wave: z(), nnW: z() };
   const add = (o, hd, s) => { const a = angD(hd, s.b); o.n++; o.e += a; if (a <= 34) o.hit++; o.km += km(dest(s.c, hd, s.d), s.yp); };
   for (const s of set) {
     const hd = headingOf(mix(forward(net, s.x), s.td, alpha ? alpha[s.g] : 0)).brg; add(r.nn, hd, s);
     const p = s.h[s.h.length - 2];
     if (p && km(p, s.c) > 0.1) { add(r.kin, brg(p, s.c), s); add(r.nnK, hd, s); }   // там, де є попередня точка: мережа проти «далі тим самим курсом»
     if (s.tp) { add(r.trans, s.tp.brg, s); add(r.nnT, hd, s); }                       // там, де є лічильник: мережа проти лічильника
+    if (s.rf) { add(r.wave, s.rf.brg, s); add(r.nnW, hd, s); }                        // там, де поруч щойно пролітали інші: мережа проти «туди, куди летіли попередні»
   }
   const f = o => o.n ? { n: o.n, err: +(o.e / o.n).toFixed(1), hit: Math.round(o.hit / o.n * 100), km: +(o.km / o.n).toFixed(2) } : { n: 0 };
-  return { nn: f(r.nn), kin: f(r.kin), nnK: f(r.nnK), trans: f(r.trans), nnT: f(r.nnT) };
+  return { nn: f(r.nn), kin: f(r.kin), nnK: f(r.nnK), trans: f(r.trans), nnT: f(r.nnT), wave: f(r.wave), nnW: f(r.nnW) };
 }
 
 // Навчити модель на прикладах {ключ: приклад}. Повертає модель із перевіркою якості або без мережі, якщо даних замало.
@@ -206,7 +224,7 @@ function* trainModelSteps(samples, box, o = {}) {
   // три частини за часом: старіші 70% — навчання; наступні 10% — налаштування (коли зупинити навчання, частка лічильника,
   // калібрування впевненості); найновіші 20% — чесна перевірка, якої мережа й налаштування не бачили
   const c1 = Math.floor(all.length * 0.7), c2 = Math.floor(all.length * 0.8), old = all.slice(0, c1);
-  const T0 = transTable(old), tr = old.map(s => prep(s, box, T0, true)), tu = all.slice(c1, c2).map(s => prep(s, box, T0, false)), va = all.slice(c2).map(s => prep(s, box, T0, false));
+  const pool = o.noWave ? null : all, T0 = transTable(o.noTrans ? [] : old), tr = old.map(s => prep(s, box, T0, true, pool)), tu = all.slice(c1, c2).map(s => prep(s, box, T0, false, pool)), va = all.slice(c2).map(s => prep(s, box, T0, false, pool));
   const net = newNet(o.seed || 7), res = yield* trainSteps(net, tr, tu, o);
   const pn = tu.map(s => forward(net, s.x)), alpha = [0, 0, 0];
   for (let g = 0; g < 3; g++) { const ix = tu.map((s, i) => i).filter(i => tu[i].g === g && tu[i].td); if (ix.length < 8) continue;
@@ -234,7 +252,7 @@ function* trainModelSteps(samples, box, o = {}) {
   if (va.length < MIN_VAL) stat.why = 'замало перельотів для перевірки: ' + va.length + ' з ' + MIN_VAL;
   let fin = net;
   if (trusted && !o.noFinal) {   // остаточна — на всіх даних
-    const T = transTable(all), set = all.map(s => prep(s, box, T, true));
+    const T = transTable(all), set = all.map(s => prep(s, box, T, true, all));
     fin = newNet(o.seed || 7); yield* trainSteps(fin, set, [], { ...o, epochs: res.ep + 1, fixed: true });
     return finish(fin, trusted, stat, set, T, box, alpha, cal, trustG);
   }
@@ -253,11 +271,13 @@ async function trainModelAsync(samples, box, o) { const it = trainModelSteps(sam
 function nearCount(model, ty, p) { const g = GROUP(ty), la = Math.floor(p.lat / CELL), lo = Math.floor(p.lon / CELL); let n = 0;
   for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) n += model.dens[g + ':' + (la + i) + ':' + (lo + j)] || 0; return n; }
 // Один крок: куди далі з цієї історії. Впевненість урізана, якщо поруч мало навчальних прикладів.
-function predictOne(model, ty, hist, label) {
+// recent — перельоти за останні ~2 год (сервер оновлює щохвилини), ev — id цієї цілі (її власні перельоти не рахуються)
+function predictOne(model, ty, hist, label, recent, ev) {
   const c = hist[hist.length - 1], la = label ? normLabel(label) : null, tp = la ? transHint(model.T, ty, la, c, null) : null, g = GROUP(ty);
-  const p = mix(forward(model.net, features(ty, hist, model.box, tp)), la ? transDist(model.T, ty, la, c, null) : null, model.alpha ? model.alpha[g] : 0);
+  const rf = recent ? recentFlow(recent, ty, c, c.t || Date.now(), ev) : null;
+  const p = mix(forward(model.net, features(ty, hist, model.box, tp, rf)), la ? transDist(model.T, ty, la, c, null) : null, model.alpha ? model.alpha[g] : 0);
   const h = headingOf(p), n = nearCount(model, ty, c), df = Math.min(1, n / 8);
-  return { brg: h.brg, conf: calib(model.cal, h.conf) * df, raw: h.conf, near: n, p, k: h.k, df };
+  return { brg: h.brg, conf: calib(model.cal, h.conf) * df, raw: h.conf, near: n, p, k: h.k, df, rf };
 }
 // Шлях попереднього курсу: кілька кроків, кожен наступний — з урахуванням попереднього, доки впевненість достатня і не вийшли за межу.
 const STEP = { 0: 2.5, 1: 0.6, 2: 1.2 }, MAXKM = { 0: 10, 1: 2.5, 2: 4 }, VTYP = { 0: 165, 1: 55, 2: 80 };
@@ -270,19 +290,19 @@ function courseOf(model, ty, pts, o = {}) {
   const step = o.step || STEP[g], maxKm = o.maxKm || MAXKM[g], minConf = o.minConf || CONF_MIN;
   const path = [[+last.lat.toFixed(5), +last.lon.toFixed(5)]]; let h = hist.slice(), cur = h[h.length - 1], first = null, conf = 1;
   for (let s = step; s <= maxKm + 1e-9; s += step) {
-    const r = predictOne(model, ty, h, path.length === 1 ? last.label : null); if (r.conf < minConf) break;   // назва місця відома лише для точки з каналу
+    const r = predictOne(model, ty, h, path.length === 1 ? last.label : null, o.recent, o.ev); if (r.conf < minConf) break;   // назва місця відома лише для точки з каналу
     if (!first) first = r; conf = Math.min(conf, r.conf);
     const np = dest(cur, r.brg, step); np.t = cur.t + step / VTYP[g] * 3600e3;
     path.push([+np.lat.toFixed(5), +np.lon.toFixed(5)]); h = h.concat([np]).slice(-3); cur = np;
   }
   if (path.length < 2) return null;
-  const out = { src: 'nn', path, conf: +first.conf.toFixed(2), confEnd: +conf.toFixed(2), brg: Math.round(first.brg), near: first.near, at: last.t };
+  const out = { wave: first.rf ? first.rf.n : 0, src: 'nn', path, conf: +first.conf.toFixed(2), confEnd: +conf.toFixed(2), brg: Math.round(first.brg), near: first.near, at: last.t };
   if (model.v && model.v[g]) out.v = model.v[g];
   // друга можливість, якщо мережа її бачить (наприклад, перед роздоріжжям): блідий пунктир на карті
   const al = altOf(first.p, first.k);
   if (al && al.conf >= 0.2 && al.conf >= 0.35 * first.raw) {
     const ap = [path[0]]; let hh = hist.slice(), cc = hh[hh.length - 1], b = al.brg;
-    for (let s = step; s <= maxKm * 0.7 + 1e-9; s += step) { const np = dest(cc, b, step); np.t = cc.t + step / VTYP[g] * 3600e3; ap.push([+np.lat.toFixed(5), +np.lon.toFixed(5)]); hh = hh.concat([np]).slice(-3); cc = np; const r = predictOne(model, ty, hh, null); if (r.conf < minConf * 0.75) break; b = r.brg; }
+    for (let s = step; s <= maxKm * 0.7 + 1e-9; s += step) { const np = dest(cc, b, step); np.t = cc.t + step / VTYP[g] * 3600e3; ap.push([+np.lat.toFixed(5), +np.lon.toFixed(5)]); hh = hh.concat([np]).slice(-3); cc = np; const r = predictOne(model, ty, hh, null, o.recent, o.ev); if (r.conf < minConf * 0.75) break; b = r.brg; }
     if (ap.length > 1) out.alt = { path: ap, conf: +(calib(model.cal, al.conf) * first.df).toFixed(2) };
   }
   return out;
