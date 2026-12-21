@@ -27,15 +27,16 @@ const sum = (A, B) => { const o = {}; for (const k of Object.keys(A)) { const a 
   const n = a.n + b.n; o[k] = { n, err: +((a.err * a.n + b.err * b.n) / n).toFixed(1), hit: Math.round((a.hit * a.n + b.hit * b.n) / n), km: +((a.km * a.n + b.km * b.n) / n).toFixed(2) }; } return o; };
 function rolling(set, filter, o = {}) {   // відрізки: від 50% до 100% журналу по 10%
   const list = Object.values(set).sort((a, b) => a.t - b.t), keys = Object.fromEntries(list.map((s, i) => ['k' + i, s]));
-  let tot = null, trusted = 0, folds = 0, sh = { n: 0, of: 0, hit: 0, pr: 0 };
+  let tot = null, trusted = 0, folds = 0, sh = { n: 0, of: 0, hit: 0, pr: 0 }, PL = [0, 1, 2].map(() => ({ rk: { n: 0, t1: 0, t3: 0, a3: 0, sh: 0, shHit: 0 }, cnt: { n: 0, t1: 0, t3: 0, a3: 0 } }));
   for (let f = 0.5; f < 0.999; f += 0.1) {
     const i0 = Math.floor(list.length * f), i1 = Math.floor(list.length * Math.min(1, f + 0.1));
     const m = C.trainModel(keys, box, { ...o, noFinal: true, fold: [i0, i1], testFilter: filter });
+    if (m.stat.places) m.stat.places.forEach((e, g) => { for (const k of ['rk', 'cnt']) { const a = e[k], b = PL[g][k]; if (!a.n) continue; b.n += a.n; b.t1 += a.top1 * a.n / 100; b.t3 += a.top3 * a.n / 100; b.a3 += a.area3km * a.n / 100; if (k === 'rk') { b.sh += a.shown; b.shHit += (a.shownHit || 0) * a.shown / 100; } } });
     if (!m.net || !m.stat.ev) continue; folds++; if (m.trusted) trusted++;
     tot = tot ? sum(tot, m.stat.ev) : m.stat.ev;
     const x = m.stat.shown; if (x) { sh.of += x.of; if (x.n && (m.trusted || o.all)) { sh.n += x.n; sh.hit += x.hit * x.n / 100; sh.pr += x.promised * x.n / 100; } }
   }
-  return { ev: tot, folds, trusted, sh };
+  return { ev: tot, folds, trusted, sh, PL };
 }
 // Рух значка «наперед»: де був би значок у момент наступного повідомлення каналу, якщо він рухається попереднім курсом,
 // порівняно з нерухомим значком у точці з каналу. Міряємо відстань до місця, яке назвав канал наступним.
@@ -80,6 +81,9 @@ function report(name, set, filter) {
   if (ev.place) { const pr = (n, o) => o && o.n ? `${n.padEnd(36)} ${String(o.n).padStart(5)}  топ-1 ${String(o.top1).padStart(3)}%  топ-3 ${String(o.top3).padStart(3)}%  у межах 3 км ${String(o.area3km).padStart(3)}%` : '';
     console.log('Наступне місце (назва або в межах 1 км):'); console.log(pr('  нейромережа', ev.place.nn)); console.log(pr('  лічильник переходів', ev.place.trans)); console.log(pr('  «далі тим самим курсом»', ev.place.kin)); }
   console.log('Відрізків перевірки:', r.folds, '· з них мережа надійна:', r.trusted);
+  const pp = (n, o) => o.n ? `${n.padEnd(36)} ${String(o.n).padStart(5)}  топ-1 ${String(Math.round(o.t1 / o.n * 100)).padStart(3)}%  топ-3 ${String(Math.round(o.t3 / o.n * 100)).padStart(3)}%  перше в межах 3 км ${String(Math.round(o.a3 / o.n * 100)).padStart(3)}%` : '';
+  r.PL.forEach((e, g) => { if (!e.rk.n) return; console.log(['Шахеди', 'FPV', 'Інші'][g] + ' — наступне місце, ранжувальник (друга мережа):'); console.log(pp('  ранжувальник', e.rk)); console.log(pp('  лічильник переходів', e.cnt));
+    if (e.rk.sh) console.log(`  рух до місця показано б у ${e.rk.sh} з ${e.rk.n} випадків, справдилось ${Math.round(e.rk.shHit / e.rk.sh * 100)}%`); });
   const sh = r.sh; console.log('Що побачили б люди: курс показано в', sh.n, 'з', sh.of, 'випадків' + (sh.n ? ' · обіцяно в середньому ' + Math.round(sh.pr / sh.n * 100) + '%, справдилось ' + Math.round(sh.hit / sh.n * 100) + '% (напрямок ±34°)' : ''));
   return r;
 }

@@ -114,7 +114,7 @@ test('сервер: приклади з журналу цілей, курс дл
   const src = sim.find(e => e.type === 'drone' && e.pts.length >= 4), now = Date.now(), dt = now - src.pts[2].t;
   const e = { id: 'live', type: 'drone', status: 'active', pts: src.pts.slice(0, 3).map(p => ({ ...p, t: p.t + dt })) };
   const c = T.courseFor(e);
-  assert.ok(c && c.src === 'nn' && c.path.length > 1, JSON.stringify(c));
+  assert.ok(c && (c.src === 'nn' || c.src === 'place') && c.path.length > 1, JSON.stringify(c));
   assert.strictEqual(T.courseFor(e), c, 'той самий допис — з кешу');
   assert.strictEqual(T.courseFor({ ...e, pts: e.pts.map(p => ({ ...p, t: p.t - 3600e3 })) }), null, 'стара ціль (година без повідомлень) — без курсу');
   assert.match(T.courseStat(), /шахеди — працює/);

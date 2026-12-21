@@ -1301,7 +1301,7 @@ function motOf(e){if(REPLAY||!P.est||!e||e.status==='ended'||e.scatter||e.nopos|
  // ймовірного шляху з типовою швидкістю, але не далі межі (шахед ~10 км, FPV ~2,5 км від точки з каналу) — далі чекає підтвердження.
  // Нове повідомлення каналу: значок летить від того місця, де він зараз, до нової точки, і курс рахується наново.
  // Якщо мережа не впевнена або даних замало — курсу немає: коротка інерція за останніми точками, без кружляння.
- const NNT=ty==='drone'||ty==='fpv',nn=NNT&&e.course&&e.course.src==='nn'&&Array.isArray(e.course.path)&&e.course.path.length>1?e.course:null;let path=null;
+ const NNT=ty==='drone'||ty==='fpv',nn=NNT&&e.course&&(e.course.src==='nn'||e.course.src==='place')&&Array.isArray(e.course.path)&&e.course.path.length>1?e.course:null;let path=null;
  if(NNT&&!nn&&ty==='fpv')ch=null;   // FPV без курсу від мережі стоїть у точці з каналу: на журналі карти інерція «тим самим курсом» відводила значок далі від наступного місця частіше, ніж ближче (62 проти 29)
  let alt=null;if(nn){path=[[P_.lat,P_.lon]].concat(nn.path.slice(1).map(q=>[q[0]+of.la,q[1]+of.lo]));ch=bearing(P_,llp(path[1]));cmax=lenLL(path);
   if(nn.alt&&Array.isArray(nn.alt.path)&&nn.alt.path.length>1)alt={path:[[P_.lat,P_.lon]].concat(nn.alt.path.slice(1).map(q=>[q[0]+of.la,q[1]+of.lo])),conf:nn.alt.conf}}   // друга можлива траєкторія
@@ -1582,9 +1582,10 @@ function openDetail(id,refresh){
  }
  // попередній курс від нейромережі сервера (шахеди й FPV)
  if(!ended&&!e.nopos&&(e.type==='drone'||e.type==='fpv')){const c=e.course;
-  if(c&&c.src==='nn'&&c.path&&c.path.length>1){const ll=c.path.map(q=>({lat:q[0],lon:q[1]}));let L0=0;for(let i=1;i<ll.length;i++)L0+=km(ll[i-1],ll[i]);
+  if(c&&(c.src==='nn'||c.src==='place')&&c.path&&c.path.length>1){const ll=c.path.map(q=>({lat:q[0],lon:q[1]}));let L0=0;for(let i=1;i<ll.length;i++)L0+=km(ll[i-1],ll[i]);
    pbox=`<div class="sec">Попередній курс · нейромережа</div><div class="predbox"><div class="ph">${compass(c.brg)}<div><b>Курс на ${dirOf(c.brg)}</b><small>такі прогнози справджувались у ${Math.round(c.conf*100)}% випадків · шлях до ${fmtKm(L0)} від точки з каналу${c.v?' · ~'+c.v+' км/год':''}</small></div></div>
-    ${c.alt?`<div class="cand"><span>Можливо інакше: на ${dirOf(bearing(ll[0],{lat:c.alt.path[1][0],lon:c.alt.path[1][1]}))}</span><em class="num">${Math.round(c.alt.conf*100)}%</em><span class="tr"><i style="width:${Math.round(c.alt.conf*100)}%"></i></span></div>`:''}
+    ${(c.next||[]).length?c.next.map((x,k)=>`<div class="cand"><span>${esc(x.lb.replace(/^./,ch=>ch.toUpperCase()))}</span><em class="num">${Math.round((k?x.raw:x.p)*100)}%</em><span class="tr"><i style="width:${Math.round((k?x.raw:x.p)*100)}%"></i></span><small>${fmtKm(x.d)}</small></div>`).join(''):''}
+    ${c.alt&&c.src!=='place'?`<div class="cand"><span>Можливо інакше: на ${dirOf(bearing(ll[0],{lat:c.alt.path[1][0],lon:c.alt.path[1][1]}))}</span><em class="num">${Math.round(c.alt.conf*100)}%</em><span class="tr"><i style="width:${Math.round(c.alt.conf*100)}%"></i></span></div>`:''}
     <div class="note" style="padding:10px 0 0">Мережа вчиться на перельотах, які підтвердили канали${c.wave?`, і враховує, куди щойно полетіли ${c.wave} ${plural(c.wave,'ціль','цілі','цілей')} поруч`:''}. Значок на карті рухається цим курсом напівпрозорим, доки канал не напише нове місце. Це ймовірність, не факт.</div></div>`+pbox}
   else pbox=`<div class="sec">Попередній курс</div><div class="note" style="padding:4px 6px">Нейромережа зараз не дає курсу для цієї цілі: замало підтверджених перельотів поруч або низька впевненість. Значок стоїть у точці з каналу або коротко рухається за останніми точками.</div>`+pbox}
  $('#det').innerHTML=`<div class="hero" style="--c:${t.c}"><span class="badge${ended?'':' live'}">${svgT(t)}</span>
