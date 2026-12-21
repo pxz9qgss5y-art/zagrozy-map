@@ -32502,7 +32502,7 @@ const LOCAL_CONFIG = {
 };
 // ======================= КІНЕЦЬ НАЛАШТУВАНЬ =======================
 
-const VERSION = '2026-12-22.19';   // версія файлу — видно в /debug і в налаштуваннях карти
+const VERSION = '2026-12-22.20';   // версія файлу — видно в /debug і в налаштуваннях карти
 const http = require('http'), fs = require('fs'), path = require('path');
 const DIR = __dirname;
 const cfg = CHANNELS_CONFIG, loc = LOCAL_CONFIG;
@@ -33655,7 +33655,9 @@ function parsePost(post, postT, text) {
     } else {
     bestPath(tr.pts, tr.type);
     dropOutliers(tr, dbg, unres);
-    tr.pts = tr.pts.filter((p, i) => i === 0 || p.cur || !['місто', 'громада'].includes(p.acc) || !tr.pts.slice(0, i).some(q => km(q, p) < 10));
+    // «Марганець» після «Грушівський кар'єр, Марганець» — повтор того самого міста, прибираємо; але сусіднє місто на шляху (Червоногригорівка після Марганця) — ні
+    tr.pts = tr.pts.filter((p, i) => i === 0 || p.cur || !['місто', 'громада'].includes(p.acc) ||
+      !tr.pts.slice(0, i).some(q => km(q, p) < 10 && (p.acc === 'громада' || norm(q.label).includes(norm(mainName(p.label)).slice(0, 6)))));
     startOverWater(tr);
     }
     if (tr.type !== 'arty') {
