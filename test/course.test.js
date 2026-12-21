@@ -119,3 +119,23 @@ test('сервер: приклади з журналу цілей, курс дл
   assert.strictEqual(T.courseFor({ ...e, pts: e.pts.map(p => ({ ...p, t: p.t - 3600e3 })) }), null, 'стара ціль (година без повідомлень) — без курсу');
   assert.match(T.courseStat(), /шахеди — працює/);
 });
+
+test('справжній формат журналу: FPV «від ЛБЗ навпроти» вчить, «неточно» й «місто» — ні', () => {
+  // скорочені записи з журналу карти (21.12.2026)
+  const ev = [
+    { id: 'ShoKudaNik/218329#0', type: 'fpv', status: 'ended', pts: [
+      { lat: 47.54646, lon: 34.66138, t: 1797696720050, label: 'Марганецька МТГ — від ЛБЗ навпроти: Іллінка', acc: 'водосховище' },
+      { lat: 47.59824, lon: 34.66138, t: 1797696900100, label: 'Іллінка', acc: 'село' },
+      { lat: 47.66171, lon: 34.71509, t: 1797697200150, label: 'Керамзитний завод, Марганець', acc: 'точка' }] },
+    { id: 'warningNK/200907#0', type: 'drone', status: 'active', pts: [
+      { lat: 47.69462, lon: 34.68406, t: 1797713400100, label: 'Зоря', acc: 'село' },
+      { lat: 47.64906, lon: 34.64919, t: 1797713400150, label: 'Марганець (або Марганец)', acc: 'неточно' }] },
+    { id: 'ShoKudaNik/218562#0~1', type: 'drone', status: 'active', pts: [
+      { lat: 47.62015, lon: 34.36358, t: 1797720900600, label: 'НЗФ, Нікополь', acc: 'точка' },
+      { lat: 47.56921, lon: 34.39173, t: 1797720960650, label: 'Нікополь', acc: 'місто' }] }];
+  const s = Object.values(C.samplesFrom(ev));
+  assert.strictEqual(s.length, 2, JSON.stringify(s.map(x => x.la + '>' + x.lb)));
+  assert.strictEqual(s[0].la, 'марганецька мтг — від лбз навпроти: іллінка');
+  assert.strictEqual(s[1].h.length, 2, 'друга пара пам\'ятає попередню точку');
+  assert.strictEqual(C.normLabel('Кам’янське'), C.normLabel("Кам'янське"));
+});
