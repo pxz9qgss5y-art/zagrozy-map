@@ -4,7 +4,7 @@
 // server.js при цьому не змінюється.
 const fs = require('fs'), path = require('path'), vm = require('vm'), os = require('os');
 
-const EXPORTS = ['parsePost', 'norm', 'itemTime', 'countOf', 'clean', 'SKIP', 'SKIPSEC', 'END', 'VAGUE', 'VERSION', 'GZ', 'loc'];
+const EXPORTS = ['parsePost', 'norm', 'itemTime', 'countOf', 'clean', 'SKIP', 'SKIPSEC', 'END', 'VAGUE', 'VERSION', 'GZ', 'loc', 'endKindOf'];
 
 function load(file = path.join(__dirname, '..', 'server.js')) {
   const src = fs.readFileSync(file, 'utf8');

@@ -22,10 +22,16 @@ for (const c of cases) test(c.name, () => {
   for (const p of e.places || []) assert.ok(labels.some(l => l.includes(p)), 'немає точки «' + p + '», є: ' + JSON.stringify(labels) + why);
   for (const p of e.noPlaces || []) assert.ok(!labels.some(l => l.includes(p)), 'зайва точка «' + p + '»' + why);
   if (e.count != null) assert.strictEqual(tracks[0] && tracks[0].count, e.count, 'кількість цілей' + why);
+  if (e.endK) assert.strictEqual(tracks[0] && tracks[0].endK, e.endK, 'як зникла ціль' + why);
   for (const k of e.kept || []) {
     const d = (r.dbg || []).find(x => String(x[0]).includes(k));
     assert.ok(d && !/пропуск|не показ|наші/i.test(String(d[1])), 'рядок «' + k + '» викинуто' + why);
   }
+});
+
+test('endKindOf(): як зникла ціль — для анімації', () => {
+  const k = { 'Впав в акваторії': 'water', 'Упал в воду': 'water', 'Впав у Дніпро': 'water', 'Збили над водосховищем': 'down', 'Знешкоджено': 'down', 'Сбит': 'down', 'Сигнал зник': 'lost', 'Відбій': 'lost', 'Упал в районе Каменки': 'lost' };
+  for (const [t, v] of Object.entries(k)) assert.strictEqual(T.endKindOf(t), v, t);
 });
 
 test('clean(): дивні символи не ламають читання каналу (п. 2)', () => {

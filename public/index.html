@@ -74,7 +74,50 @@
 html.app #map{position:fixed!important;left:-40px!important;top:0!important;width:16px!important;height:16px!important;opacity:0!important;pointer-events:none!important}
 html.app #vign,html.app #flash{display:none!important}
 html:not(.x) .lgl-mk.coast{opacity:.72}html:not(.x) .lgl-mk.coast>*{filter:drop-shadow(0 0 0 transparent)}html:not(.x) .lgl-mk.coast::after{content:'';position:absolute;inset:-7px;border:1.5px dashed rgba(255,255,255,.55);border-radius:50%;pointer-events:none}
-html.app #ttl::after{content:' · Vulkan';font-size:11px;font-weight:600;color:#7fd1ff;opacity:.8}</style>
+html.app #ttl::after{content:' · Vulkan';font-size:11px;font-weight:600;color:#7fd1ff;opacity:.8}
+/* Як зникає ціль: «сигнал зник» (розсипається), «упала у воду» (пірнає, сплеск), «знешкоджено» (перекреслення, без вибуху) */
+#fx{position:fixed;inset:0;pointer-events:none;z-index:997;overflow:hidden}
+#fx .fx{position:absolute;left:0;top:0;width:0;height:0}
+#fx .fi{position:absolute;left:-17px;top:-17px;width:34px;height:34px;border-radius:50%;background:rgba(11,15,23,.93);border:2.5px solid var(--c);display:grid;place-items:center;box-shadow:0 0 14px color-mix(in srgb,var(--c) 60%,transparent)}
+#fx .fi svg{width:20px;height:20px;fill:var(--c);stroke:var(--c);stroke-linecap:round;stroke-linejoin:round}
+#fx .lost .fi{animation:fxFlick 1.3s steps(1) forwards,fxShrink 1.6s .5s cubic-bezier(.5,0,.9,.4) forwards}
+@keyframes fxFlick{0%{opacity:1}12%{opacity:.25}20%{opacity:1}32%{opacity:.15}38%{opacity:.9}52%{opacity:.1}58%{opacity:.7}72%{opacity:0}78%{opacity:.5}100%{opacity:.3}}
+@keyframes fxShrink{to{transform:scale(.2);filter:blur(2px)}}
+#fx .rg{position:absolute;left:-40px;top:-40px;width:80px;height:80px;border-radius:50%;border:2px solid var(--c);opacity:0;animation:fxIn 1.4s cubic-bezier(.3,.6,.3,1) forwards}
+@keyframes fxIn{0%{transform:scale(1.9);opacity:0}25%{opacity:.8}100%{transform:scale(.15);opacity:0}}
+#fx .pt{position:absolute;left:-2.5px;top:-2.5px;width:5px;height:5px;border-radius:50%;background:var(--c);box-shadow:0 0 6px var(--c);opacity:0;animation:fxPt 1.2s cubic-bezier(.2,.7,.3,1) forwards}
+@keyframes fxPt{0%{opacity:1;transform:translate(0,0) scale(1)}100%{opacity:0;transform:translate(var(--dx),var(--dy)) scale(.3)}}
+/* вода */
+#fx .water .fi{animation:fxDive .9s cubic-bezier(.55,0,.9,.5) forwards}
+@keyframes fxDive{0%{transform:translateY(-6px) rotate(0)}30%{transform:translateY(-22px) rotate(-12deg)}100%{transform:translateY(8px) rotate(35deg) scale(.15);opacity:0}}
+#fx .sh{position:absolute;left:-16px;top:6px;width:32px;height:9px;border-radius:50%;background:rgba(0,0,0,.45);animation:fxShd .9s ease-in forwards}
+@keyframes fxShd{to{transform:scale(.2);opacity:0}}
+#fx .fl{position:absolute;left:-55px;top:-34px;width:110px;height:68px;border-radius:50%;background:radial-gradient(closest-side,rgba(220,245,255,.95),rgba(80,190,255,.55) 45%,rgba(40,140,255,0));opacity:0;animation:fxFl 1.1s .8s ease-out forwards}
+@keyframes fxFl{0%{opacity:0;transform:scale(.3)}18%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1.6)}}
+#fx .rp{position:absolute;left:-30px;top:-12px;width:60px;height:24px;border-radius:50%;border:2.5px solid rgba(140,215,255,.9);opacity:0;animation:fxRp 1.9s ease-out forwards}
+@keyframes fxRp{0%{opacity:0;transform:scale(.2)}12%{opacity:1}100%{opacity:0;transform:scale(3.2)}}
+#fx .dr{position:absolute;left:0;top:0;opacity:0;animation:fxDx .9s cubic-bezier(.2,.6,.4,1) forwards}
+#fx .dr i{display:block;width:5px;height:8px;margin:-4px 0 0 -2.5px;border-radius:50% 50% 50% 50%/60% 60% 40% 40%;background:rgba(170,225,255,.95);animation:fxDy .9s cubic-bezier(.25,.8,.6,1) forwards}
+@keyframes fxDx{0%{opacity:1;transform:translateX(0)}85%{opacity:1}100%{opacity:0;transform:translateX(var(--dx))}}
+@keyframes fxDy{0%{transform:translateY(0)}45%{transform:translateY(var(--up))}100%{transform:translateY(6px)}}
+/* знешкоджено */
+#fx .down .fi{animation:fxGray 1.6s .55s ease-in forwards}
+@keyframes fxGray{0%{filter:none}40%{filter:grayscale(1) brightness(.8)}100%{filter:grayscale(1) brightness(.6);transform:translateY(10px) scale(.6);opacity:0}}
+#fx .xl{position:absolute;left:-24px;top:-2.5px;width:48px;height:5px;border-radius:3px;background:#ff3b4e;box-shadow:0 0 10px #ff3b4e;transform-origin:left center;transform:rotate(var(--r)) scaleX(0);animation:fxX .28s cubic-bezier(.3,.8,.3,1) forwards,fxGo .6s 1.7s ease-in forwards}
+#fx .xl.b{left:-24px}
+@keyframes fxX{to{transform:rotate(var(--r)) scaleX(1)}}
+#fx .pf{position:absolute;left:-28px;top:-28px;width:56px;height:56px;border-radius:50%;background:radial-gradient(closest-side,rgba(170,180,200,.45),rgba(170,180,200,0));opacity:0;animation:fxPf 1.4s .6s ease-out forwards}
+@keyframes fxPf{0%{opacity:0;transform:scale(.4)}30%{opacity:1}100%{opacity:0;transform:scale(1.8) translateY(-14px)}}
+/* слід, що лишається */
+#fx .gh{position:absolute;left:0;top:0;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:2px;opacity:0;animation:fxGh .6s 1.2s ease-out forwards}
+#fx .gh b{font:800 20px/1 system-ui;color:rgba(170,178,196,.85);text-shadow:0 1px 3px #000}
+#fx .gh span{font:600 10.5px/1.2 system-ui;color:#c9d0de;background:rgba(11,15,23,.78);padding:2px 6px;border-radius:7px;white-space:nowrap}
+#fx .gh.w b{color:#8fd4ff}
+#fx .gh.out{animation:fxGo .8s ease-in forwards}
+@keyframes fxGh{from{opacity:0;transform:translate(-50%,-50%) scale(.6)}to{opacity:1;transform:translate(-50%,-50%)}}
+@keyframes fxGo{from{opacity:1}to{opacity:0}}
+.eco #fx .pt,.eco #fx .dr,.eco #fx .rg{display:none}
+</style>
 
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1755,9 +1798,54 @@ function nice(l){l=String(l||'');let m=l.match(/^(.*?) — над водосхо
  m=l.match(/^(.*?) — над водосховищем$/);if(m)return 'над водою · '+m[1];return l}
 const offMsg=t=>'Немає зв\'язку · дані на '+hm(t)+' — збережені на цьому пристрої · нові цілі можуть бути не показані — під час тривоги в укриття';
 let cacheT=0;
-function apply(arr){for(const e of arr){for(const p of e.pts||[])p.label=nice(p.label);for(const p of e.doubt||[])p.label=nice(p.label)}if(REPLAY){liveData=arr;lastOk=Date.now();try{alerts(arr,true)}catch{}return}data=arr;lastOk=Date.now();
+
+// ===== Анімація зникнення цілі =====
+// lost — «сигнал зник»/відбій: мерехтить і розсипається; water — канал пише, що впала у воду: пірнає, спалах під водою, кола й бризки;
+// down — знешкоджено: лише перекреслення на точці з каналу (без вибуху — щоб не схоже на влучання й не підказувати, де працює РЕБ/ППО).
+const FX=[];let fxOn=false;
+function fxBox(){let b=$('#fx');if(!b){b=document.createElement('div');b.id='fx';document.body.appendChild(b)}return b}
+function fxXY(ll){const M=window.__ml;if(!M)return null;try{const p=M.project([ll.lon,ll.lat]),r=M.getContainer().getBoundingClientRect();return[r.left+p.x,r.top+p.y]}catch{return null}}
+function fxLoop(){for(let i=FX.length-1;i>=0;i--){const f=FX[i],now=Date.now();
+  if(now>f.end){f.el.remove();FX.splice(i,1);continue}
+  if(f.gh&&!f.out&&now>f.end-800){f.out=true;f.gh.classList.add('out')}
+  const q=fxXY(f.ll);if(q){const k=q[0].toFixed(1)+','+q[1].toFixed(1);if(k!==f.k){f.k=k;f.el.style.transform=`translate(${q[0]}px,${q[1]}px)`}}}
+ if(FX.length&&!document.hidden)requestAnimationFrame(fxLoop);else fxOn=false}
+function fxSound(kind){if(!P.sound||!ac)return;try{if(ac.state!=='running')ac.resume();const t0=ac.currentTime,g=ac.createGain();g.connect(ac.destination);
+ if(kind==='water'){const n=ac.sampleRate*.7,b=ac.createBuffer(1,n,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/n,2.5);
+  const s=ac.createBufferSource(),fl=ac.createBiquadFilter();fl.type='lowpass';fl.frequency.setValueAtTime(2400,t0+.8);fl.frequency.exponentialRampToValueAtTime(300,t0+1.5);s.buffer=b;s.connect(fl).connect(g);g.gain.value=.25;s.start(t0+.8)}
+ else{const o=ac.createOscillator();o.type='sine';o.frequency.setValueAtTime(kind==='down'?520:760,t0);o.frequency.exponentialRampToValueAtTime(kind==='down'?260:180,t0+.5);
+  g.gain.setValueAtTime(.0001,t0);g.gain.exponentialRampToValueAtTime(.18,t0+.03);g.gain.exponentialRampToValueAtTime(.0001,t0+.55);o.connect(g);o.start(t0);o.stop(t0+.6)}}catch{}}
+function fxEnd(e,kind,ll){if(!ll||!isFinite(ll.lat)||FX.length>12)return;const t=T[e.type]||T.other,lite=P.eco||reduce;
+ const el=document.createElement('div');el.className='fx '+kind;el.style.setProperty('--c',t.c);
+ const tm=new Date().toLocaleTimeString('uk-UA',{hour:'2-digit',minute:'2-digit',timeZone:TZ});let h=`<div class="fi">${svgT(t)}</div>`;
+ const rnd=(a,b)=>a+Math.random()*(b-a);
+ if(kind==='water'){h=`<div class="sh"></div>`+h+`<div class="fl"></div>`;if(!lite){for(let i=0;i<3;i++)h+=`<div class="rp" style="animation-delay:${.85+i*.32}s"></div>`;
+   for(let i=0;i<12;i++){const a=rnd(-1,1);h+=`<div class="dr" style="--dx:${(a*46).toFixed(0)}px;animation-delay:.85s"><i style="--up:${-rnd(22,52).toFixed(0)}px;animation-delay:.85s"></i></div>`}}
+  else h+=`<div class="rp" style="animation-delay:.85s"></div>`;
+  h+=`<div class="gh w" style="animation-delay:1.8s"><b>≈</b><span>${esc(t.n)} · впала у воду · ${tm}</span></div>`}
+ else if(kind==='down'){h+=`<div class="xl" style="--r:45deg;top:-19px;left:-17px;width:51px"></div><div class="xl" style="--r:-45deg;top:17px;left:-17px;width:51px;animation-delay:.18s,1.85s"></div><div class="pf"></div>`;
+  h+=`<div class="gh" style="animation-delay:1.7s"><b>×</b><span>${esc(t.n)} · знешкоджено · ${tm}</span></div>`}
+ else{if(!lite){for(let i=0;i<3;i++)h+=`<div class="rg" style="animation-delay:${i*.22}s"></div>`;
+   for(let i=0;i<14;i++){const a=rnd(0,6.283),r=rnd(18,46);h+=`<div class="pt" style="--dx:${(Math.cos(a)*r).toFixed(0)}px;--dy:${(Math.sin(a)*r).toFixed(0)}px;animation-delay:${(1+rnd(0,.5)).toFixed(2)}s"></div>`}}
+  h+=`<div class="gh" style="animation-delay:1.9s"><b>×</b><span>${esc(t.n)} · сигнал зник · ${tm}</span></div>`}
+ el.innerHTML=h;fxBox().appendChild(el);
+ const f={el,ll,gh:el.querySelector('.gh'),end:Date.now()+(kind==='water'?5:2)*60000};FX.push(f);
+ const q=fxXY(ll);if(q)el.style.transform=`translate(${q[0]}px,${q[1]}px)`;
+ fxSound(kind);if(!fxOn){fxOn=true;requestAnimationFrame(fxLoop)}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&FX.length&&!fxOn){fxOn=true;requestAnimationFrame(fxLoop)}});
+// що було на карті до оновлення: які цілі активні і де стояв їхній значок
+function fxSnap(){const m=new Map();if(!data.length)return m;try{for(const e of visible()){if(e.status==='ended'||!e.pts||!e.pts.length||e.nopos||e.scatter)continue;
+  let p=null;const g=EST.get(e.id);if(g){const q=motPos(g,Date.now());p={lat:q.p.lat,lon:q.p.lon}}
+  else{const tr=TR[e.id];if(tr&&tr.mk){const l=tr.mk.getLatLng();p={lat:l.lat,lon:l.lng}}}
+  const L=e.pts[e.pts.length-1],of=e._off||{la:0,lo:0};m.set(e.id,{e,shown:p,last:{lat:L.lat+of.la,lon:L.lon+of.lo}})}}catch{}return m}
+function fxDiff(snap,arr){if(!snap.size||document.hidden)return;const by=new Map(arr.map(e=>[e.id,e]));let n=0;
+ for(const [id,o] of snap){const x=by.get(id);if(x&&x.status!=='ended')continue;if(++n>6)break;
+  const kind=x&&!x.stale&&(x.endK==='water'||x.endK==='down')?x.endK:'lost';
+  // вода й «знешкоджено» — на точці, яку назвав канал; «сигнал зник» — там, де значок був
+  fxEnd(x||o.e,kind,kind==='lost'?(o.shown||o.last):((x&&x.pts&&x.pts.length)?(()=>{const L=x.pts[x.pts.length-1],of=o.e._off||{la:0,lo:0};return{lat:L.lat+of.la,lon:L.lon+of.lo}})():o.last))}}
+function apply(arr){for(const e of arr){for(const p of e.pts||[])p.label=nice(p.label);for(const p of e.doubt||[])p.label=nice(p.label)}if(REPLAY){liveData=arr;lastOk=Date.now();try{alerts(arr,true)}catch{}return}const fxS=fxSnap();data=arr;lastOk=Date.now();
  if(lastOk-cacheT>20000){cacheT=lastOk;ls.set('last',{t:lastOk,d:arr})}
- if(qcId)quickCard(qcId,true);hideSplash();if(!stale)banner('');alerts();drawAll();
+ if(qcId)quickCard(qcId,true);hideSplash();if(!stale)banner('');alerts();drawAll();try{fxDiff(fxS,arr)}catch{}
  if(wantOpen&&data.find(x=>x.id===wantOpen)){const w=wantOpen;wantOpen=null;setTimeout(()=>openDetail(w),400)}
  if(view==='det'&&sel){if(!data.find(x=>x.id===sel))go('list');else{const h=JSON.stringify(data.find(x=>x.id===sel));if(h!==detSig){detSig=h;openDetail(sel,true)}}}}
 let detSig='';
