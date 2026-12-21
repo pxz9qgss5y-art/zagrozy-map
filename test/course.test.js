@@ -14,12 +14,12 @@ function shahed(r, i, t0 = Date.UTC(2026, 11, 1)) {
     const b = p.lat < turn ? (r() - 0.5) * 30 : (east ? 75 : 285) + (r() - 0.5) * 30, d = 4 + r() * 4; p = C.dest(p, b, d); t += d / 165 * 3600e3; }
   return { id: 's' + i, type: 'drone', pts, status: 'ended' };
 }
-function fpv(r, i) {
-  const pts = []; let p = { lat: 47.5 + r() * 0.1, lon: 34.2 + r() * 0.4 }, t = Date.UTC(2026, 11, 1) + i * 1800e3;
-  for (let k = 0; k < 5; k++) { pts.push({ ...p, t, label: 'f' + i + '_' + k, acc: 'вулиця' }); const d = 0.6 + r() * 1.2; p = C.dest(p, 330 + (r() - 0.5) * 40, d); t += d / 55 * 3600e3; }
+function fpv(r, i, wild) {   // wild — FPV без жодної закономірності (кожен крок у випадковий бік)
+  const pts = []; let p = { lat: 47.5 + r() * 0.1, lon: 34.2 + r() * 0.4 }, t = Date.UTC(2026, 11, 1) + i * 3 * 3600e3 + 600e3;
+  for (let k = 0; k < 5; k++) { pts.push({ ...p, t, label: 'f' + i + '_' + k, acc: 'вулиця' }); const d = 0.6 + r() * 1.2; p = C.dest(p, wild ? r() * 360 : 330 + (r() - 0.5) * 40, d); t += d / 55 * 3600e3; }
   return { id: 'f' + i, type: 'fpv', pts, status: 'ended' };
 }
-const world = (n, seed = 5) => { const r = rnd(seed), ev = []; for (let i = 0; i < n; i++) ev.push(shahed(r, i), fpv(r, i)); return ev; };
+const world = (n, seed = 5, wild) => { const r = rnd(seed), ev = []; for (let i = 0; i < n; i++) ev.push(shahed(r, i), fpv(r, i, wild)); return ev; };
 
 test('приклади: той самий переліт двічі (інший id, дзеркало) — один приклад', () => {
   const ev = world(3), a = C.samplesFrom(ev), b = C.samplesFrom(ev.concat(ev.map(e => ({ ...e, id: e.id + '-дзеркало' }))));
@@ -77,4 +77,45 @@ test('курс обмежений відстанню і не будується 
 test('навчання однакове при однакових даних', () => {
   const s = C.samplesFrom(world(40)), a = C.trainModel(s, box), b = C.trainModel(s, box);
   assert.deepStrictEqual(a.stat.errNN, b.stat.errNN);
+});
+
+test('надійність окремо для кожного типу: випадкові FPV не отримують курсу, шахеди — отримують', () => {
+  const m = C.trainModel(C.samplesFrom(world(60, 5, true)), box);
+  assert.deepStrictEqual(m.trustG.slice(0, 2), [true, false], JSON.stringify(m.stat.why));
+  assert.strictEqual(C.courseOf(m, 'fpv', fpv(rnd(4), 700).pts.slice(0, 3)), null);
+  assert.ok(C.courseOf(m, 'drone', shahed(rnd(4), 700).pts.slice(0, 2)));
+});
+
+test('впевненість відкалібрована: показана частка близька до справжньої частки влучань на нових даних', () => {
+  const m = C.trainModel(C.samplesFrom(world(80)), box), r = rnd(31);
+  let n = 0, hit = 0, sum = 0;
+  for (let i = 0; i < 40; i++) { const e = shahed(r, 900 + i);
+    for (let k = 1; k + 1 < e.pts.length; k++) { const c = C.predictOne(m, 'drone', e.pts.slice(Math.max(0, k - 2), k + 1), e.pts[k].label); if (c.near < 8) continue;
+      n++; sum += c.conf; if (C.angD(c.brg, C.brg(e.pts[k], e.pts[k + 1])) <= 34) hit++; } }
+  assert.ok(n > 50);
+  assert.ok(Math.abs(sum / n - hit / n) < 0.15, 'обіцяно ' + Math.round(sum / n * 100) + '%, справдилось ' + Math.round(hit / n * 100) + '%');
+});
+
+test('штучний журнал у форматі сервера: мережа краща за «далі тим самим курсом» і не гірша за лічильник переходів', () => {
+  const { simReplay } = require('./sim'), m = C.trainModel(C.samplesFrom(simReplay(150)), box, { noFinal: true }), ev = m.stat.ev;
+  assert.ok(m.trusted, m.stat.why);
+  assert.ok(ev.nnK.err < ev.kin.err, JSON.stringify(ev));
+  assert.ok(ev.nnT.err <= ev.trans.err + 2, JSON.stringify(ev));
+});
+
+test('сервер: приклади з журналу цілей, курс для активного шахеда, рядок стану', () => {
+  const T = require('./harness').load(), { simReplay } = require('./sim'), sim = simReplay(150);
+  T.EVLOG = Object.fromEntries(sim.map(e => [e.id, e]));
+  const n = T.courseCollect();
+  assert.ok(n > 500, 'приклади: ' + n); assert.strictEqual(T.courseCollect(), 0, 'повторний збір нічого не додає');
+  assert.match(T.courseStat(), /ще не навчалась/);
+  T.cModel = T.CRS.trainModel(T.CSMP, T.CBOX);
+  // активний шахед: свіжі точки (час — зараз), маршрут як у журналі
+  const src = sim.find(e => e.type === 'drone' && e.pts.length >= 4), now = Date.now(), dt = now - src.pts[2].t;
+  const e = { id: 'live', type: 'drone', status: 'active', pts: src.pts.slice(0, 3).map(p => ({ ...p, t: p.t + dt })) };
+  const c = T.courseFor(e);
+  assert.ok(c && c.src === 'nn' && c.path.length > 1, JSON.stringify(c));
+  assert.strictEqual(T.courseFor(e), c, 'той самий допис — з кешу');
+  assert.strictEqual(T.courseFor({ ...e, pts: e.pts.map(p => ({ ...p, t: p.t - 3600e3 })) }), null, 'стара ціль (година без повідомлень) — без курсу');
+  assert.match(T.courseStat(), /шахеди — працює/);
 });

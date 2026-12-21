@@ -2157,7 +2157,9 @@ CACHE_MERGE[CFILE] = o => { if (o && o.s && courseAdd(o.s)) courseTrain(); };
 setInterval(() => { try { courseCollect(); } catch (e) { log('курс: приклади', e.message); } courseTrain(); if (cDirty) { cDirty = false; writeCache(CFILE, { v: 1, s: CSMP }); } }, 10 * 60000);
 const courseStat = () => { const m = cModel, st = m && m.stat;
   if (!st) return 'ще не навчалась · ' + Object.keys(CSMP).length + ' перельотів';
-  return (m.trusted ? 'працює' : 'не використовується') + ' · ' + st.n + ' перельотів' + (st.errNN != null ? ' · похибка напрямку ' + st.errNN + '° (просто «далі тим самим курсом» — ' + st.errKin + '°), влучань ' + st.hitNN + '% проти ' + st.hitKin + '%' : '') + (st.why ? ' · ' + st.why : ''); };
+  const NM = ['шахеди', 'FPV', 'інші БпЛА'], f = e => e && e.n ? e.err + '°' : '—';
+  const g = (st.evG || []).map((e, k) => e && e.nn && e.nn.n ? NM[k] + ' — ' + (m.trustG && m.trustG[k] ? 'працює' : 'не показується') + ': мережа ' + f(e.nnK.n ? e.nnK : e.nn) + ', «далі тим самим курсом» ' + f(e.kin) + ', лічильник переходів ' + f(e.trans) + ' (' + e.nn.n + ' нових перельотів)' : '').filter(Boolean);
+  return st.n + ' перельотів' + (g.length ? ' · похибка напрямку на найновіших перельотах: ' + g.join('; ') : '') + (st.why ? ' · ' + st.why : ''); };
 
 // ===================== Веб-сповіщення (Web Push, без сторонніх бібліотек) =====================
 // Працює на айфоні, якщо карту додано на початковий екран (iOS 16.4+). Ключі VAPID створюються самі й зберігаються в Telegram.

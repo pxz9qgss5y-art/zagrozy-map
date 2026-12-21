@@ -10,6 +10,7 @@
 | `public/gl.html`, `public/old.html` | додаткові сторінки `/gl` і `/old` |
 | `local.json` | місцеві назви, точки, громади, лінія водосховища |
 | `channels.json` | канали Telegram і налаштування читання |
+| `tools/eval-course.js` | перевірка нейромережі на справжньому журналі: `node tools/eval-course.js replay.json` (файл — з `/api/replay?h=72`) |
 | `test/` | тести розпізнавання, навчання й нейромережі курсу (запускаються на GitHub при кожній зміні) |
 | `android/` (гілка `android-app`) | додаток для Android |
 

@@ -33,7 +33,7 @@ function load(file = path.join(__dirname, '..', 'server.js')) {
   };
   ctx.globalThis = ctx;
   vm.createContext(ctx);
-  const tail = '\n;globalThis.__T = {' + EXPORTS.map(n => `${n}: typeof ${n} === 'undefined' ? undefined : ${n}`).join(', ') + ', get LEARN() { return LEARN; }, set LEARN(v) { LEARN = v; } };';
+  const tail = '\n;globalThis.__T = {' + EXPORTS.map(n => `${n}: typeof ${n} === 'undefined' ? undefined : ${n}`).join(', ') + ', get LEARN() { return LEARN; }, set LEARN(v) { LEARN = v; }, get EVLOG() { return EVLOG; }, set EVLOG(v) { EVLOG = v; }, get CSMP() { return CSMP; }, get cModel() { return cModel; }, set cModel(v) { cModel = v; cVer++; }, courseCollect, CBOX, courseStat };';
   vm.runInContext(src + tail, ctx, { filename: 'server.js' });
   return ctx.__T;
 }
