@@ -32502,7 +32502,7 @@ const LOCAL_CONFIG = {
 };
 // ======================= КІНЕЦЬ НАЛАШТУВАНЬ =======================
 
-const VERSION = '2026-12-22.18';   // версія файлу — видно в /debug і в налаштуваннях карти
+const VERSION = '2026-12-22.19';   // версія файлу — видно в /debug і в налаштуваннях карти
 const http = require('http'), fs = require('fs'), path = require('path');
 const DIR = __dirname;
 const cfg = CHANNELS_CONFIG, loc = LOCAL_CONFIG;
@@ -33500,7 +33500,10 @@ function dropOutliers(tr, dbg, unres) {
     const lim = (a, b) => v * (Math.max(Math.abs(a.t - b.t), 60000) + 60000) / 3600e3 + 2 + (vague(a) || vague(b) ? 15 : 0);
     const cand = [];
     tr.pts.forEach((p, i) => {
-      if (SURE.has(p.acc) && !p.src) return;   // з додаткових баз (GeoNames/Wikidata) — можна прибрати
+      // надійна назва (село, місто) не прибирається — хіба що до неї неможливо долетіти з обох боків навіть реактивному шахеду,
+      // а сусіди між собою узгоджені: «Покров 12:43 → Іллінка 12:44 (за 42 км) → Шолохове 12:48» — це друга ціль у нитці, а не цей маршрут
+      if (SURE.has(p.acc) && !p.src) { const a = tr.pts[i - 1], b = tr.pts[i + 1];
+        if (!(a && b && !vague(a) && !vague(b) && km(p, a) > lim(p, a) && km(p, b) > lim(p, b) && km(a, b) <= lim(a, b))) return; }
       const pr = tr.pts[i - 1], nx = tr.pts[i + 1], nb = [pr, nx].filter(Boolean);
       const excess = nb.reduce((a, q) => a + Math.max(0, km(p, q) - lim(p, q)), 0);
       const spike = nb.length === 2 && km(pr, nx) < 6 && nb.every(q => km(p, q) > 8);
@@ -33660,7 +33663,9 @@ function parsePost(post, postT, text) {
     // за 20+ км від реальних точок, тож лінію з нього не малюємо, якщо далі є конкретне місце.
     while (tr.pts.length > 1 && tr.pts[0].acc === 'громада') tr.pts.shift();
     // «Нікополь», «Покровська СТГ» посеред маршруту — це підказка, де шукати, а не місце дрона: центр міста дає зиґзаґ
-    tr.pts = tr.pts.filter((p, i, a) => i === 0 || i === a.length - 1 || !['місто', 'громада'].includes(p.acc));
+    // але місто, через яке ціль справді пролітає (Покров між Приміським і Шолоховим), лишаємо — це важлива точка маршруту
+    tr.pts = tr.pts.filter((p, i, a) => i === 0 || i === a.length - 1 || !['місто', 'громада'].includes(p.acc) ||
+      (p.acc === 'місто' && km(a[i - 1], p) + km(p, a[i + 1]) <= km(a[i - 1], a[i + 1]) * 1.25 + 2));
     // одне й те саме місце двічі поспіль — одна точка
     tr.pts = tr.pts.filter((p, i, a) => i === 0 || p.label !== a[i - 1].label);
     }
@@ -33733,7 +33738,7 @@ function threadEnded(out, now) {
     if (th.postMap.get(String(o.id).split('#')[0]) || (o.srcs && o.srcs.length > 1) || o.pts.length > 2) continue;
     const h = HIST[String(o.id).split('#')[0]]; if (!h || /\d{1,2}[:.]\d{2}/.test(h.text || '')) continue;
     const l = o.pts[o.pts.length - 1]; if (!l) continue;
-    const host = act.find(x => x !== o && x.type === o.type && x.status !== 'ended' && th.postMap.get(String(x.id).split('#')[0]) &&
+    const host = out.find(x => x !== o && x.type === o.type && !x.video && th.postMap.get(String(x.id).split('#')[0]) &&
       Math.abs(x.t - o.t) < 10 * 60000 && x.pts.slice(-4).some(q => km(q, l) < 25));
     if (host) { o.status = 'ended'; o.closedBy = 'hint'; o.hintOf = host.id; }
   }
