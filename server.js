@@ -2149,15 +2149,18 @@ async function courseTrain(force) {
   try {
     const set = {}; for (const [k, v] of Object.entries(CSMP)) if (!CBAD[k]) set[k] = v;
     const m = await CRS.trainModelAsync(set, CBOX, { max: 6000 }); cTrainedN = n; m.at = Date.now();
-    const ev = m.stat.ev && m.stat.ev.nn, pl = (m.stat.places || []).map(x => x.rk).filter(x => x && x.n), pn = pl.reduce((a, x) => a + x.n, 0);
-    const mine = { err: ev && ev.n ? ev.err : null, hit: ev && ev.n ? ev.hit : null, p1: pn ? Math.round(pl.reduce((a, x) => a + x.top1 * x.n, 0) / pn) : null };
-    const old = cModel ? CRS.scoreOn(cModel, set) : null;
+    m.lastT = Object.values(set).reduce((a, s) => Math.max(a, s.t), 0);
+    const mine = CRS.heldOut(m) || {};
+    // стару версію перевіряємо лише на перельотах, яких вона ще не бачила; якщо таких замало — беремо її власну перевірку
+    // на відкладених даних (обидві цифри тоді «з невідомих перельотів», як і в нової версії)
+    const unseen = cModel && cModel.lastT ? Object.values(set).filter(s => s.t > cModel.lastT).length : 0;
+    const old = !cModel ? null : unseen >= 200 ? CRS.scoreOn(cModel, set, { after: cModel.lastT }) : CRS.heldOut(cModel);
     // не гірша: похибка напрямку не більша ніж на 2°, частка вгаданих наступних місць не менша ніж на 2 пункти
     const ok = !old || ((old.err == null || mine.err == null || !m.trusted || mine.err <= old.err + 2) && (old.p1 == null || mine.p1 == null || mine.p1 >= old.p1 - 2));
     CHIST.unshift({ at: m.at, n: Object.keys(set).length, ok: !!ok, trusted: !!m.trusted, trustG: m.trustG, trustP: m.trustP, err: mine.err, hit: mine.hit, p1: mine.p1, oldErr: old && old.err, oldP1: old && old.p1, why: m.stat.why || '' });
     CHIST = CHIST.slice(0, 30);
     if (ok) { cModel = m; cVer++; cCache.clear(); writeCache(CMFILE, { model: CRS.serialize(m), hist: CHIST }); }
-    log('курс: ' + (ok ? 'нова версія мережі' : 'нова версія гірша — лишається попередня') + ' · ' + JSON.stringify({ n: Object.keys(set).length, trusted: m.trusted, trustG: m.trustG, trustP: m.trustP, ...mine, old, why: m.stat.why }));
+    log('курс: ' + (ok ? 'нова версія мережі' : 'нова версія гірша — лишається попередня') + ' · ' + JSON.stringify({ n: Object.keys(set).length, trusted: m.trusted, trustG: m.trustG, trustP: m.trustP, err: mine.err, hit: mine.hit, p1: mine.p1, unseen, old, why: m.stat.why }));
   } catch (e) { log('курс: навчання', e.message); } finally { cBusy = false; }
 }
 CACHE_GET[CMFILE] = () => ({ model: CRS.serialize(cModel), hist: CHIST });

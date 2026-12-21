@@ -169,3 +169,13 @@ test('канал сам написав напрямок («курсом на …
   assert.ok(T.CRS.km(e.pts[0], end) <= 10.01, 'не далі 10 км від точки з каналу');
   assert.strictEqual(T.courseFor({ ...e, id: 'tw2', toward: { ...e.toward, transit: true } }), null, 'транзит (за межі району) — без курсу');
 });
+
+test('самонавчання: стару версію перевіряють лише на перельотах, яких вона ще не бачила', () => {
+  const S = C.samplesFrom(world(60)), m = C.trainModel(S, box), all = Object.values(S).sort((a, b) => a.t - b.t);
+  m.lastT = all[all.length - 1].t;
+  assert.equal(C.scoreOn(m, S, { after: m.lastT }), null, 'нових перельотів немає — оцінки зі «знайомих» даних не буде');
+  const h = C.heldOut(m);
+  assert.ok(h && h.n > 0 && h.err != null, 'є власна перевірка на відкладених даних');
+  const back = C.deserialize(JSON.parse(JSON.stringify(C.serialize(m))));
+  assert.equal(back.lastT, m.lastT, 'час останнього перельоту зберігається між перезапусками');
+});

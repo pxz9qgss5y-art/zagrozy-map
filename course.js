@@ -451,26 +451,35 @@ function serialize(m) {
   const nets = !m.net ? [] : (m.net.ens || [m.net]).map(n => n.L.map(l => ({ n: l.n, m: l.m, W: Array.from(l.W, x => +x.toFixed(5)), b: Array.from(l.b, x => +x.toFixed(5)) })));
   const R = m.R ? { H: m.R.H, W1: Array.from(m.R.W1, x => +x.toFixed(5)), b1: Array.from(m.R.b1, x => +x.toFixed(5)), W2: Array.from(m.R.W2, x => +x.toFixed(5)), b2: m.R.b2 } : null;
   const X = m.X ? { T1: m.X.T1, T2: m.X.T2, P: m.X.P, D: m.X.D.map(d => Array.from(d)) } : null;
-  return { v: 2, nin: NIN, rin: RIN, nets, trusted: m.trusted, trustG: m.trustG, stat: m.stat, dens: m.dens, box: m.box, T: m.T, alpha: m.alpha, cal: m.cal, vel: m.v, pm: m.pm, at: m.at || Date.now(), R, X, rcal: m.rcal, trustP: m.trustP };
+  return { v: 2, nin: NIN, rin: RIN, nets, trusted: m.trusted, trustG: m.trustG, stat: m.stat, dens: m.dens, box: m.box, T: m.T, alpha: m.alpha, cal: m.cal, vel: m.v, pm: m.pm, at: m.at || Date.now(), R, X, rcal: m.rcal, trustP: m.trustP, lastT: m.lastT || null };
 }
 function deserialize(o) {
   if (!o || o.v !== 2 || o.nin !== NIN || o.rin !== RIN || !Array.isArray(o.nets)) return null;   // інша будова мережі — модель навчиться наново
   const ens = o.nets.map(L => ({ L: L.map(l => ({ n: l.n, m: l.m, W: Float64Array.from(l.W), b: Float64Array.from(l.b) })) }));
   const R = o.R ? { H: o.R.H, W1: Float64Array.from(o.R.W1), b1: Float64Array.from(o.R.b1), W2: Float64Array.from(o.R.W2), b2: o.R.b2 } : null;
   const X = o.X ? { T1: o.X.T1, T2: o.X.T2, P: o.X.P, Pl: o.X.P.map(x => Object.values(x)), D: o.X.D.map(d => Float64Array.from(d)) } : null;
-  return { net: ens.length ? { ens } : null, trusted: o.trusted, trustG: o.trustG, stat: o.stat, dens: o.dens || {}, box: o.box, T: o.T || {}, alpha: o.alpha, cal: o.cal, v: o.vel, pm: o.pm, at: o.at, R, X, rcal: o.rcal, trustP: o.trustP };
+  return { net: ens.length ? { ens } : null, trusted: o.trusted, trustG: o.trustG, stat: o.stat, dens: o.dens || {}, box: o.box, T: o.T || {}, alpha: o.alpha, cal: o.cal, v: o.vel, pm: o.pm, at: o.at, R, X, rcal: o.rcal, trustP: o.trustP, lastT: o.lastT || null };
 }
 // Похибка вже наявної моделі на найновіших перельотах — щоб нова версія замінила стару лише тоді, коли вгадує не гірше.
-// Стара модель могла вчитись на частині цих перельотів, тож порівняння навіть трохи на її користь (обережно).
+// o.after: рахувати лише перельоти, новіші за цей час (ті, яких стара модель ще не бачила), — інакше порівняння нечесне
+// на користь старої: вона вчилась на цих самих перельотах, а її лічильник переходів пам'ятає їх.
 function scoreOn(m, samples, o = {}) {
   if (!m) return null;
-  const all = Object.values(samples).sort((a, b) => a.t - b.t), va = all.slice(Math.max(Math.floor(all.length * 0.8), all.length - 3000)), out = {};
+  const all = Object.values(samples).sort((a, b) => a.t - b.t), out = {};
+  const va = o.after != null ? all.filter(s => s.t > o.after).slice(-3000) : all.slice(Math.max(Math.floor(all.length * 0.8), all.length - 3000));
   if (m.net) { const set = va.map(s => prep(s, m.box, m.T, false, all)).filter(s => !m.trustG || m.trustG[s.g]);
     if (set.length >= 10) { const e = evaluate(m.net, set, m.alpha); Object.assign(out, { err: e.nn.err, hit: e.nn.hit, n: e.nn.n }); } }
   if (m.R && m.X) { let n = 0, h = 0; for (const s of va) { const r = rankWith(m.R, candidates(m.X, sq(s, all, false))); n++; if (r[0] && (r[0].lb === s.lb || km(r[0], { lat: s.y[0], lon: s.y[1] }) < 1)) h++; }
     if (n >= 10) out.p1 = Math.round(h / n * 100); }
   return Object.keys(out).length ? out : null;
 }
+// Підсумок перевірки моделі на відкладених новіших перельотах, яких вона під час перевірки не бачила.
+function heldOut(m) {
+  if (!m || !m.stat) return null;
+  const ev = m.stat.ev && m.stat.ev.nn, pl = (m.stat.places || []).map(x => x && x.rk).filter(x => x && x.n), pn = pl.reduce((a, x) => a + x.n, 0);
+  return { err: ev && ev.n ? ev.err : null, hit: ev && ev.n ? ev.hit : null, p1: pn ? Math.round(pl.reduce((a, x) => a + x.top1 * x.n, 0) / pn) : null, n: ev ? ev.n : 0 };
+}
+module.exports.heldOut = heldOut;
 module.exports.placesOf = placesOf; module.exports.serialize = serialize; module.exports.deserialize = deserialize; module.exports.scoreOn = scoreOn;
 
 // ===================== Ранжування наступних місць (друга нейромережа) =====================
