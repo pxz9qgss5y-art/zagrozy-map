@@ -1579,6 +1579,13 @@ function openDetail(id,refresh){
    <div class="note" style="padding:10px 0 0">Розрахунок за напрямком останніх точок. Дрон може змінити курс будь-якої миті — це не факт, а ймовірність.</div></div>`;
   else pbox=`<div class="sec">Прогноз</div><div class="note" style="padding:4px 6px">Замало точок для прогнозу — потрібно щонайменше два різні місця на маршруті.</div>`;
  }
+ // попередній курс від нейромережі сервера (шахеди й FPV)
+ if(!ended&&!e.nopos&&(e.type==='drone'||e.type==='fpv')){const c=e.course;
+  if(c&&c.src==='nn'&&c.path&&c.path.length>1){const ll=c.path.map(q=>({lat:q[0],lon:q[1]}));let L0=0;for(let i=1;i<ll.length;i++)L0+=km(ll[i-1],ll[i]);
+   pbox=`<div class="sec">Попередній курс · нейромережа</div><div class="predbox"><div class="ph">${compass(c.brg)}<div><b>Курс на ${dirOf(c.brg)}</b><small>такі прогнози справджувались у ${Math.round(c.conf*100)}% випадків · шлях до ${fmtKm(L0)} від точки з каналу${c.v?' · ~'+c.v+' км/год':''}</small></div></div>
+    ${c.alt?`<div class="cand"><span>Можливо інакше: на ${dirOf(bearing(ll[0],{lat:c.alt.path[1][0],lon:c.alt.path[1][1]}))}</span><em class="num">${Math.round(c.alt.conf*100)}%</em><span class="tr"><i style="width:${Math.round(c.alt.conf*100)}%"></i></span></div>`:''}
+    <div class="note" style="padding:10px 0 0">Мережа вчиться на перельотах, які підтвердили канали${c.wave?`, і враховує, куди щойно полетіли ${c.wave} ${plural(c.wave,'ціль','цілі','цілей')} поруч`:''}. Значок на карті рухається цим курсом напівпрозорим, доки канал не напише нове місце. Це ймовірність, не факт.</div></div>`+pbox}
+  else pbox=`<div class="sec">Попередній курс</div><div class="note" style="padding:4px 6px">Нейромережа зараз не дає курсу для цієї цілі: замало підтверджених перельотів поруч або низька впевненість. Значок стоїть у точці з каналу або коротко рухається за останніми точками.</div>`+pbox}
  $('#det').innerHTML=`<div class="hero" style="--c:${t.c}"><span class="badge${ended?'':' live'}">${svgT(t)}</span>
   <div><h3>${t.n}${e.count>1?' ×'+e.count:''}</h3><p>${e.stale?'Канал давно не оновлював — ймовірно, завершено':ended?'Загрозу завершено':e.nopos?'Канал повідомив без точного місця':(nowT()-e.t)/60000>10?'Оновлень немає '+Math.round((nowT()-e.t)/60000)+' хв — можливо, вже не летить':'Загроза триває'}${e.header&&!/^загроза/i.test(e.header)?' · '+esc(e.header):''}</p></div></div>
   <div class="facts">${facts.map((f,k)=>`<div class="fact" style="animation-delay:${80+k*60}ms"><small>${f[0]}</small><b>${esc(f[1])}</b></div>`).join('')}</div>
