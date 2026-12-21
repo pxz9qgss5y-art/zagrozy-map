@@ -1217,8 +1217,13 @@ const FIRM=['точка','вулиця',"об'єкт",'село','район','�
 // 2) супровід за інерцією: після X — далі тим самим курсом, підправленим туди, куди такі цілі зазвичай летять звідси (навчання сервера),
 //    з обмеженням відстані; така позиція — орієнтовна (значок напівпрозорий, із пунктиром).
 const TRK=new Map();   // id -> де значок був востаннє: продовжуємо з цього місця, коли приходить нове повідомлення
-const APPR={fpv:1.4,mavic:.8,molniya:2,lancet:2,drone:3,orlan:2.5,zala:2.5,supercam:2.5,uav:2,recon:2,other:1.5};   // звідки починати підліт, км
-const COAST={fpv:.3,mavic:.2,molniya:.8,lancet:.8,drone:4,orlan:2.5,zala:2.5,supercam:2.5,uav:2,recon:1.5,other:1};    // супровід за інерцією, км
+// FPV: канали попереджують про підліт, коли ціль за 1,5–3 км до точки — удень видно далі (~2,6 км), уночі ближче (~1,8 км)
+function sunAlt(t){const d=new Date(t),D=(t/864e5)-10957.5,g=(357.529+.98560028*D)*R,q=280.459+.98564736*D,Lm=(q+1.915*Math.sin(g)+.02*Math.sin(2*g))*R,e=(23.439-.00000036*D)*R,
+ dec=Math.asin(Math.sin(e)*Math.sin(Lm)),ra=Math.atan2(Math.cos(e)*Math.sin(Lm),Math.cos(Lm)),gm=(18.697374558+24.06570982441908*D)%24,ha=((gm*15+34.4)*R-ra),la=47.57*R;
+ return Math.asin(Math.sin(la)*Math.sin(dec)+Math.cos(la)*Math.cos(dec)*Math.cos(ha))/R}
+function apprOf(ty,t){if(ty==='fpv'||ty==='mavic'){const a=sunAlt(t);return a>3?2.6:a<-6?1.8:2.2}return APPR[ty]||APPR.other}
+const APPR={fpv:2.2,mavic:2.2,molniya:2,lancet:2,drone:3,orlan:2.5,zala:2.5,supercam:2.5,uav:2,recon:2,other:1.5};   // звідки починати підліт, км
+const COAST={fpv:1,mavic:.8,molniya:.8,lancet:.8,drone:4,orlan:2.5,zala:2.5,supercam:2.5,uav:2,recon:1.5,other:1};    // супровід за інерцією, км
 const LEGMAX={fpv:110e3,mavic:120e3,drone:150e3,other:130e3};
 function frontNear(p){let b=null;try{for(const l of (FRONTD&&FRONTD.lines)||[])for(let i=1;i<l.length;i++){const a={lat:l[i-1][0],lon:l[i-1][1]},c={lat:l[i][0],lon:l[i][1]};
  for(let k=0;k<=4;k++){const q={lat:a.lat+(c.lat-a.lat)*k/4,lon:a.lon+(c.lon-a.lon)*k/4},d=km(p,q);if(!b||d<b.d)b={...q,d}}}}catch{}return b}
@@ -1230,13 +1235,13 @@ function motOf(e){if(REPLAY||!P.est||!e||e.status==='ended'||e.scatter||e.nopos|
  if(k&&k.t0===last.t&&k.S!==undefined){S=k.S;ts=k.ts;live=k.live}                      // те саме повідомлення — лишаємо як було
  else if(k&&k.D&&now-k.at<EST_MS+120000){S=k.D;ts=now;live=true}                     // нове повідомлення — летимо від того місця, де значок зараз
  else{let prev=null;for(let i=n-2;i>=0;i--){const q=e.pts[i];if(km(q,last)>.05){prev={lat:q.lat+of.la,lon:q.lon+of.lo};break}}
-  if(prev){const d=km(prev,P_);S=dest(P_,bearing(P_,prev),Math.min(d,APPR[ty]||APPR.other))}
-  else{const f=frontNear(P_);if(f&&f.d>.3&&f.d<25)S=dest(P_,bearing(P_,f),Math.min(f.d*.8,APPR[ty]||APPR.other))}}
+  if(prev){const d=km(prev,P_);S=dest(P_,bearing(P_,prev),Math.min(d,apprOf(ty,last.t)))}
+  else{const f=frontNear(P_);if(f&&f.d>.3&&f.d<25)S=dest(P_,bearing(P_,f),Math.min(f.d*.8,apprOf(ty,last.t)))}}
  if(S&&km(S,P_)<.05)S=null;
  const d=S?km(S,P_):0,legB=S?bearing(S,P_):null,lm=LEGMAX[ty]||LEGMAX.other;
  // канал пише із затримкою: час у рядку («🔺 20:53 НЗФ») — коли ціль була на підльоті, а повідомлення приходить пізніше.
  // Тому прибуття рахуємо від часу в рядку; якщо значок запізнюється — він плавно наздоганяє, а не стоїть на місці
- const dRep=Math.min(d,APPR[ty]||APPR.other),arr=last.t+dRep/v*3600e3;
+ const dRep=Math.min(d,apprOf(ty,last.t)),arr=last.t+dRep/v*3600e3;
  let legMs=S?Math.min(lm,d/v*3600e3):0;if(live)legMs=Math.max(6000,Math.min(arr-now,lm));   // наздоганяє щонайменше 6 с — без ривка
  // куди далі: курс підліту, підправлений в бік найімовірнішого наступного місця (з прогнозу й навчання на минулих маршрутах)
  let ch=legB;const top=pr&&pr.cands&&pr.cands[0];
