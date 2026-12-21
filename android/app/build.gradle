@@ -8,7 +8,7 @@ android {
         minSdk 26
         targetSdk 34
         versionCode((int) (System.currentTimeMillis().intdiv(60000L) - 29000000L))   // кожна збірка новіша за попередню
-        versionName '2.0'
+        versionName '2.1'
         ndk { abiFilters 'arm64-v8a' }      // сучасні телефони й планшети — APK втричі менший
     }
     signingConfigs {

@@ -58,6 +58,8 @@ public class MainActivity extends Activity {
     static final int[] RADII = {1, 2, 5, 10, 20, 0};
 
     WebView web;
+    boolean vk;
+    String startUrl;
     MapView mapView;
     MapLibreMap map;
     Style style;
@@ -78,16 +80,19 @@ public class MainActivity extends Activity {
         dens = getResources().getDisplayMetrics().density;
         root = new TouchRouter(this);
         root.setBackgroundColor(0xff0b0f17);
-        mapView = new MapView(this);
-        mapView.onCreate(saved);
-        web = new WebView(this);
-        web.setBackgroundColor(Color.TRANSPARENT);
-        root.addView(mapView, new android.widget.FrameLayout.LayoutParams(-1, -1));
-        root.addView(web, new android.widget.FrameLayout.LayoutParams(-1, -1));
-        root.map = mapView;
-        root.web = web;
+        vk = vulkanOk();
+        startUrl = vk ? APP_URL : URL;            // без Vulkan (старі або слабкі пристрої) — звичайна веб-карта, як на сайті
+        if (vk) {
+            try {
+                mapView = new MapView(this);
+                mapView.onCreate(saved);
+                root.addView(mapView, new android.widget.FrameLayout.LayoutParams(-1, -1));
+                root.map = mapView;
+            } catch (Throwable t) { mapView = null; vk = false; startUrl = URL; }
+        }
         setContentView(root);
-        mapView.getMapAsync(m -> {
+        makeWeb();
+        if (mapView != null) mapView.getMapAsync(m -> {
             map = m;
             m.getUiSettings().setCompassEnabled(false);
             m.getUiSettings().setLogoGravity(Gravity.END | Gravity.CENTER_VERTICAL);
@@ -113,6 +118,19 @@ public class MainActivity extends Activity {
             String pend = pendingStyle;
             if (pend != null) applyStyle(pend);
         });
+        if (saved != null) web.restoreState(saved); else web.loadUrl(startUrl);
+        askPermissions();
+        AlertService.start(this);
+        handle(getIntent());
+        if (!Prefs.p(this).getBoolean("intro", false)) intro();
+    }
+
+    void makeWeb() {
+        web = new WebView(this);
+        web.setBackgroundColor(vk ? Color.TRANSPARENT : 0xff0d1014);
+        root.addView(web, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        root.web = web;
+        root.setRects(null);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -131,13 +149,21 @@ public class MainActivity extends Activity {
                 return true;
             }
 
+            // процес сторінки впав (брак пам'яті, збій відеодрайвера) — без цього падав би весь додаток; створюємо сторінку заново
+            @Override
+            public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail d) {
+                try { root.removeView(v); v.destroy(); } catch (Exception e) { }
+                if (!isFinishing() && !isDestroyed()) { makeWeb(); web.loadUrl(startUrl); }
+                return true;
+            }
+
             @Override
             public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
                 if (r.isForMainFrame()) {
                     v.loadDataWithBaseURL(null, "<html><body style='background:#0d1014;color:#dfe6ee;font:18px sans-serif;"
                             + "display:flex;align-items:center;justify-content:center;height:90vh;text-align:center'>"
                             + "<div>Немає з'єднання з мапою.<br><br>Повтор через 5 с…</div>"
-                            + "<script>setTimeout(function(){location.href='" + APP_URL + "'},5000)</script></body></html>",
+                            + "<script>setTimeout(function(){location.href='" + startUrl + "'},5000)</script></body></html>",
                             "text/html", "utf-8", null);
                 }
             }
@@ -150,11 +176,16 @@ public class MainActivity extends Activity {
                 requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, 1);
             }
         });
-        if (saved != null) web.restoreState(saved); else web.loadUrl(APP_URL);
-        askPermissions();
-        AlertService.start(this);
-        handle(getIntent());
-        if (!Prefs.p(this).getBoolean("intro", false)) intro();
+    }
+
+    /** Чи є на пристрої Vulkan (потрібен рідній карті). */
+    boolean vulkanOk() {
+        try {
+            if (Build.VERSION.SDK_INT < 26) return false;
+            if (!getPackageManager().hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_VERSION, 0x400003)) return false;   // Vulkan 1.0.3+
+            if (Prefs.p(this).getBoolean("noVulkan", false)) return false;
+            return true;
+        } catch (Throwable t) { return false; }
     }
 
     boolean hasLoc() {
@@ -193,15 +224,15 @@ public class MainActivity extends Activity {
     protected void onSaveInstanceState(Bundle b) {
         super.onSaveInstanceState(b);
         web.saveState(b);
-        mapView.onSaveInstanceState(b);
+        if (mapView != null) mapView.onSaveInstanceState(b);
     }
 
-    @Override protected void onStart() { super.onStart(); mapView.onStart(); }
-    @Override protected void onResume() { super.onResume(); mapView.onResume(); web.onResume(); }
-    @Override protected void onPause() { super.onPause(); web.onPause(); mapView.onPause(); }
-    @Override protected void onStop() { super.onStop(); mapView.onStop(); }
-    @Override public void onLowMemory() { super.onLowMemory(); mapView.onLowMemory(); }
-    @Override protected void onDestroy() { mapView.onDestroy(); web.destroy(); super.onDestroy(); }
+    @Override protected void onStart() { super.onStart(); if (mapView != null) mapView.onStart(); }
+    @Override protected void onResume() { super.onResume(); if (mapView != null) mapView.onResume(); web.onResume(); }
+    @Override protected void onPause() { super.onPause(); web.onPause(); if (mapView != null) mapView.onPause(); }
+    @Override protected void onStop() { super.onStop(); if (mapView != null) mapView.onStop(); }
+    @Override public void onLowMemory() { super.onLowMemory(); if (mapView != null) mapView.onLowMemory(); }
+    @Override protected void onDestroy() { map = null; style = null; if (mapView != null) mapView.onDestroy(); try { web.destroy(); } catch (Exception e) { } super.onDestroy(); }
 
     @Override
     public void onBackPressed() {
@@ -211,8 +242,12 @@ public class MainActivity extends Activity {
         });
     }
 
+    void ui(Runnable r) {
+        runOnUiThread(() -> { if (isFinishing() || isDestroyed()) return; try { r.run(); } catch (Throwable t) { } });
+    }
+
     void js(String code) {
-        runOnUiThread(() -> { try { web.evaluateJavascript(code, null); } catch (Exception e) { } });
+        runOnUiThread(() -> { if (isFinishing() || isDestroyed()) return; try { web.evaluateJavascript(code, null); } catch (Exception e) { } });
     }
 
     // ---------------- рідна карта: що наказує сторінка ----------------
@@ -311,7 +346,8 @@ public class MainActivity extends Activity {
                 "Гучний сигнал, коли ≤ 2 км: " + (Prefs.loud(this) ? "так" : "ні"),
                 "Геолокація у фоні («Дозволити завжди»)",
                 "Xiaomi: автозапуск і батарея",
-                "Оновити мапу"
+                "Оновити мапу",
+                "Рушій карти: " + (vk ? "Vulkan (рідний)" : "веб (як на сайті)") + " — змінити"
         };
         new AlertDialog.Builder(this).setTitle("Налаштування").setItems(items, (d, w) -> {
             switch (w) {
@@ -343,7 +379,11 @@ public class MainActivity extends Activity {
                     xiaomi();
                     break;
                 case 5:
-                    web.loadUrl(APP_URL);
+                    web.loadUrl(startUrl);
+                    break;
+                case 6:
+                    p.edit().putBoolean("noVulkan", vk).apply();     // якщо на пристрої рідна карта глючить — можна перейти на веб-карту і назад
+                    recreate();
                     break;
             }
         }).show();
@@ -370,21 +410,21 @@ public class MainActivity extends Activity {
 
     class Bridge {
         @JavascriptInterface
-        public void style(String json) { runOnUiThread(() -> applyStyle(json)); }
+        public void style(String json) { ui(() -> applyStyle(json)); }
 
         @JavascriptInterface
         public void data(String id, String json) {
-            runOnUiThread(() -> { data.put(id, json); setData(id, json); });
+            ui(() -> { data.put(id, json); setData(id, json); });
         }
 
         @JavascriptInterface
-        public void image(String name, String dataUrl, boolean isSdf) { runOnUiThread(() -> MainActivity.this.image(name, dataUrl, isSdf)); }
+        public void image(String name, String dataUrl, boolean isSdf) { ui(() -> MainActivity.this.image(name, dataUrl, isSdf)); }
 
         @JavascriptInterface
-        public void cam(String json) { runOnUiThread(() -> camera(json)); }
+        public void cam(String json) { ui(() -> camera(json)); }
 
         @JavascriptInterface
-        public void fit(String json) { runOnUiThread(() -> MainActivity.this.fit(json)); }
+        public void fit(String json) { ui(() -> MainActivity.this.fit(json)); }
 
         @JavascriptInterface
         public void hit(String json) { root.setRects(TouchRouter.parse(json, dens)); }
