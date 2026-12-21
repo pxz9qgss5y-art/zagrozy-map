@@ -34,6 +34,32 @@ function rolling(set, filter, o = {}) {   // відрізки: від 50% до 1
   }
   return { ev: tot, folds, trusted, sh };
 }
+// Рух значка «наперед»: де був би значок у момент наступного повідомлення каналу, якщо він рухається попереднім курсом,
+// порівняно з нерухомим значком у точці з каналу. Міряємо відстань до місця, яке назвав канал наступним.
+function motion(set, filter, o = {}) {
+  const list = Object.values(set).sort((a, b) => a.t - b.t), keys = Object.fromEntries(list.map((s, i) => ['k' + i, s]));
+  const r = { n: 0, shown: 0, still: 0, moved: 0, better: 0, worse: 0, kin: 0, kinB: 0, kinW: 0 };
+  for (let f = 0.5; f < 0.999; f += 0.1) {
+    const i0 = Math.floor(list.length * f), i1 = Math.floor(list.length * Math.min(1, f + 0.1));
+    const m = C.trainModel(keys, box, { ...o, noFinal: true, fold: [i0, i1] }); if (!m.net) continue;
+    for (const s of list.slice(i0, i1)) { if (filter && !filter(s)) continue;
+      const h = s.h.map(([lat, lon, t]) => ({ lat, lon, t, acc: 'точка', label: '' })); h[h.length - 1].label = s.la;
+      const c = h[h.length - 1], y = { lat: s.y[0], lon: s.y[1] }, dt = (s.y[2] - c.t) / 3600e3; if (!(dt > 0)) continue;
+      r.n++; const d0 = C.km(c, y); r.still += d0;
+      // як карта рухає ціль без мережі: інерція за двома останніми точками (шахед до 4 км, FPV до 1 км), типова швидкість
+      { const p = h[h.length - 2]; let q = c; if (p && C.km(p, c) > 0.15) { const vt = C.GROUP(s.ty) === 0 ? 165 : C.GROUP(s.ty) === 1 ? 55 : 80, cap = C.GROUP(s.ty) === 0 ? 4 : 1; q = C.dest(c, C.brg(p, c), Math.min(cap, vt * dt)); }
+        const dk = C.km(q, y); r.kin += dk; if (dk < d0 - 0.2) r.kinB++; else if (dk > d0 + 0.2) r.kinW++; }
+      const crs = m.trusted ? C.courseOf(m, s.ty, h, { recent: list.slice(0, i0), ev: s.ev }) : null;
+      if (!crs) { r.moved += d0; continue; }
+      r.shown++; const v = crs.v || 60, pp = crs.path.map(q => ({ lat: q[0], lon: q[1] }));
+      let left = v * dt, p = pp[0]; for (let i = 1; i < pp.length && left > 0; i++) { const L = C.km(pp[i - 1], pp[i]); if (left >= L) { p = pp[i]; left -= L; } else { const k = left / L; p = { lat: pp[i - 1].lat + (pp[i].lat - pp[i - 1].lat) * k, lon: pp[i - 1].lon + (pp[i].lon - pp[i - 1].lon) * k }; left = 0; } }
+      const d1 = C.km(p, y); r.moved += d1; if (d1 < d0 - 0.2) r.better++; else if (d1 > d0 + 0.2) r.worse++;
+    }
+  }
+  return r;
+}
+function motionReport(name, set, filter) { const r = motion(set, filter, opt); if (!r.n) return;
+  console.log(`Рух значка (${name}): курс показано в ${r.shown} з ${r.n} · середня відстань до наступного місця з каналу: нерухомий ${(r.still / r.n).toFixed(2)} км, з рухом ${(r.moved / r.n).toFixed(2)} км · ближче в ${r.better}, далі в ${r.worse} випадках · інерція без мережі ${(r.kin / r.n).toFixed(2)} км (ближче ${r.kinB}, далі ${r.kinW})`); }
 const row = (n, o) => o && o.n ? `${n.padEnd(36)} ${String(o.n).padStart(5)}  ${String(o.err).padStart(6)}°  ${String(o.hit).padStart(4)}%  ${String(o.km).padStart(6)} км` : `${n.padEnd(36)}     —`;
 function report(name, set, filter) {
   const r = rolling(set, filter, opt);
@@ -59,3 +85,8 @@ report('Усі типи, без «від ЛБЗ навпроти: X → X»', sm
 report('Шахеди', sub(0));
 report('FPV', sub(1));
 report('FPV, без «від ЛБЗ навпроти: X → X»', sub(1), s => !trivial(s));
+console.log('');
+motionReport('усі', smp);
+motionReport('без «від ЛБЗ навпроти»', smp, s => !trivial(s));
+motionReport('FPV', sub(1));
+motionReport('шахеди', sub(0));
