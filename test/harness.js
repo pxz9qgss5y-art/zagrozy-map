@@ -4,7 +4,7 @@
 // server.js при цьому не змінюється.
 const fs = require('fs'), path = require('path'), vm = require('vm'), os = require('os');
 
-const EXPORTS = ['parsePost', 'norm', 'itemTime', 'countOf', 'clean', 'SKIP', 'SKIPSEC', 'END', 'VAGUE', 'VERSION', 'GZ', 'loc', 'endKindOf'];
+const EXPORTS = ['parsePost', 'norm', 'itemTime', 'countOf', 'clean', 'SKIP', 'SKIPSEC', 'END', 'VAGUE', 'VERSION', 'GZ', 'loc', 'endKindOf', 'learnFrom', 'learnMerge', 'CACHE_MERGE', 'LFILE', 'courseFor', 'CRS'];
 
 function load(file = path.join(__dirname, '..', 'server.js')) {
   const src = fs.readFileSync(file, 'utf8');
@@ -19,6 +19,7 @@ function load(file = path.join(__dirname, '..', 'server.js')) {
   const sandboxRequire = name => {
     if (name === 'http' || name === 'https') return { createServer: () => fakeServer, request() { throw new Error('мережа вимкнена в тестах'); }, get() { throw new Error('мережа вимкнена в тестах'); } };
     if (name === 'telegram' || name.startsWith('telegram/')) throw new Error('telegram вимкнено в тестах');
+    if (name.startsWith('./') || name.startsWith('../')) return realRequire(path.join(root, name));   // course.js тощо — поруч із server.js
     return realRequire(name);
   };
   const fakeProcess = { env: {}, on() { }, once() { }, exit() { }, argv: ['node', 'server.js'], memoryUsage: process.memoryUsage, uptime: process.uptime, hrtime: process.hrtime, nextTick: process.nextTick, version: process.version, platform: process.platform };
@@ -32,7 +33,7 @@ function load(file = path.join(__dirname, '..', 'server.js')) {
   };
   ctx.globalThis = ctx;
   vm.createContext(ctx);
-  const tail = '\n;globalThis.__T = {' + EXPORTS.map(n => `${n}: typeof ${n} === 'undefined' ? undefined : ${n}`).join(', ') + '};';
+  const tail = '\n;globalThis.__T = {' + EXPORTS.map(n => `${n}: typeof ${n} === 'undefined' ? undefined : ${n}`).join(', ') + ', get LEARN() { return LEARN; }, set LEARN(v) { LEARN = v; } };';
   vm.runInContext(src + tail, ctx, { filename: 'server.js' });
   return ctx.__T;
 }

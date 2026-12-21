@@ -1,7 +1,7 @@
 'use strict';
 // Карта повітряних загроз — Нікопольщина (один або кілька Telegram-каналів).
 // Node 18+, без залежностей. Поруч мають лежати: channels.json, local.json, public/index.html
-const VERSION = '2026-12-22.33';   // версія файлу — видно в /debug і в налаштуваннях карти
+const VERSION = '2026-12-22.34';   // версія файлу — видно в /debug і в налаштуваннях карти
 const http = require('http'), fs = require('fs'), path = require('path');
 const DIR = __dirname, rd = f => JSON.parse(fs.readFileSync(path.join(DIR, f), 'utf8'));
 const cfg = rd('channels.json'), loc = rd('local.json');
@@ -1982,13 +1982,19 @@ async function handlePointsUpload(req, res) {
 // 2) Переходи: «після A дрон зазвичай летить у B» — для прогнозу.
 // 3) Автоточки: невідома назва, яка кілька разів стоїть між тими самими знайденими точками, отримує приблизні координати
 //    (позначка «навчено», у таблиці Excel — «перевір»). Твої точки завжди важливіші.
-var LEARN = { names: {}, trans: {}, auto: {} };
+var LEARN = { names: {}, trans: {}, auto: {}, seen: {} };
 const LFILE = path.join(DIR, 'learn.json');
-let lDirty = false; const lSeen = new Set();
+// Кожен перехід/підтвердження рахується один раз: ключ (ціль + місце) зберігається разом з лічильниками в learn.json (LEARN.seen).
+// Раніше ключі жили лише в пам'яті: після перезапуску сервер перечитував ті самі дописи з каналів і додавав переходи вдруге
+// (злиття складало старі лічильники з новими), а при 20 000 ключів пам'ять очищалась — і все рахувалось знову.
+// lRun — що порахував цей запуск до того, як прочиталось збережене: при злитті додаємо лише те, чого там ще немає.
+let lDirty = false; const lRun = new Map(), L_START = Date.now(), L_KEEP = 4 * 864e5;
+const lSeenHas = k => !!(LEARN.seen && LEARN.seen[k]);
+const lMark = (k, op) => { (LEARN.seen || (LEARN.seen = {}))[k] = Date.now(); lRun.set(k, op); };
 const VAGUE_ACC = new Set(['місто', 'громада', 'водосховище', 'центр', 'неточно']);
-function lConfirm(nm, p) {
+function lConfirm(nm, p, L = LEARN) {
   if (!nm || nm.length < 3) return;
-  const cl = LEARN.names[nm] || (LEARN.names[nm] = []);
+  const cl = L.names[nm] || (L.names[nm] = []);
   let c = cl.find(c => km(c, p) < 1.2);
   if (c) { c.lat = +((c.lat * c.n + p.lat) / (c.n + 1)).toFixed(5); c.lon = +((c.lon * c.n + p.lon) / (c.n + 1)).toFixed(5); c.n++; c.at = Date.now(); }
   else { cl.push({ lat: +p.lat.toFixed(5), lon: +p.lon.toFixed(5), n: 1, at: Date.now() }); if (cl.length > 6) cl.sort((a, b) => b.n - a.n).pop(); }
@@ -2003,15 +2009,41 @@ function learnFrom(evs) {
       const a = ps[i - 1], b = ps[i + 1];
       const ok = [a, b].filter(Boolean).every(q => !tooFar(q, p, e.type)) && (a || b);
       if (!ok) continue;
-      const k = e.id + '|' + p.nm + '|' + p.lat.toFixed(3);
-      if (!lSeen.has(k)) { lSeen.add(k); lConfirm(p.nm, p); }
+      const k = e.type + '|' + p.nm + '|' + p.lat.toFixed(3) + '|' + Math.round(p.t / 60000);   // за змістом, а не за id цілі: id після перезапуску може бути іншим
+      if (!lSeenHas(k)) { const pp = { lat: p.lat, lon: p.lon }; lMark(k, { n: p.nm, p: pp, t: p.t }); lConfirm(p.nm, pp); }
       if (b && b.nm && !VAGUE_ACC.has(b.acc) && b.nm !== p.nm) {
-        const tk = e.id + '|' + p.nm + '>' + b.nm;
-        if (!lSeen.has(tk)) { lSeen.add(tk); const t = LEARN.trans[p.nm] || (LEARN.trans[p.nm] = {}); t[b.nm] = (t[b.nm] || 0) + 1; lDirty = true; }
+        const tk = e.type + '|' + p.nm + '|' + Math.round(p.t / 60000) + '>' + b.nm + '|' + Math.round(b.t / 60000);
+        if (!lSeenHas(tk)) { lMark(tk, { a: p.nm, b: b.nm, t: p.t }); lTrans(LEARN, p.nm, b.nm); lDirty = true; }
       }
     }
   }
-  if (lSeen.size > 20000) lSeen.clear();
+  lPrune(LEARN);
+}
+const lTrans = (L, a, b) => { const t = L.trans[a] || (L.trans[a] = {}); t[b] = (+t[b] || 0) + 1; };
+function lPrune(L) {   // ключі старші за 4 доби більше не потрібні: таких дописів у каналах уже не перечитуємо
+  const s = L.seen || {}, lim = Date.now() - L_KEEP; let ks = Object.keys(s);
+  if (ks.length < 5000) return;
+  for (const k of ks) if (s[k] < lim) delete s[k];
+  ks = Object.keys(s); if (ks.length > 60000) ks.sort((a, b) => s[a] - s[b]).slice(0, ks.length - 60000).forEach(k => delete s[k]);
+}
+// Злиття збереженого навчання (learn.json з диска чи Telegram) з тим, що цей запуск уже встиг порахувати.
+// Збережене — основа; поверх додаємо лише ті переходи цього запуску, ключів яких у збереженому немає (тобто нові).
+// Старий файл без LEARN.seen (до виправлення): переходи з дописів, написаних до старту сервера, в ньому вже пораховані — не додаємо.
+function learnMerge(l) {
+  if (!l || !l.names) return false;
+  const base = JSON.parse(JSON.stringify(l)); base.names = base.names || {}; base.trans = base.trans || {};
+  const legacy = !base.seen; base.seen = base.seen || {};
+  for (const [k, op] of lRun) {
+    if (base.seen[k]) continue;
+    if (legacy && op.t && op.t < L_START - 60000) continue;
+    base.seen[k] = Date.now();
+    if (op.b) lTrans(base, op.a, op.b); else if (op.n) lConfirm(op.n, op.p, base);
+  }
+  lRun.clear();
+  const cur = LEARN;
+  LEARN = { names: {}, trans: {}, auto: {}, ...base, auto: Object.keys(cur.auto || {}).length ? cur.auto : (base.auto || {}), bad: { ...(base.bad || {}), ...(cur.bad || {}) } };
+  lPrune(LEARN); lDirty = true;
+  return true;
 }
 // перевага підтвердженим місцям у виборі між варіантами (bestPath): чим частіше підтверджено — тим більший бонус
 function learnedBonus(nm, c) {
@@ -2070,10 +2102,9 @@ function buildAuto() {
 }
 setInterval(() => { try { buildAuto(); } catch (e) { log('автоточки', e.message); } if (lDirty) { lDirty = false; writeCache(LFILE, LEARN); } }, 5 * 60000);
 CACHE_GET[LFILE] = () => LEARN;
-CACHE_MERGE[LFILE] = l => { if (l && l.names) { const tr = {}; for (const [k, v] of Object.entries(l.trans || {})) tr[k] = { ...v };
-  for (const [k, v] of Object.entries(LEARN.trans || {})) { const t = tr[k] || (tr[k] = {}); for (const [x, n] of Object.entries(v)) t[x] = (+t[x] || 0) + (+n || 0); }   // лічильники складаємо, а не затираємо
-  LEARN = { names: {}, trans: {}, auto: {}, ...l, names: { ...l.names, ...LEARN.names }, trans: tr, auto: { ...(l.auto || {}), ...(LEARN.auto || {}) } }; compile(lastG || {}); for (const p of posts.values()) p.dirty = true; } };
-setTimeout(async () => { try { const l = await readCache(LFILE); if (l && l.names) { LEARN = { names: {}, trans: {}, auto: {}, ...l }; compile(lastG || {}); for (const p of posts.values()) p.dirty = true; log('навчання:', Object.keys(LEARN.names).length, 'назв'); } } catch (e) { log('навчання', e.message); } }, 4000);
+// і пізнє відновлення з Telegram, і звичайне читання на старті йдуть через learnMerge: нічого не губиться і нічого не рахується двічі
+CACHE_MERGE[LFILE] = l => { if (l === null) lRun.clear(); if (learnMerge(l)) { compile(lastG || {}); for (const p of posts.values()) p.dirty = true; } };
+setTimeout(async () => { try { const l = await readCache(LFILE); if (l === null) lRun.clear();   /* файлу ще немає ніде — порахованого цим запуском досить */ if (learnMerge(l)) { compile(lastG || {}); for (const p of posts.values()) p.dirty = true; log('навчання:', Object.keys(LEARN.names).length, 'назв'); } } catch (e) { log('навчання', e.message); } }, 4000);
 
 // ===================== Прогноз на сервері (для сповіщень) =====================
 const PREDS = { fpv: [40, 70, 110, 5], mavic: [20, 40, 65, 8], molniya: [60, 95, 140, 8], lancet: [60, 95, 130, 8], drone: [110, 165, 200, 15],
@@ -2093,6 +2124,40 @@ function predictS(e) {
   if ((Date.now() - last.t) / 60000 > h * 1.6) return null;
   return { brg, half, v, dist: v * h / 60, h, last };
 }
+
+// ===================== Нейромережа ймовірного курсу (course.js) =====================
+// Приклади для навчання — підтверджені каналами перельоти з журналу цілей (EVLOG, 72 год). Журнал старіший за 72 год стирається,
+// тож приклади зберігаються окремо (course.json, як і решта кешу — на диску й у «Збережених» Telegram) і накопичуються тижнями.
+// Ключ прикладу — за змістом, тож повторне читання тих самих дописів після перезапуску нічого не дублює.
+// Модель перенавчається раз на 10 хв, якщо прибули нові перельоти; навчання йде шматками, сервер не зависає.
+const CRS = require('./course');
+const CFILE = path.join(DIR, 'course.json'), CBOX = { S, W, N, E }, C_MAX = 15000;
+let CSMP = {}, cDirty = false, cModel = null, cBusy = false, cTrainedN = -1, cVer = 0; const cCache = new Map();
+function courseAdd(o) { let n = 0; for (const [k, v] of Object.entries(o || {})) if (v && v.h && v.y && !CSMP[k]) { CSMP[k] = v; n++; }
+  const ks = Object.keys(CSMP); if (ks.length > C_MAX) ks.sort((a, b) => CSMP[a].t - CSMP[b].t).slice(0, ks.length - C_MAX).forEach(k => delete CSMP[k]);
+  if (n) cDirty = true; return n; }
+const courseCollect = () => courseAdd(CRS.samplesFrom(Object.values(EVLOG)));
+async function courseTrain() {
+  const n = Object.keys(CSMP).length; if (cBusy || n === cTrainedN) return; cBusy = true;
+  try { const m = await CRS.trainModelAsync(CSMP, CBOX, { max: 5000 }); cModel = m; cTrainedN = n; cVer++; cCache.clear();
+    log('курс: ' + (m.trusted ? 'нейромережа працює' : 'нейромережа поки не використовується') + ' · ' + JSON.stringify(m.stat)); }
+  catch (e) { log('курс: навчання', e.message); } finally { cBusy = false; }
+}
+// ймовірний курс для активної цілі (шахед або FPV); null — курсу немає (замало даних, низька впевненість, неточне місце)
+function courseFor(e) {
+  const last = e.pts[e.pts.length - 1]; if (!last || Date.now() - last.t > 30 * 60000) return null;
+  const sig = e.type + '|' + e.pts.length + '|' + last.t + '|' + last.lat + '|' + last.lon + '|' + cVer, c = cCache.get(e.id);
+  if (c && c.sig === sig) return c.v;
+  let v = null; try { v = CRS.courseOf(cModel, e.type, e.pts); } catch (x) { log('курс', x.message); }
+  if (cCache.size > 500) cCache.clear(); cCache.set(e.id, { sig, v }); return v;
+}
+CACHE_GET[CFILE] = () => ({ v: 1, s: CSMP });
+CACHE_MERGE[CFILE] = o => { if (o && o.s && courseAdd(o.s)) courseTrain(); };
+(async () => { const o = await readCache(CFILE, 120000); if (o && o.s) courseAdd(o.s); setTimeout(() => { try { courseCollect(); } catch { } courseTrain(); }, 20000); })().catch(e => log('курс: кеш', e.message));
+setInterval(() => { try { courseCollect(); } catch (e) { log('курс: приклади', e.message); } courseTrain(); if (cDirty) { cDirty = false; writeCache(CFILE, { v: 1, s: CSMP }); } }, 10 * 60000);
+const courseStat = () => { const m = cModel, st = m && m.stat;
+  if (!st) return 'ще не навчалась · ' + Object.keys(CSMP).length + ' перельотів';
+  return (m.trusted ? 'працює' : 'не використовується') + ' · ' + st.n + ' перельотів' + (st.errNN != null ? ' · похибка напрямку ' + st.errNN + '° (просто «далі тим самим курсом» — ' + st.errKin + '°), влучань ' + st.hitNN + '% проти ' + st.hitKin + '%' : '') + (st.why ? ' · ' + st.why : ''); };
 
 // ===================== Веб-сповіщення (Web Push, без сторонніх бібліотек) =====================
 // Працює на айфоні, якщо карту додано на початковий екран (iOS 16.4+). Ключі VAPID створюються самі й зберігаються в Telegram.
@@ -2412,6 +2477,7 @@ function refreshEvents() {
   }
   try { learnFrom(evs); } catch (e) { log('навчання', e.message); }
   for (const e of evs) if (e.status !== 'ended' && e.pts.length) { const nx = nextFrom(e.pts[e.pts.length - 1].nm); if (nx.length) e.next = nx; }
+  for (const e of evs) if (e.status !== 'ended' && !e.scatter && !e.nopos && !e.video && (e.type === 'drone' || e.type === 'fpv') && e.pts.length) { const c = courseFor(e); if (c) e.course = c; }   // попередній курс від нейромережі
   try { numberEvents(evs); } catch (e) { log('нумерація', e.message); }
   try { pushCheck(evs); } catch (e) { log('push', e.message); }
   const s = JSON.stringify(evs);
@@ -2460,7 +2526,9 @@ function debugPage() {
 <p>База OSM: ${gzInfo.places} н.п., ${gzInfo.streets} вулиць, ${gzInfo.pois} об'єктів${gzInfo.err ? ' · помилка: ' + esc(gzInfo.err) : ''}</p>
 <p>Межі громад: ${gzInfo.hroms || 0} з ${HROMS.length}${gzInfo.bndErr ? ' · помилка: ' + esc(gzInfo.bndErr) : ''} · Лінія водосховища: ${esc(gzInfo.river || 'немає')}</p>
 <p>Додаткові бази: GeoNames ${xInfo.geonames ? xInfo.geonames.places + ' н.п., ' + xInfo.geonames.pois + " об'єктів" : '—'}${xInfo.err.geonames ? ' <span class="bad">(' + esc(xInfo.err.geonames) + ')</span>' : ''} · Wikidata ${xInfo.wikidata ? xInfo.wikidata.places + ' н.п., ' + xInfo.wikidata.pois + " об'єктів" : '—'}${xInfo.err.wikidata ? ' <span class="bad">(' + esc(xInfo.err.wikidata) + ')</span>' : ''}</p>
-<p>Навчання: ${Object.keys(LEARN.names).length} підтверджених назв · ${Object.values(LEARN.trans).reduce((a, t) => a + Object.keys(t).length, 0)} переходів · ${Object.keys(LEARN.auto || {}).length} автоточок · Сповіщення: ${Object.keys(SUBS).length} підписок, надіслано ${pushStat.sent}${pushStat.err ? ' · <span class="bad">' + esc(pushStat.err) + '</span>' : ''}</p>
+<p>Навчання: ${Object.keys(LEARN.names).length} підтверджених назв · ${Object.values(LEARN.trans).reduce((a, t) => a + Object.keys(t).length, 0)} переходів · ${Object.keys(LEARN.auto || {}).length} автоточок</p>
+<p>Нейромережа курсу: ${esc(courseStat())}</p>
+<p>Сповіщення: ${Object.keys(SUBS).length} підписок, надіслано ${pushStat.sent}${pushStat.err ? ' · <span class="bad">' + esc(pushStat.err) + '</span>' : ''}</p>
 <p>Карта Visicom: ${!VKEY ? 'ключ не додано (VISICOM_KEY)' : vtStat.ok === false ? '<span class="bad">ключ не має доступу до «Visicom Tiles» (' + esc(vtStat.err) + ')</span>' : vtStat.n ? 'працює, тайлів ' + vtStat.n : 'ще не завантажувалась'}${vtStat.err && vtStat.ok !== false ? ' · ' + esc(vtStat.err) : ''}</p>
 <p>Відеоперехоплення: ${VKEY_VIDEO ? 'ключ є' : 'ключ VIDEO_KEY не додано'} · отримано точок ${vidStat.n}${vidStat.last ? ', остання о ' + new Date(vidStat.last).toLocaleTimeString('uk-UA', { timeZone: TZ }) : ''}${vidStat.err ? ' · <span class="bad">' + esc(vidStat.err) + '</span>' : ''}</p>
 <p>Пошук назв: ${VKEY ? 'Visicom — сьогодні запитів ' + vStat.n + ', знайдено всього ' + vStat.ok + (vStat.err ? ' · <span class="bad">помилка: ' + esc(vStat.err) + '</span>' : '') : 'Nominatim (ключ Visicom не додано)'}</p>${gzInfo.streets < 100 || !gzInfo.hroms ? '<p class="bad">База OSM неповна — <a href="osm">завантажити через телефон</a></p>' : ''}${CHANNELS.length ? st : '<p class="bad">У channels.json не вказано канал.</p>'}
