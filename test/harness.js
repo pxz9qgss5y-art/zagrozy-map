@@ -6,7 +6,8 @@ const fs = require('fs'), path = require('path'), vm = require('vm'), os = requi
 
 const EXPORTS = ['parsePost', 'norm', 'itemTime', 'countOf', 'clean', 'SKIP', 'SKIPSEC', 'END', 'VAGUE', 'VERSION', 'GZ', 'loc', 'endKindOf', 'learnFrom', 'learnMerge', 'CACHE_MERGE', 'LFILE', 'courseFor', 'CRS'];
 
-function load(file = path.join(__dirname, '..', 'server.js')) {
+// opts.Date — свій годинник (для прогону історії каналу «в минулому»); opts.exports — додаткові імена з server.js
+function load(file = path.join(__dirname, '..', 'server.js'), opts = {}) {
   const src = fs.readFileSync(file, 'utf8');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'zagrozy-test-'));
   // сервер тепер читає налаштування й сторінку з файлів поруч — кладемо їх у тимчасову теку
@@ -28,12 +29,12 @@ function load(file = path.join(__dirname, '..', 'server.js')) {
     process: fakeProcess, console: { log() { }, error() { }, warn() { }, info() { } },
     setTimeout: noop, setInterval: noop, clearTimeout() { }, clearInterval() { }, setImmediate: noop, queueMicrotask() { },
     fetch: () => Promise.reject(new Error('мережа вимкнена в тестах')),
-    AbortSignal, AbortController, URL, URLSearchParams, TextEncoder, TextDecoder, Buffer, Intl, Date, Math, JSON,
+    AbortSignal, AbortController, URL, URLSearchParams, TextEncoder, TextDecoder, Buffer, Intl, Date: opts.Date || Date, Math, JSON,
     structuredClone, atob, btoa, crypto: globalThis.crypto,
   };
   ctx.globalThis = ctx;
   vm.createContext(ctx);
-  const tail = '\n;globalThis.__T = {' + EXPORTS.map(n => `${n}: typeof ${n} === 'undefined' ? undefined : ${n}`).join(', ') + ', get LEARN() { return LEARN; }, set LEARN(v) { LEARN = v; }, get EVLOG() { return EVLOG; }, set EVLOG(v) { EVLOG = v; }, get CSMP() { return CSMP; }, get cModel() { return cModel; }, set cModel(v) { cModel = v; cVer++; }, courseCollect, CBOX, courseStat };';
+  const tail = '\n;globalThis.__T = {' + EXPORTS.concat(opts.exports || []).map(n => `${n}: typeof ${n} === 'undefined' ? undefined : ${n}`).join(', ') + ', get LEARN() { return LEARN; }, set LEARN(v) { LEARN = v; }, get EVLOG() { return EVLOG; }, set EVLOG(v) { EVLOG = v; }, get CSMP() { return CSMP; }, get cModel() { return cModel; }, set cModel(v) { cModel = v; cVer++; }, courseCollect, CBOX, courseStat };';
   vm.runInContext(src + tail, ctx, { filename: 'server.js' });
   return ctx.__T;
 }

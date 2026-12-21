@@ -1433,7 +1433,7 @@ function dayAdd(ty, t) {   // календар активності: скіль�
   d.n++; d.ty[ty] = (d.ty[ty] || 0) + 1; d.h[kyivHour(t)]++;
   const keys = Object.keys(DAYSTAT).sort(); while (keys.length > 60) delete DAYSTAT[keys.shift()];
 }
-const kyivDay = t => new Date(t).toLocaleDateString('uk-UA', { timeZone: TZ });
+const KDC = new Map(), kyivDay = t => { const k = Math.floor(t / 3600e3); let v = KDC.get(k); if (v === undefined) { v = new Date(t).toLocaleDateString('uk-UA', { timeZone: TZ }); if (KDC.size > 5000) KDC.clear(); KDC.set(k, v); } return v; };   // дата за Києвом: зміщення завжди ціле число годин — кеш по годинах (раніше дорогий формат щосекунди для кожної цілі)
 // Одна ціль = один запис, навіть коли канал перепощує оновлений список і «головний» допис цілі змінюється:
 // ALIAS: будь-який допис цілі → її постійний ключ (той, під яким вона вперше потрапила в журнал)
 const ALIAS = new Map();
