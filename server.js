@@ -1,7 +1,7 @@
 'use strict';
 // Карта повітряних загроз — Нікопольщина (один або кілька Telegram-каналів).
 // Node 18+, без залежностей. Поруч мають лежати: channels.json, local.json, public/index.html
-const VERSION = '2026-12-22.26';   // версія файлу — видно в /debug і в налаштуваннях карти
+const VERSION = '2026-12-22.27';   // версія файлу — видно в /debug і в налаштуваннях карти
 const http = require('http'), fs = require('fs'), path = require('path');
 const DIR = __dirname, rd = f => JSON.parse(fs.readFileSync(path.join(DIR, f), 'utf8'));
 const cfg = rd('channels.json'), loc = rd('local.json');
@@ -65,9 +65,9 @@ TYPES.forEach(t => { t[1] = nre(t[1]); });
 const typeOf = nb => (TYPES.find(([, r]) => r.test(nb)) || [])[0] || null;
 const END = nre(/(?:за межи|за пределы)|впав|упал|детонац|сигнал зник|сигнал пропал|(?:^| )зник(?= |$)|(?:^| )пропал|видбий|отбой|збит|сбит|збил|знищен|уничтож|приземл|минув|миновал|(?:^| )чисто(?= |$)|знешкодж|обезвред|нейтраліз|нейтрализ|подавлен|придушен|заглушен/);
 // Влучання, наслідки, робота ППО — не показуємо: це допомагає коригувати удари.
-const SKIP = nre(/прилит|прилет|влучан|влучил|попадан|вибух|взрыв|наслидк|загинул|загибл|погиб|постражд|пострада|поранен|ранен|пошкодж|повреж|(?:^| )ппо(?= |$)|(?:^| )пво(?= |$)|руйнув|зруйн|пожеж|пожар|горит|працюю?т наши|работают наши|наши працюю?т|наши работают|(?:^| )(?:вихид|выход)(?= |$)|артобстрил|артобстрел|обстрил|обстрел|артилер|артиллер|атакувал|атаковал|атакував|обстрилювал|обстреливал|зазнал|зазнав|отримал|получил/);
+const SKIP = nre(/прилит|прилет|влучан|влучил|попадан|вибух|взрыв|наслидк|загинул|загибл|погиб|постражд|пострада|поранен|ранен|пошкодж|повреж|(?:^| )ппо(?= |$)|(?:^| )пво(?= |$)|руйнув|зруйн|пожеж|пожар|горит|працюю?т наши|работают наши|наши працюю?т|наши работают|(?:^| )(?:вихид|выход|выходы|виходи|виходив|выходов)(?= |$)|артобстрил|артобстрел|обстрил|обстрел|артилер|артиллер|атакувал|атаковал|атакував|обстрилювал|обстреливал|зазнал|зазнав|отримал|получил/);
 // Артобстріл, «працюють наші», «вихід» — увесь розділ не показуємо.
-const SKIPSEC = nre(/працюю?т наши|работают наши|робота наших|работа наших|наши сили|наши силы|(?:^| )(?:вихид|выход)(?= |$)/);   // лише слово «вихід/выход», а не «виходить», «на виході»   // наші сили — ніколи не показуємо
+const SKIPSEC = nre(/працюю?т наши|работают наши|робота наших|работа наших|наши сили|наши силы|(?:^| )(?:вихид|выход|выходы|виходи|виходив|выходов)(?= |$)/);   // лише слово «вихід/выход», а не «виходить», «на виході»   // наші сили — ніколи не показуємо
 // Артобстріл ворога — показуємо як зони небезпеки на рівні району/села (без точних місць і без влучань)
 const ARTSEC = /артобстрил|артобстрел|обстрил|обстрел|артилер|артиллер|минометн|миномет|(?:^| )рсзв(?= |$)|(?:^| )град(?= |$)/;
 // Підсумки за ніч/добу, статистика, новини про минулі події — це не активні загрози, повідомлення пропускається цілком.
@@ -76,8 +76,10 @@ const isDigest = (text, lines) => DIGEST.test(norm(text)) ||
   lines.filter(l => /^\W*\d+ ?(?:х )?(?:fpv|фпв|шахед|бпла|дрон|каб|ракет)/.test(norm(l)) || /^\W*\d+ (?:fpv|фпв)/i.test(l.replace(/^[^\p{L}\p{N}]+/u, ''))).length >= 2;
 const VAGUE = nre(/сумижн|сумежн|по всьому району|по всему району|весь район/);
 const DIRW = nre(/курс|напрям|в бик|у бик|в сторону|летит|летить|рухаеть|движет|прямуе|з боку|со сторон/);
-const countOf = nb => {
-  nb = nb.replace(/^\d{1,2} \d{2}(?= |$)/, '');   // «21.12 FPV на Марганець» — дата, а не «FPV ×12»
+const countOf = (nb, raw = '') => {
+  if (/^\s*\d{1,2}\.\d{1,2}(?!\d)/.test(raw)) nb = nb.replace(/^\d{1,2} \d{1,2}(?= |$)/, '');   // «21.12 FPV на Марганець» — дата (з крапкою), а не «FPV ×12»; «10-15 шахедів» — не дата
+  const rg = nb.match(/(?:^| )(\d{1,2}) (\d{1,2}) ?(?:х )?(?:шт )?(?:шахед|бпла|дрон|ракет|каб|fpv|фпв|мопед|геран|гербер|орлан|ланцет|мавик|молни|зала|zala|суперкам)/);
+  if (rg && +rg[2] > +rg[1]) return Math.min(+rg[2], 99);   // «10-15 шахедів» — до 15
   const m = nb.match(/(?:^| )(\d{1,2}) ?(?:х )?(?:шт )?(?:шахед|бпла|дрон|ракет|каб|fpv|фпв|мопед|геран|гербер|орлан|ланцет|мавик|молни|зала|zala|суперкам)/) ||
     nb.match(/(?:шахед|бпла|дрон|ракет|каб|fpv|фпв|мопед)[а-я]* ?(?:х|x) ?(\d{1,2})(?= |$)/);
   return m ? Math.max(1, Math.min(+m[1], 99)) : 1;
@@ -1155,17 +1157,18 @@ function parsePost(post, postT, text) {
       if (L.town) ctx = L.town;
       if (L.locs.length) {   // звичайний текст з місцем
         const groups = DIRW.test(nb) && L.locs.length > 1 ? [L.locs] : L.locs.map(x => [x]);
-        for (const g of groups) { const tr = newTrack(ty, st0 || 'active', body); tr.count = countOf(nb); g.forEach((x, k) => addPt(tr, x, at + k, k === g.length - 1)); }
+        for (const g of groups) { const tr = newTrack(ty, st0 || 'active', body); tr.count = countOf(nb, body); g.forEach((x, k) => addPt(tr, x, at + k, k === g.length - 1)); }
         dbg.push([raw, TYPESN[ty] + ' → ' + L.locs.map(x => x.label + ' (' + x.acc + ')').join(', ')]);
       } else {               // заголовок «Загроза FPV»
-        newTrack(ty, st0 || (isEnd ? 'ended' : 'active'), body).count = countOf(nb);
+        newTrack(ty, st0 || (isEnd ? 'ended' : 'active'), body).count = countOf(nb, body);
         dbg.push([raw, 'заголовок: ' + TYPESN[ty] + (cur.status === 'ended' ? ' (завершено)' : '')]);
       }
       continue;
     }
     if (!tm && !cur) { dbg.push([raw, '—']); continue; }
-    if (/^(транзит|напрям|в напрям|у напрям|курс|курсом|в бик|у бик|в сторону|у сторону|рухаеться на|рухаеться в|рухается на|рухается в|летить на|летить в|прямуе)/.test(nb)) {
+    if (/^(транзит|напрям|в напрям|у напрям|курс|курсом|в бик|у бик|в сторону|у сторону|рухаеться на|рухаеться в(?! район)|рухается на|рухается в(?! район)|летить на|летить в|прямуе)/.test(nb)) {
       if (!cur || cur.skip) newTrack(ty || cfg.defaultType || 'other', st0 || 'active');
+    if (ty) cur.count = Math.max(cur.count || 1, countOf(nb, body));   // «14:00 10-15 шахедів…» — кількість і в рядку з часом
       const tgtTxt = body.replace(/^\s*(транзит(ом)?|напрям(ок|ку)|в напрямку|у напрямку|курс(ом)?|в бік|у бік|в сторону|у сторону|рухається|летить|прямує)\s*(на|до|в|у)?\s*[-–—:]?\s*/i, '').trim();
       const LT = tgtTxt ? locate(tgtTxt, true, tm ? ctxAt(li) : ctx, hint) : { locs: [] };
       const g = LT.locs[0];
@@ -1175,6 +1178,7 @@ function parsePost(post, postT, text) {
       continue;
     }
     if (!cur || cur.skip) newTrack(ty || cfg.defaultType || 'other', st0 || 'active');
+    if (ty) cur.count = Math.max(cur.count || 1, countOf(nb, body));   // «14:00 10-15 шахедів…» — кількість і в рядку з часом
     const bodyMain = body.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim() || body;
     let L = locate(bodyMain, !!tm, tm ? ctxAt(li) : ctx, hint);
     if (!L.locs.length && bodyMain !== body) { const inner = (body.match(/\(([^)]*)\)/) || [])[1]; if (inner) { const L2 = locate(inner, !!tm, tm ? ctxAt(li) : ctx, hint); if (L2.locs.length) L = L2; } }
@@ -2562,11 +2566,13 @@ const HANDLE = (req, res) => {
     let html = typeof GL_HTML !== 'undefined' ? GL_HTML : null; if (!html) try { html = fs.readFileSync(path.join(DIR, 'public', 'gl.html'), 'utf8'); } catch { html = 'немає public/gl.html'; }
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' }); return res.end(html);
   }
-  const f = path.join(PUB, p === '/' ? 'index.html' : path.normalize(decodeURIComponent(p)));
+  let dp; try { dp = decodeURIComponent(p); } catch { res.writeHead(404); return res.end('not found'); }   // зіпсоване кодування адреси — 404, а не помилка в журналі
+  const f = path.join(PUB, p === '/' ? 'index.html' : path.normalize(dp));
   if (!f.startsWith(PUB)) { res.writeHead(403); return res.end(); }
   fs.readFile(f, (e, d) => {
     if (e) { res.writeHead(404); return res.end('not found'); }
-    res.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-cache' }); res.end(d);
+    const img = /\.(png|svg)$/.test(f);   // іконки телефон кешує на тиждень, як раніше; сторінку — завжди свіжу
+    res.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream', 'cache-control': img ? 'public, max-age=604800' : 'no-cache' }); res.end(d);
   });
 };
 // ---------- Захист ----------
