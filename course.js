@@ -275,7 +275,7 @@ function evaluate(net, set, alpha, ctx) {
 // Перевірка чесна за часом: мережа вчиться на старіших 80% перельотів і вгадує новіші 20% (так, як працюватиме насправді — наперед).
 // Якщо вона надійна, остаточна мережа вчиться вже на всіх перельотах (стільки ж епох, скільки дала найкращий результат).
 function* trainModelSteps(samples, box, o = {}) {
-  const all = Object.values(samples).sort((a, b) => a.t - b.t).slice(-(o.max || 8000));
+  const full = Object.values(samples).sort((a, b) => a.t - b.t), all = o.fold ? full : full.slice(-(o.max || 8000));   // мережа курсу — на найновіших; лічильники місць — на всіх (перевірка відрізками — на всіх, щоб номери збігались)
   const stat = { n: all.length, at: Date.now() };
   if (all.length < Math.round(MIN_TRAIN * 1.25)) return { net: null, trusted: false, stat: { ...stat, why: 'замало підтверджених перельотів: ' + all.length + ' з ' + Math.round(MIN_TRAIN * 1.25) } };
   // три частини за часом: старіші 70% — навчання; наступні 10% — налаштування (коли зупинити навчання, частка лічильника,
@@ -323,10 +323,10 @@ function* trainModelSteps(samples, box, o = {}) {
     const T = transTable(all), set = all.map(s => prep(s, box, T, true, all));
     fin = { ens: [] }; for (let k = 0; k < K; k++) { const m = newNet((o.seed || 7) + k * 101); yield* trainSteps(m, set, [], { ...o, seed: (o.seed || 11) + k * 31, epochs: res.ep + 1, fixed: true }); fin.ens.push(m); }
     const out = finish(fin, trusted, stat, set, T, box, alpha, cal, trustG);
-    Object.assign(out, yield* trainPlacesSteps(all, o, stat)); return out;
+    Object.assign(out, yield* trainPlacesSteps(full, o, stat)); return out;
   }
   const out = finish(fin, trusted, stat, tr.concat(tu, va), T0, box, alpha, cal, trustG);
-  Object.assign(out, yield* trainPlacesSteps(all, o, stat)); return out;
+  Object.assign(out, yield* trainPlacesSteps(full, o, stat)); return out;
 }
 // хвиля для місць: куди за останні 90 хв полетіли інші цілі цього типу з точок у радіусі 3 км (лише ті, що вже долетіли)
 function waveFrom(pool, ty, c, t, ev) {
@@ -462,7 +462,7 @@ function deserialize(o) {
 // Стара модель могла вчитись на частині цих перельотів, тож порівняння навіть трохи на її користь (обережно).
 function scoreOn(m, samples, o = {}) {
   if (!m) return null;
-  const all = Object.values(samples).sort((a, b) => a.t - b.t), va = all.slice(Math.floor(all.length * 0.8)), out = {};
+  const all = Object.values(samples).sort((a, b) => a.t - b.t), va = all.slice(Math.max(Math.floor(all.length * 0.8), all.length - 3000)), out = {};
   if (m.net) { const set = va.map(s => prep(s, m.box, m.T, false, all)).filter(s => !m.trustG || m.trustG[s.g]);
     if (set.length >= 10) { const e = evaluate(m.net, set, m.alpha); Object.assign(out, { err: e.nn.err, hit: e.nn.hit, n: e.nn.n }); } }
   if (m.R && m.X) { let n = 0, h = 0; for (const s of va) { const r = rankWith(m.R, candidates(m.X, sq(s, all, false))); n++; if (r[0] && (r[0].lb === s.lb || km(r[0], { lat: s.y[0], lon: s.y[1] }) < 1)) h++; }

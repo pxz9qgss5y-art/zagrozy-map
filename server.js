@@ -2131,7 +2131,7 @@ function predictS(e) {
 // Ключ прикладу — за змістом, тож повторне читання тих самих дописів після перезапуску нічого не дублює.
 // Модель перенавчається раз на 10 хв, якщо прибули нові перельоти; навчання йде шматками, сервер не зависає.
 const CRS = require('./course');
-const CFILE = path.join(DIR, 'course.json'), CMFILE = path.join(DIR, 'course-model.json'), CBOX = { S, W, N, E }, C_MAX = 40000;
+const CFILE = path.join(DIR, 'course.json'), CMFILE = path.join(DIR, 'course-model.json'), CBOX = { S, W, N, E }, C_MAX = 90000;
 let CSMP = {}, cDirty = false, cModel = null, cBusy = false, cTrainedN = -1, cVer = 0, cRecent = [], cRecVer = 0; const cCache = new Map();
 // CBAD — перельоти, які адмін вилучив з навчання (хибно розпізнані); CLOG — живі прогнози та що справдилось; CHIST — версії мережі
 let CBAD = {}, CLOG = [], CHIST = [];
@@ -2201,6 +2201,8 @@ function courseFor(e) {
 CACHE_GET[CFILE] = () => ({ v: 1, s: CSMP, bad: CBAD, log: CLOG });
 const courseLoad = o => { if (!o) return 0; if (o.bad) Object.assign(CBAD, o.bad); if (Array.isArray(o.log) && !CLOG.length) CLOG = o.log; return o.s ? courseAdd(o.s) : 0; };
 CACHE_MERGE[CFILE] = o => { if (courseLoad(o)) courseTrain(); };
+// перельоти з історії каналу з січня 2026 (tools/tg-history.js → tools/replay-history.js → tools/make-seed.js), щоб мережа знала маршрути з першого запуску
+try { const sf = path.join(DIR, 'course-seed.json.gz'); if (fs.existsSync(sf)) { const n = courseAdd(JSON.parse(zlib.gunzipSync(fs.readFileSync(sf)).toString('utf8')).s); log('курс: з історії каналу', n, 'перельотів'); } } catch (e) { log('курс: історія', e.message); }
 (async () => { const o = await readCache(CFILE, 120000); courseLoad(o); setTimeout(() => { try { courseCollect(); } catch { } courseTrain(); }, 20000); })().catch(e => log('курс: кеш', e.message));
 setInterval(() => { try { courseCollect(); } catch (e) { log('курс: приклади', e.message); } }, 60000);
 setInterval(() => { courseTrain(); if (cDirty) { cDirty = false; writeCache(CFILE, { v: 1, s: CSMP, bad: CBAD, log: CLOG }); } }, 10 * 60000);
