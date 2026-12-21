@@ -1,0 +1,35 @@
+'use strict';
+// Завантажує server.js у пісочницю без мережі, без таймерів і без HTTP-сервера,
+// щоб тести могли викликати parsePost, norm, itemTime тощо напряму.
+// server.js при цьому не змінюється.
+const fs = require('fs'), path = require('path'), vm = require('vm'), os = require('os');
+
+const EXPORTS = ['parsePost', 'norm', 'itemTime', 'countOf', 'clean', 'SKIP', 'SKIPSEC', 'END', 'VAGUE', 'VERSION', 'GZ', 'LOCAL_CONFIG'];
+
+function load(file = path.join(__dirname, '..', 'server.js')) {
+  const src = fs.readFileSync(file, 'utf8');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'zagrozy-test-'));
+  const noop = () => ({ unref() { }, ref() { } });
+  const fakeServer = { on() { return fakeServer; }, listen() { return fakeServer; }, close() { } };
+  const realRequire = require;
+  const sandboxRequire = name => {
+    if (name === 'http' || name === 'https') return { createServer: () => fakeServer, request() { throw new Error('мережа вимкнена в тестах'); }, get() { throw new Error('мережа вимкнена в тестах'); } };
+    if (name === 'telegram' || name.startsWith('telegram/')) throw new Error('telegram вимкнено в тестах');
+    return realRequire(name);
+  };
+  const fakeProcess = { env: {}, on() { }, once() { }, exit() { }, argv: ['node', 'server.js'], memoryUsage: process.memoryUsage, uptime: process.uptime, hrtime: process.hrtime, nextTick: process.nextTick, version: process.version, platform: process.platform };
+  const ctx = {
+    require: sandboxRequire, module: { exports: {} }, exports: {}, __dirname: tmp, __filename: path.join(tmp, 'server.js'),
+    process: fakeProcess, console: { log() { }, error() { }, warn() { }, info() { } },
+    setTimeout: noop, setInterval: noop, clearTimeout() { }, clearInterval() { }, setImmediate: noop, queueMicrotask() { },
+    fetch: () => Promise.reject(new Error('мережа вимкнена в тестах')),
+    AbortSignal, AbortController, URL, URLSearchParams, TextEncoder, TextDecoder, Buffer, Intl, Date, Math, JSON,
+    structuredClone, atob, btoa, crypto: globalThis.crypto,
+  };
+  ctx.globalThis = ctx;
+  vm.createContext(ctx);
+  const tail = '\n;globalThis.__T = {' + EXPORTS.map(n => `${n}: typeof ${n} === 'undefined' ? undefined : ${n}`).join(', ') + '};';
+  vm.runInContext(src + tail, ctx, { filename: 'server.js' });
+  return ctx.__T;
+}
+module.exports = { load };

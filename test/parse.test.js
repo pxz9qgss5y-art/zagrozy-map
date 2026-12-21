@@ -1,0 +1,52 @@
+'use strict';
+// Запуск: npm test   (або node --test --test-force-exit test/)
+const test = require('node:test'), assert = require('node:assert');
+const T = require('./harness').load();
+const cases = require('./cases');
+
+const kyiv = s => { // 'РРРР-ММ-ДД ГГ:ХХ' за Києвом → мітка часу
+  for (const off of [2, 3]) { const t = Date.parse(s.replace(' ', 'T') + ':00+0' + off + ':00');
+    const h = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Kyiv', hour: '2-digit', hour12: false }).format(t);
+    if (+h === +s.slice(11, 13)) return t; }
+  throw new Error('поганий час ' + s);
+};
+
+let n = 0;
+for (const c of cases) test(c.name, () => {
+  const r = T.parsePost('test/' + (++n), kyiv(c.at), c.text);
+  const tracks = r.tracks || [];
+  const e = c.expect || {};
+  const why = '\nрозбір: ' + JSON.stringify(r.dbg);
+  if (e.types) assert.deepStrictEqual([...new Set(tracks.map(t => t.type))].sort(), [...e.types].sort(), 'типи загроз' + why);
+  const labels = tracks.flatMap(t => (t.pts || []).map(p => p.label || ''));
+  for (const p of e.places || []) assert.ok(labels.some(l => l.includes(p)), 'немає точки «' + p + '», є: ' + JSON.stringify(labels) + why);
+  for (const p of e.noPlaces || []) assert.ok(!labels.some(l => l.includes(p)), 'зайва точка «' + p + '»' + why);
+  if (e.count != null) assert.strictEqual(tracks[0] && tracks[0].count, e.count, 'кількість цілей' + why);
+  for (const k of e.kept || []) {
+    const d = (r.dbg || []).find(x => String(x[0]).includes(k));
+    assert.ok(d && !/пропуск|не показ|наші/i.test(String(d[1])), 'рядок «' + k + '» викинуто' + why);
+  }
+});
+
+test('clean(): дивні символи не ламають читання каналу (п. 2)', () => {
+  for (const h of ['&amp;#99999999;', '&#99999999;', '&#xD800;', '&#x110000;', '&#0;']) assert.doesNotThrow(() => T.clean(h), h);
+});
+
+test('itemTime(): час із рядка не потрапляє в майбутнє (п. 21)', () => {
+  const now = Date.now();
+  const cases = [['2026-12-21 23:30', 10, 0], ['2026-12-22 00:07', 12, 5], ['2026-12-21 23:58', 0, 2]];
+  for (const [at, hh, mm] of cases) {
+    const p = kyiv(at), x = T.itemTime(p, hh, mm);
+    assert.ok(x <= Math.max(p, Math.min(now, p)) + 10 * 60e3, at + ' ' + hh + ':' + mm + ' дає майбутнє: ' + new Date(x).toISOString());
+  }
+  // ніч переходу на літній час: о 03:00 годинник стрибає на 04:00, тож між 02:55 і 04:10 лише 15 хвилин
+  const p = kyiv('2026-03-29 04:10'), x = T.itemTime(p, 2, 55);
+  assert.ok(Math.abs(p - x - 15 * 60e3) < 2 * 60e3, '29.03 02:55 має бути за 15 хв до 04:10, вийшло ' + Math.round((p - x) / 60e3) + ' хв');
+});
+
+test('Російські шаблони спрацьовують після norm() (п. 25)', () => {
+  assert.ok(T.END.test(T.norm('Ушел за пределы района')), 'за пределы');
+  assert.ok(T.SKIP.test(T.norm('Взрыв')), 'взрыв');
+  assert.ok(!T.SKIP.test(T.norm('Шахед виходить на Марганець')), '«виходить» не має ховатись');
+  assert.strictEqual(T.countOf(T.norm('2 Герані на Нікополь')), 2, '«2 Герані»');
+});

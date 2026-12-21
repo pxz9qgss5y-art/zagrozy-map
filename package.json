@@ -3,7 +3,14 @@
   "version": "1.0.0",
   "private": true,
   "main": "server.js",
-  "scripts": { "start": "node server.js" },
-  "engines": { "node": ">=18" },
-  "dependencies": { "telegram": "^2.26.0" }
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test --test-force-exit test/parse.test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "telegram": "^2.26.0"
+  }
 }
