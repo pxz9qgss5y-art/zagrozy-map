@@ -213,13 +213,37 @@ function recentFlow(pool, ty, c, t, ev) {
 function windowOf(sorted, t) { let lo = 0, hi = sorted.length; while (lo < hi) { const m = (lo + hi) >> 1; if (sorted[m].t < t - CFG.rfMs) lo = m + 1; else hi = m; } const out = []; for (let i = lo; i < sorted.length && sorted[i].t < t; i++) out.push(sorted[i]); return out; }
 function prep(s, box, T, self, pool) { const h = histOf(s), c = h[h.length - 1], y = { lat: s.y[0], lon: s.y[1] }, sf = self ? s : null, tp = transHint(T, s.ty, s.la, c, sf);
   const dt = s.y[2] ? (s.y[2] - c.t) / 3600e3 : 0, d = km(c, y), rf = pool ? recentFlow(windowOf(pool, s.t), s.ty, c, s.t, s.ev) : null;
-  return { rf, x: features(s.ty, h, box, tp, rf), y: sectorOf(brg(c, y)), b: brg(c, y), d, v: dt >= 1 / 60 ? d / dt : null, ty: s.ty, g: GROUP(s.ty), h, c, yp: y, tp, td: transDist(T, s.ty, s.la, c, sf), t: s.t, st: stratum(s.la) }; }
+  return { rf, x: features(s.ty, h, box, tp, rf), y: sectorOf(brg(c, y)), b: brg(c, y), d, v: dt >= 1 / 60 ? d / dt : null, ty: s.ty, g: GROUP(s.ty), h, c, yp: y, tp, td: transDist(T, s.ty, s.la, c, sf), t: s.t, st: stratum(s.la), la: s.la, lb: s.lb }; }
 
 // Перевірка якості на перельотах, яких мережа не бачила. Порівнюємо три способи вгадати, куди ціль полетить далі:
 //  мережа; «далі тим самим курсом» (за двома останніми точками); лічильник переходів (куди найчастіше летіли з цього місця).
 // errX — середня похибка напрямку в градусах; hitX — частка випадків, коли напрямок вгадано з точністю ±34°;
 // kmX — середня відстань між вгаданою і справжньою наступною точкою (на тій самій відстані польоту).
-function evaluate(net, set, alpha) {
+// ---------- Наступне місце: не лише напрямок, а конкретна назва ----------
+// Кандидати — місця, які канали вже називали наступними (з координатами). Оцінка кандидата:
+// ймовірність напрямку від мережі × звичайна довжина кроку для цього типу × як часто туди летять × лічильник переходів звідси.
+function placeModel(list) {
+  const P = [{}, {}, {}], D = [new Float64Array(12), new Float64Array(12), new Float64Array(12)];
+  for (const s of list) { if (!s.lb) continue; const g = GROUP(s.ty), o = P[g][s.lb] || (P[g][s.lb] = { lb: s.lb, lat: 0, lon: 0, n: 0 });
+    o.lat = (o.lat * o.n + s.y[0]) / (o.n + 1); o.lon = (o.lon * o.n + s.y[1]) / (o.n + 1); o.n++;
+    const c = { lat: s.h[s.h.length - 1][0], lon: s.h[s.h.length - 1][1] }; D[g][dBin(km(c, { lat: s.y[0], lon: s.y[1] }))]++; }
+  for (const d of D) { let t = 0; for (let i = 0; i < d.length; i++) { d[i] += 0.5; t += d[i]; } for (let i = 0; i < d.length; i++) d[i] /= t; }
+  return { P: P.map(o => Object.values(o)), D };
+}
+const dBin = d => Math.max(0, Math.min(11, Math.floor(Math.log2(Math.max(0.25, d) / 0.25) * 1.5)));   // кошики довжини кроку: 0,25 км … ~40 км
+const dirP = (p, b) => { const x = ((b % 360) + 360) % 360 / SW, j = Math.floor(x) % SECT, f = x - Math.floor(x); return p[j] * (1 - f) + p[(j + 1) % SECT] * f; };
+function rankPlaces(pm, T, ty, c, la, p, k = 3) {
+  const g = GROUP(ty), tr = la && T && T[g + '|' + la], tot = tr ? Object.values(tr).reduce((a, v) => a + v.n, 0) : 0, out = [];
+  for (const q of pm.P[g]) { if (q.lb === la) continue; const d = km(c, q); if (d < 0.2 || d > HOP[g][0]) continue;
+    const ts = tr && tr[q.lb] ? tr[q.lb].n / tot : 0;
+    out.push({ lb: q.lb, lat: q.lat, lon: q.lon, d, s: dirP(p, brg(c, q)) * pm.D[g][dBin(d)] * Math.sqrt(q.n + 1) * (1 + 4 * ts) }); }
+  out.sort((a, b) => b.s - a.s); const S = out.reduce((a, x) => a + x.s, 0) || 1;
+  return out.slice(0, k).map(x => ({ ...x, p: x.s / S }));
+}
+// розподіл «далі тим самим курсом» (для порівняння на рівні місць): вузький пагорб навколо курсу останнього відрізка
+const kinDist = b => { const q = new Float64Array(SECT); if (b == null) return q.fill(1 / SECT); return softTarget(sectorOf(b)); };
+
+function evaluate(net, set, alpha, ctx) {
   const z = () => ({ n: 0, e: 0, hit: 0, km: 0 }), r = { nn: z(), kin: z(), trans: z(), nnK: z(), nnT: z(), wave: z(), nnW: z() };
   const add = (o, hd, s) => { const a = angD(hd, s.b); o.n++; o.e += a; if (a <= 34) o.hit++; o.km += km(dest(s.c, hd, s.d), s.yp); };
   for (const s of set) {
@@ -230,7 +254,21 @@ function evaluate(net, set, alpha) {
     if (s.rf) { add(r.wave, s.rf.brg, s); add(r.nnW, hd, s); }                        // там, де поруч щойно пролітали інші: мережа проти «туди, куди летіли попередні»
   }
   const f = o => o.n ? { n: o.n, err: +(o.e / o.n).toFixed(1), hit: Math.round(o.hit / o.n * 100), km: +(o.km / o.n).toFixed(2) } : { n: 0 };
-  return { nn: f(r.nn), kin: f(r.kin), nnK: f(r.nnK), trans: f(r.trans), nnT: f(r.nnT), wave: f(r.wave), nnW: f(r.nnW) };
+  const out = { nn: f(r.nn), kin: f(r.kin), nnK: f(r.nnK), trans: f(r.trans), nnT: f(r.nnT), wave: f(r.wave), nnW: f(r.nnW) };
+  if (ctx && ctx.pm) {   // наступне місце: чи є справжнє серед 1 / 3 найімовірніших (або в межах 1 км від них)
+    const z2 = () => ({ n: 0, t1: 0, t3: 0, a3: 0 }), q = { nn: z2(), kin: z2(), trans: z2() };
+    const hitOf = (o, top, s) => { o.n++; const ok = x => x.lb === s.lb || km(x, s.yp) < 1; if (top[0] && ok(top[0])) o.t1++; if (top.some(ok)) o.t3++; if (top[0] && km(top[0], s.yp) < 3) o.a3++; };
+    for (const s of set) {
+      const p = mix(forward(net, s.x), s.td, alpha ? alpha[s.g] : 0), pp = s.h[s.h.length - 2];
+      hitOf(q.nn, rankPlaces(ctx.pm, ctx.T, s.ty, s.c, s.la, p), s);
+      hitOf(q.kin, rankPlaces(ctx.pm, null, s.ty, s.c, null, kinDist(pp && km(pp, s.c) > 0.1 ? brg(pp, s.c) : null)), s);
+      const tr = ctx.T && ctx.T[s.g + '|' + s.la]; const top = tr ? Object.entries(tr).map(([lb, v]) => ({ lb, lat: v.lat, lon: v.lon, n: v.n })).sort((a, b) => b.n - a.n).slice(0, 3) : [];
+      hitOf(q.trans, top, s);
+    }
+    const g = o => o.n ? { n: o.n, top1: Math.round(o.t1 / o.n * 100), top3: Math.round(o.t3 / o.n * 100), area3km: Math.round(o.a3 / o.n * 100) } : { n: 0 };
+    out.place = { nn: g(q.nn), kin: g(q.kin), trans: g(q.trans) };
+  }
+  return out;
 }
 
 // Навчити модель на прикладах {ключ: приклад}. Повертає модель із перевіркою якості або без мережі, якщо даних замало.
@@ -251,7 +289,7 @@ function* trainModelSteps(samples, box, o = {}) {
   const pn = tu.map(s => forward(net, s.x)), alpha = [0, 0, 0];
   for (let g = 0; g < 3; g++) { const ix = tu.map((s, i) => i).filter(i => tu[i].g === g && tu[i].td); if (ix.length < 8) continue;
     let best = Infinity; for (const a of [0, 0.25, 0.5, 0.75, 1]) { let e = 0; for (const i of ix) e += angD(headingOf(mix(pn[i], tu[i].td, a)).brg, tu[i].b); if (e < best - 1e-9) { best = e; alpha[g] = a; } } }
-  const ev = evaluate(net, va, alpha);
+  const pm0 = placeModel(old), ev = evaluate(net, va, alpha, { pm: pm0, T: T0 });
   // калібрування впевненості на перевірці
   // окремо для «від ЛБЗ навпроти: X» (напрямок відомий з допису — майже завжди вгадано) і для решти: інакше легкі випадки
   // завищують обіцяну впевненість для складних
@@ -270,7 +308,7 @@ function* trainModelSteps(samples, box, o = {}) {
   // Тип надійний, якщо на найновіших перельотах (щонайменше 10) мережа точніша за «далі тим самим курсом» там, де є з чим порівняти,
   // а там, де попередньої точки немає (ціль щойно з'явилась), — помітно краща за навмання (у середньому 90°).
   const NAMES = ['шахеди', 'FPV', 'інші БпЛА'], trustG = [false, false, false], whyG = [];
-  stat.evG = [0, 1, 2].map(g => { const sub = va.filter(s => s.g === g), e = evaluate(net, sub, alpha);
+  stat.evG = [0, 1, 2].map(g => { const sub = va.filter(s => s.g === g), e = evaluate(net, sub, alpha, { pm: pm0, T: T0 });
     const first = e.nn.n - (e.nnK.n || 0), firstErr = first > 0 ? (e.nn.err * e.nn.n - (e.nnK.err || 0) * (e.nnK.n || 0)) / first : 0;
     if (sub.length < 10) whyG.push(NAMES[g] + ': замало для перевірки (' + sub.length + ')');
     else if (e.kin.n >= 5 && !(e.nnK.err < e.kin.err - 2)) whyG.push(NAMES[g] + ': не краща за «далі тим самим курсом»');
@@ -293,7 +331,7 @@ function finish(net, trusted, stat, set, T, box, alpha, cal, trustG) {
   const dens = {};   // скільки навчальних перельотів кожного типу поруч (клітинки ~5 км) — для чесної впевненості
   for (const s of set) { const k = cellKey(GROUP(s.ty), s.c.lat, s.c.lon); dens[k] = (dens[k] || 0) + 1; }
   stat.v = v;
-  return { net, trusted, trustG: trustG || [trusted, trusted, trusted], stat, dens, box, T, alpha, cal, v };
+  return { net, trusted, trustG: trustG || [trusted, trusted, trusted], stat, dens, box, T, alpha, cal, v, pm: placeModel(set.map(s => ({ ty: s.ty, lb: s.lb, y: [s.yp.lat, s.yp.lon], h: s.h.map(p => [p.lat, p.lon, p.t]) }))) };
 }
 function trainModel(samples, box, o) { const it = trainModelSteps(samples, box, o); let r; do r = it.next(); while (!r.done); return r.value; }
 async function trainModelAsync(samples, box, o) { const it = trainModelSteps(samples, box, o); let r; do { r = it.next(); if (!r.done) await new Promise(res => setImmediate(res)); } while (!r.done); return r.value; }
@@ -321,7 +359,7 @@ function courseOf(model, ty, pts, o = {}) {
   const step = o.step || STEP[g], maxKm = o.maxKm || MAXKM[g], minConf = o.minConf || CONF_MIN;
   const path = [[+last.lat.toFixed(5), +last.lon.toFixed(5)]]; let h = hist.slice(), cur = h[h.length - 1], first = null, conf = 1;
   for (let s = step; s <= maxKm + 1e-9; s += step) {
-    const r = predictOne(model, ty, h, path.length === 1 ? last.label : null, o.recent, o.ev); if (r.conf < minConf) break;   // назва місця відома лише для точки з каналу
+    const r = predictOne(model, ty, h, path.length === 1 ? last.label : null, o.recent, o.ev); if (r.conf < (path.length === 1 ? minConf : minConf * 0.7)) break;   // назва місця відома лише для точки з каналу; перший крок — строгіше, далі — продовження вже впевненого курсу
     if (!first) first = r; conf = Math.min(conf, r.conf);
     const np = dest(cur, r.brg, step); np.t = cur.t + step / VTYP[g] * 3600e3;
     path.push([+np.lat.toFixed(5), +np.lon.toFixed(5)]); h = h.concat([np]).slice(-3); cur = np;
@@ -339,4 +377,26 @@ function courseOf(model, ty, pts, o = {}) {
   return out;
 }
 
-module.exports = { CFG, evaluate, transTable, transHint, normLabel, prep, newNet, trainSteps, features, samplesFrom, trainModel, trainModelAsync, courseOf, predictOne, headingOf, sectorOf, GROUP, LEARNS, MIN_TRAIN, CONF_MIN, km, brg, dest, angD };
+module.exports = { CFG, rankPlaces, placeModel, evaluate, transTable, transHint, normLabel, prep, newNet, trainSteps, features, samplesFrom, trainModel, trainModelAsync, courseOf, predictOne, headingOf, sectorOf, GROUP, LEARNS, MIN_TRAIN, CONF_MIN, km, brg, dest, angD };
+
+// ---------- Збереження моделі між перезапусками (диск + «Збережені» Telegram, як решта кешу) ----------
+function serialize(m) {
+  if (!m || !m.net) return null;
+  const nets = (m.net.ens || [m.net]).map(n => n.L.map(l => ({ n: l.n, m: l.m, W: Array.from(l.W, x => +x.toFixed(5)), b: Array.from(l.b, x => +x.toFixed(5)) })));
+  return { v: 1, nin: NIN, nets, trusted: m.trusted, trustG: m.trustG, stat: m.stat, dens: m.dens, box: m.box, T: m.T, alpha: m.alpha, cal: m.cal, vel: m.v, pm: m.pm, at: m.at || Date.now() };
+}
+function deserialize(o) {
+  if (!o || o.v !== 1 || o.nin !== NIN || !Array.isArray(o.nets)) return null;   // інша будова мережі — модель навчиться наново
+  const ens = o.nets.map(L => ({ L: L.map(l => ({ n: l.n, m: l.m, W: Float64Array.from(l.W), b: Float64Array.from(l.b) })) }));
+  return { net: { ens }, trusted: o.trusted, trustG: o.trustG, stat: o.stat, dens: o.dens || {}, box: o.box, T: o.T || {}, alpha: o.alpha, cal: o.cal, v: o.vel, pm: o.pm, at: o.at };
+}
+// Похибка вже наявної моделі на найновіших перельотах — щоб нова версія замінила стару лише тоді, коли вгадує не гірше.
+// Стара модель могла вчитись на частині цих перельотів, тож порівняння навіть трохи на її користь (обережно).
+function scoreOn(m, samples, o = {}) {
+  if (!m || !m.net) return null;
+  const all = Object.values(samples).sort((a, b) => a.t - b.t), va = all.slice(Math.floor(all.length * 0.8));
+  const set = va.map(s => prep(s, m.box, m.T, false, all)).filter(s => !m.trustG || m.trustG[s.g]);
+  if (set.length < 10) return null;
+  const e = evaluate(m.net, set, m.alpha); return { err: e.nn.err, hit: e.nn.hit, n: e.nn.n };
+}
+module.exports.serialize = serialize; module.exports.deserialize = deserialize; module.exports.scoreOn = scoreOn;

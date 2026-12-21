@@ -20,7 +20,10 @@ if (!opt.quiet) {
   if (all.length) console.log('Від', new Date(all[0].t).toISOString(), 'до', new Date(all[all.length - 1].t).toISOString());
 }
 const trivial = s => /від лбз навпроти|над водосховищем навпроти/.test(s.la);
-const sum = (A, B) => { const o = {}; for (const k of Object.keys(A)) { const a = A[k], b = B[k]; if (!b || !b.n) { o[k] = a; continue; } if (!a.n) { o[k] = b; continue; }
+const sum = (A, B) => { const o = {}; for (const k of Object.keys(A)) { const a = A[k], b = B[k];
+  if (k === 'place' && b) { o[k] = {}; for (const m of Object.keys(a)) { const x = a[m], y = b[m]; if (!y || !y.n) { o[k][m] = x; continue; } if (!x.n) { o[k][m] = y; continue; } const n = x.n + y.n;
+    o[k][m] = { n, top1: Math.round((x.top1 * x.n + y.top1 * y.n) / n), top3: Math.round((x.top3 * x.n + y.top3 * y.n) / n), area3km: Math.round((x.area3km * x.n + y.area3km * y.n) / n) }; } continue; }
+  if (!b || !b.n) { o[k] = a; continue; } if (!a.n) { o[k] = b; continue; }
   const n = a.n + b.n; o[k] = { n, err: +((a.err * a.n + b.err * b.n) / n).toFixed(1), hit: Math.round((a.hit * a.n + b.hit * b.n) / n), km: +((a.km * a.n + b.km * b.n) / n).toFixed(2) }; } return o; };
 function rolling(set, filter, o = {}) {   // відрізки: від 50% до 100% журналу по 10%
   const list = Object.values(set).sort((a, b) => a.t - b.t), keys = Object.fromEntries(list.map((s, i) => ['k' + i, s]));
@@ -74,6 +77,8 @@ function report(name, set, filter) {
   console.log(row('  лічильник переходів', ev.trans));
   console.log(row('  де поруч летіла хвиля: мережа', ev.nnW));
   console.log(row('  «туди, куди летіли попередні»', ev.wave));
+  if (ev.place) { const pr = (n, o) => o && o.n ? `${n.padEnd(36)} ${String(o.n).padStart(5)}  топ-1 ${String(o.top1).padStart(3)}%  топ-3 ${String(o.top3).padStart(3)}%  у межах 3 км ${String(o.area3km).padStart(3)}%` : '';
+    console.log('Наступне місце (назва або в межах 1 км):'); console.log(pr('  нейромережа', ev.place.nn)); console.log(pr('  лічильник переходів', ev.place.trans)); console.log(pr('  «далі тим самим курсом»', ev.place.kin)); }
   console.log('Відрізків перевірки:', r.folds, '· з них мережа надійна:', r.trusted);
   const sh = r.sh; console.log('Що побачили б люди: курс показано в', sh.n, 'з', sh.of, 'випадків' + (sh.n ? ' · обіцяно в середньому ' + Math.round(sh.pr / sh.n * 100) + '%, справдилось ' + Math.round(sh.hit / sh.n * 100) + '% (напрямок ±34°)' : ''));
   return r;

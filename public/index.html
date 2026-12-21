@@ -1302,6 +1302,7 @@ function motOf(e){if(REPLAY||!P.est||!e||e.status==='ended'||e.scatter||e.nopos|
  // Нове повідомлення каналу: значок летить від того місця, де він зараз, до нової точки, і курс рахується наново.
  // Якщо мережа не впевнена або даних замало — курсу немає: коротка інерція за останніми точками, без кружляння.
  const NNT=ty==='drone'||ty==='fpv',nn=NNT&&e.course&&e.course.src==='nn'&&Array.isArray(e.course.path)&&e.course.path.length>1?e.course:null;let path=null;
+ if(NNT&&!nn&&ty==='fpv')ch=null;   // FPV без курсу від мережі стоїть у точці з каналу: на журналі карти інерція «тим самим курсом» відводила значок далі від наступного місця частіше, ніж ближче (62 проти 29)
  let alt=null;if(nn){path=[[P_.lat,P_.lon]].concat(nn.path.slice(1).map(q=>[q[0]+of.la,q[1]+of.lo]));ch=bearing(P_,llp(path[1]));cmax=lenLL(path);
   if(nn.alt&&Array.isArray(nn.alt.path)&&nn.alt.path.length>1)alt={path:[[P_.lat,P_.lon]].concat(nn.alt.path.slice(1).map(q=>[q[0]+of.la,q[1]+of.lo])),conf:nn.alt.conf}}   // друга можлива траєкторія
  TRK.set(e.id,Object.assign(k||{},{t0:last.t,S,ts,live},typeof intro!=='undefined'&&intro?{intro}:{}));const IN=(TRK.get(e.id)||{}).intro;

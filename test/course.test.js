@@ -139,3 +139,20 @@ test('справжній формат журналу: FPV «від ЛБЗ нав
   assert.strictEqual(s[1].h.length, 2, 'друга пара пам\'ятає попередню точку');
   assert.strictEqual(C.normLabel('Кам’янське'), C.normLabel("Кам'янське"));
 });
+
+test('адмін-панель: сторінка, живий журнал прогнозів, «запитати мережу», дії лише з ключем', async () => {
+  const T = require('./harness').load(undefined, { exports: ['nejPage', 'courseLog', 'courseAsk', 'courseLive', 'adminOK', 'handleNejronka'] }), { simReplay } = require('./sim');
+  T.EVLOG = Object.fromEntries(simReplay(150).map(e => [e.id, e])); T.courseCollect();
+  T.cModel = T.CRS.trainModel(T.CSMP, T.CBOX);
+  // ціль з'явилась і полетіла далі: перший прогноз перевіряється, коли канал називає наступне місце
+  const src = simReplay(150).find(e => e.type === 'fpv' && e.pts.length >= 3), dt = Date.now() - src.pts[1].t - 60000;
+  const p = src.pts.map(q => ({ ...q, t: q.t + dt }));
+  T.courseFor({ id: 'z', type: 'fpv', status: 'active', pts: p.slice(0, 1) });
+  T.courseFor({ id: 'z', type: 'fpv', status: 'active', pts: p.slice(0, 2) });
+  const live = T.courseLive();
+  assert.ok(live.fpv && live.fpv.n === 1, JSON.stringify(live));
+  const html = T.nejPage(new URL('http://x/nejronka?ty=fpv&q=' + encodeURIComponent(src.pts[0].label)), '');
+  assert.match(html, /Нейромережа попереднього курсу/); assert.match(html, /Хибний переліт/); assert.match(html, /найімовірніше летить на/);
+  assert.match(T.courseAsk('fpv', 'неіснуюче-місце').err, /ще не бачила/);
+  assert.strictEqual(T.adminOK('будь-що'), false, 'без ADMIN_KEY дії заборонені');
+});
