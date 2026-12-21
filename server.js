@@ -1,7 +1,7 @@
 'use strict';
 // Карта повітряних загроз — Нікопольщина (один або кілька Telegram-каналів).
 // Node 18+, без залежностей. Поруч мають лежати: channels.json, local.json, public/index.html
-const VERSION = '2026-12-22.27';   // версія файлу — видно в /debug і в налаштуваннях карти
+const VERSION = '2026-12-22.28';   // версія файлу — видно в /debug і в налаштуваннях карти
 const http = require('http'), fs = require('fs'), path = require('path');
 const DIR = __dirname, rd = f => JSON.parse(fs.readFileSync(path.join(DIR, f), 'utf8'));
 const cfg = rd('channels.json'), loc = rd('local.json');
@@ -19,7 +19,7 @@ const km = (a, b) => 6371 * Math.hypot((b.lon - a.lon) * R * Math.cos((a.lat + b
 // ---------- Нормалізація: українські й російські написання зводяться до однієї форми ----------
 const LAT2CYR = { a: 'а', e: 'е', o: 'о', c: 'с', p: 'р', x: 'х', y: 'у', i: 'і', k: 'к', m: 'м', t: 'т', h: 'н', b: 'в' };
 const fixMixed = s => String(s || '').replace(/[A-Za-zА-Яа-яІіЇїЄєҐґ'’]+/g, w => /[А-Яа-яІіЇїЄєҐґ]/.test(w) && /[A-Za-z]/.test(w) ? w.replace(/[A-Za-z]/g, c => LAT2CYR[c.toLowerCase()] || c) : w);
-const norm = s => fixMixed(s).toLowerCase().replace(/ё/g, 'е').replace(/[ʼ’'`‘´ьъ]/g, '')
+const norm = s => fixMixed(s).normalize('NFC').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/ё/g, 'е').replace(/[ʼ’'`‘´ьъ]/g, '')
   .replace(/[іїы]/g, 'и').replace(/[єэ]/g, 'е').replace(/ґ/g, 'г').replace(/[^a-zа-я0-9]+/g, ' ').trim();
 // Шаблони, що перевіряються на нормалізованому тексті, теж нормалізуємо: інакше «взрыв», «за пределы», «Герань», «по всьому району»
 // (з ы/э/ь/і) ніколи не збігались би — у тексті ці літери вже замінено
@@ -65,9 +65,9 @@ TYPES.forEach(t => { t[1] = nre(t[1]); });
 const typeOf = nb => (TYPES.find(([, r]) => r.test(nb)) || [])[0] || null;
 const END = nre(/(?:за межи|за пределы)|впав|упал|детонац|сигнал зник|сигнал пропал|(?:^| )зник(?= |$)|(?:^| )пропал|видбий|отбой|збит|сбит|збил|знищен|уничтож|приземл|минув|миновал|(?:^| )чисто(?= |$)|знешкодж|обезвред|нейтраліз|нейтрализ|подавлен|придушен|заглушен/);
 // Влучання, наслідки, робота ППО — не показуємо: це допомагає коригувати удари.
-const SKIP = nre(/прилит|прилет|влучан|влучил|попадан|вибух|взрыв|наслидк|загинул|загибл|погиб|постражд|пострада|поранен|ранен|пошкодж|повреж|(?:^| )ппо(?= |$)|(?:^| )пво(?= |$)|руйнув|зруйн|пожеж|пожар|горит|працюю?т наши|работают наши|наши працюю?т|наши работают|(?:^| )(?:вихид|выход|выходы|виходи|виходив|выходов)(?= |$)|артобстрил|артобстрел|обстрил|обстрел|артилер|артиллер|атакувал|атаковал|атакував|обстрилювал|обстреливал|зазнал|зазнав|отримал|получил/);
+const SKIP = nre(/прилит|прилет|влучан|влучил|попадан|вибух|взрыв|наслидк|загинул|загибл|погиб|постражд|пострада|поранен|ранен|пошкодж|повреж|(?:^| )ппо(?= |$)|(?:^| )пво(?= |$)|руйнув|зруйн|пожеж|пожар|горит|працюю?т наши|работают наши|наши працюю?т|наши работают|(?<!(?:^| )на)(?:^| )(?:вихид|выход|выходы|виходи|виходив|выходов)(?= |$)|артобстрил|артобстрел|обстрил|обстрел|артилер|артиллер|атакувал|атаковал|атакував|обстрилювал|обстреливал|зазнал|зазнав|отримал|получил/);
 // Артобстріл, «працюють наші», «вихід» — увесь розділ не показуємо.
-const SKIPSEC = nre(/працюю?т наши|работают наши|робота наших|работа наших|наши сили|наши силы|(?:^| )(?:вихид|выход|выходы|виходи|виходив|выходов)(?= |$)/);   // лише слово «вихід/выход», а не «виходить», «на виході»   // наші сили — ніколи не показуємо
+const SKIPSEC = nre(/працюю?т наши|работают наши|робота наших|работа наших|наши сили|наши силы|(?<!(?:^| )на)(?:^| )(?:вихид|выход|выходы|виходи|виходив|выходов)(?= |$)/);   // лише слово «вихід/выход», а не «виходить», «на виході»   // наші сили — ніколи не показуємо
 // Артобстріл ворога — показуємо як зони небезпеки на рівні району/села (без точних місць і без влучань)
 const ARTSEC = /артобстрил|артобстрел|обстрил|обстрел|артилер|артиллер|минометн|миномет|(?:^| )рсзв(?= |$)|(?:^| )град(?= |$)/;
 // Підсумки за ніч/добу, статистика, новини про минулі події — це не активні загрози, повідомлення пропускається цілком.
@@ -108,6 +108,8 @@ const waitTG = ms => new Promise(r => { const t0 = Date.now(); const k = () => t
 // Кеш у «Збережених» Telegram. Важливо розрізняти «файлу там немає» і «Telegram ще не підключився»:
 // раніше обидва випадки давали null — і сервер після повільного старту генерував НОВИЙ ключ сповіщень та перезаписував
 // ним старий (усі підписки мовчки переставали працювати), а журнали/номери перезаписувались порожніми.
+// запис через тимчасовий файл і перейменування: зупинка посеред запису не лишає зіпсований файл
+const writeAtomic = (file, data) => { const t = file + '.tmp' + process.pid; fs.writeFile(t, data, e => { if (!e) fs.rename(t, file, () => { }); }); };
 const CACHE_STATE = {}, CACHE_MERGE = {}, CACHE_RETRY = new Map(), CACHE_GET = {};
 const cacheTag = file => '#zagrozy_cache ' + path.basename(file);
 async function cacheFind(file) {   // пошуком, а не «останні 100 повідомлень» — старий файл міг опинитися глибше
@@ -127,7 +129,7 @@ function cacheLater(file) {   // Telegram ще не готовий — проб�
   const t = setInterval(async () => {
     if (!tgReady()) return;
     try { const o = await cacheGet(file); CACHE_STATE[file] = 'ok'; clearInterval(t);
-      if (o) { fs.writeFile(file, JSON.stringify(o), () => { }); log('кеш відновлено пізніше:', path.basename(file)); }
+      if (o) { writeAtomic(file, JSON.stringify(o)); log('кеш відновлено пізніше:', path.basename(file)); }
       if (CACHE_MERGE[file]) try { CACHE_MERGE[file](o); } catch (e) { log('кеш: злиття', path.basename(file), e.message); }
       if (CACHE_GET[file]) { const x = CACHE_GET[file](); if (x) writeCache(file, x); }   // зберегти злите (старе з Telegram + нове з цього запуску)
     } catch (e) { }
@@ -141,12 +143,12 @@ async function readCache(file, wait = 25000) {
     await waitTG(wait); if (!tgReady()) { cacheLater(file); return undefined; }
     const o = await cacheGet(file); CACHE_STATE[file] = 'ok';
     if (!o) return null;
-    fs.writeFile(file, JSON.stringify(o), () => { });
+    writeAtomic(file, JSON.stringify(o));
     log('кеш з Telegram:', path.basename(file)); return o;
   } catch (e) { log('кеш з Telegram', file, e.message); cacheLater(file); return undefined; }
 }
 async function writeCache(file, o) {
-  fs.writeFile(file, JSON.stringify(o), () => { });
+  writeAtomic(file, JSON.stringify(o));
   if (CACHE_STATE[file] === 'unknown') {   // ще не знаємо, що збережено в Telegram — не затираємо; злите збережеться після відновлення
     if (!CACHE_GET[file]) { const fresh = !CACHE_RETRY.has(file); CACHE_RETRY.set(file, o); if (fresh) setTimeout(() => { const x = CACHE_RETRY.get(file); CACHE_RETRY.delete(file); if (x !== undefined) writeCache(file, x); }, 60000); }   // ціла база (OSM, межі) — запишемо, коли стане ясно
     return; }
@@ -1521,7 +1523,7 @@ const apiOKch = ch => apiOK() && !!(TG.ents && TG.ents[ch]) && !(TG.bad && TG.ba
 let bump = () => { };
 function tgClient(session) {
   const { TelegramClient } = TG.lib, { StringSession } = require('telegram/sessions');
-  const c = new TelegramClient(new StringSession(session || ''), TG.id, TG.hash, { connectionRetries: 1e9, retryDelay: 3000, autoReconnect: true, floodSleepThreshold: 0 });
+  const c = new TelegramClient(new StringSession(session || ''), TG.id, TG.hash, { connectionRetries: 1e9, retryDelay: 3000, autoReconnect: true });
   try { c.setLogLevel('error'); } catch { }
   return c;
 }
@@ -1540,6 +1542,10 @@ async function tgSync(ch) {      // повна звірка останніх д�
   return ch1;
 }
 async function tgStart() {
+  if (TG.starting && Date.now() - TG.starting < 120000) return; TG.starting = Date.now();   // не два підключення одночасно
+  try { return await tgStart0(); } finally { TG.starting = 0; }
+}
+async function tgStart0() {
   if (!TG.lib || !TG.id || !TG.hash) { if (TG.lib) TG.err = 'не вказано TG_API_ID / TG_API_HASH'; return; }
   if (!TG.session) { TG.err = 'не виконано вхід — відкрий /login'; return; }
   try {
@@ -1566,18 +1572,21 @@ async function tgStart() {
     const loop = async () => {
       if (gen !== TG.gen) return;   // уже є новіше підключення — цей цикл завершуємо
       try { let c = false, firstErr = null;
-        for (const ch of CHANNELS) { if (!TG.ents[ch]) continue; try { if (await tgSync(ch)) c = true; if (TG.bad) delete TG.bad[ch]; } catch (e) { if (e.seconds || /wait of|немає відповіді/i.test(e.message)) throw e; (TG.bad = TG.bad || {})[ch] = e.message; firstErr = firstErr || e; } }
+        let okN = 0, tried = 0;
+        for (const ch of CHANNELS) { if (!TG.ents[ch]) continue; tried++; try { if (await tgSync(ch)) c = true; okN++; if (TG.bad) delete TG.bad[ch]; } catch (e) { if (e.seconds || /wait of|немає відповіді|AUTH_KEY|SESSION_REVOKED|USER_DEACTIVATED|SESSION_EXPIRED/i.test(e.message)) throw e; (TG.bad = TG.bad || {})[ch] = e.message; firstErr = firstErr || e; } }
+        if (tried && !okN) throw firstErr || new Error('жоден канал не читається');   // усі канали впали — це не «справний» API
         TG.at = Date.now(); TG.ok = true; TG.err = firstErr ? firstErr.message : ''; fails = 0; if (c) bump();
-        if (TG.bad) for (const ch of CHANNELS) if (!TG.ents[ch] && Math.random() < 0.05) TG.client.getEntity(ch).then(e => { TG.ents[ch] = e; delete TG.bad[ch]; log('Telegram API: канал', ch, 'знову доступний'); }).catch(() => { }); }
+        if (TG.bad) for (const ch of CHANNELS) if (!TG.ents[ch] && Date.now() - ((TG.badAt = TG.badAt || {})[ch] || 0) > 6 * 3600e3 && (TG.badAt[ch] = Date.now())) TG.client.getEntity(ch).then(e => { TG.ents[ch] = e; delete TG.bad[ch]; log('Telegram API: канал', ch, 'знову доступний'); }).catch(() => { }); }
       catch (e) { TG.err = e.message; const w = e.seconds || +(String(e.message).match(/wait of (\d+)/i) || [])[1]; if (w) return setTimeout(loop, (w + 2) * 1000);   // Telegram просить почекати — чекаємо, не перепідключаємось
-        if (/немає відповіді/.test(e.message) && ++fails >= 3) { log('Telegram API: не відповідає — перепідключаюсь'); TG.ok = false; return setTimeout(tgStart, 1000); } }
+        if (/AUTH_KEY|SESSION_REVOKED|USER_DEACTIVATED|SESSION_EXPIRED/i.test(e.message)) { TG.ok = false; TG.err = 'сесію Telegram відкликано — увійди знову на /login і онови TG_SESSION'; log('Telegram API:', TG.err); return; }
+        if (++fails >= 3) { log('Telegram API: не відповідає — перепідключаюсь'); TG.ok = false; return setTimeout(tgStart, 1000); } }
       setTimeout(loop, 15000);
     };
     loop();
     log('Telegram API: підключено, канали:', CHANNELS.join(', '));
   } catch (e) { TG.ok = false; TG.err = e.message; log('Telegram API:', e.message); const w = e.seconds || +(String(e.message).match(/wait of (\d+)/i) || [])[1]; setTimeout(tgStart, Math.max(60, (w || 0) + 5) * 1000); }
 }
-setTimeout(tgStart, process.env.RENDER ? 15000 : 500);   // на Render старий процес ще кілька секунд живий — одна сесія з двох місць може бути скасована
+setTimeout(tgStart, process.env.RENDER ? 20000 : 500);   // на Render старий процес ще кілька секунд живий — одна сесія з двох місць може бути скасована
 function loginPage(msg, step, extra = '') {
   const f = {
     key: `<label>api_hash (з my.telegram.org — як пароль, щоб чужі не увійшли)</label><input name="key" type="password" required>
@@ -1705,8 +1714,8 @@ async function readRawSafe(req, max) {
   if (cl > max) { req.destroy(); throw new Error('завеликий файл'); }
   if (max <= 1e6) return readRaw(req, max);
   const hk = req.headers['x-key']; if (hk !== undefined && (!TG.hash || hk !== TG.hash)) { req.destroy(); throw new Error('невірний api_hash'); }   // ключ у заголовку — перевіряємо ще до читання файлу
-  if (BIG_BUSY && Date.now() - BIG_BUSY < 120000) { req.destroy(); throw new Error('сервер зайнятий іншим завантаженням — спробуйте за хвилину'); }
-  BIG_BUSY = Date.now(); const tmo = setTimeout(() => { try { req.destroy(); } catch { } }, 120000);   // повільний запит не блокує завантаження назавжди
+  if (BIG_BUSY && Date.now() - BIG_BUSY < 600000) { req.destroy(); throw new Error('сервер зайнятий іншим завантаженням — спробуйте за хвилину'); }
+  BIG_BUSY = Date.now(); const tmo = setTimeout(() => { try { req.destroy(); } catch { } }, 600000);   // повільний запит не блокує завантаження назавжди
   try { return await readRaw(req, max); } finally { clearTimeout(tmo); BIG_BUSY = 0; }
 }
 function readRaw(req, max) { return new Promise((ok, no) => { const ch = []; let n = 0; req.on('data', d => { n += d.length; if (n > max) { no(new Error('завеликий файл')); req.destroy(); } else ch.push(d); }); req.on('end', () => ok(Buffer.concat(ch).toString('utf8'))); req.on('error', () => no(new Error('з\'єднання обірвано'))); req.on('close', () => no(new Error('з\'єднання обірвано'))); }); }   // обірване з'єднання не лишає «вічних» очікувань
@@ -2056,7 +2065,8 @@ function buildAuto() {
 }
 setInterval(() => { try { buildAuto(); } catch (e) { log('автоточки', e.message); } if (lDirty) { lDirty = false; writeCache(LFILE, LEARN); } }, 5 * 60000);
 CACHE_GET[LFILE] = () => LEARN;
-CACHE_MERGE[LFILE] = l => { if (l && l.names) { const tr = { ...(l.trans || {}) }; for (const [k, v] of Object.entries(LEARN.trans || {})) tr[k] = { ...(tr[k] || {}), ...v };
+CACHE_MERGE[LFILE] = l => { if (l && l.names) { const tr = {}; for (const [k, v] of Object.entries(l.trans || {})) tr[k] = { ...v };
+  for (const [k, v] of Object.entries(LEARN.trans || {})) { const t = tr[k] || (tr[k] = {}); for (const [x, n] of Object.entries(v)) t[x] = (+t[x] || 0) + (+n || 0); }   // лічильники складаємо, а не затираємо
   LEARN = { names: {}, trans: {}, auto: {}, ...l, names: { ...l.names, ...LEARN.names }, trans: tr, auto: { ...(l.auto || {}), ...(LEARN.auto || {}) } }; compile(lastG || {}); for (const p of posts.values()) p.dirty = true; } };
 setTimeout(async () => { try { const l = await readCache(LFILE); if (l && l.names) { LEARN = { names: {}, trans: {}, auto: {}, ...l }; compile(lastG || {}); for (const p of posts.values()) p.dirty = true; log('навчання:', Object.keys(LEARN.names).length, 'назв'); } } catch (e) { log('навчання', e.message); } }, 4000);
 
@@ -2082,7 +2092,7 @@ function predictS(e) {
 // ===================== Веб-сповіщення (Web Push, без сторонніх бібліотек) =====================
 // Працює на айфоні, якщо карту додано на початковий екран (iOS 16.4+). Ключі VAPID створюються самі й зберігаються в Telegram.
 const crypto = require('crypto');
-var VAPID = null, SUBS = {}; const SUBRATE = {};
+var VAPID = null, SUBS = {}, SUBS_READY = false; const SUBUPD = {}; const SUBRATE = {};
 let subT = 0; const subSave = () => { if (subT) return; subT = setTimeout(() => { subT = 0; writeCache(SFILE, SUBS); }, 20000); };
 const VFILE = path.join(DIR, 'vapid.json'), SFILE = path.join(DIR, 'subs.json');
 const b64u = b => Buffer.from(b).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -2098,7 +2108,7 @@ async function initPush() {
   const v = await readCache(VFILE);
   if (v && v.jwk) VAPID = v;
   else if (v === null) newKey();   // undefined — Telegram ще не готовий: ключ підтягнеться пізніше, новий не створюємо
-  const s = await readCache(SFILE); if (s) SUBS = { ...s, ...SUBS }; subClean();
+  const s = await readCache(SFILE); if (s) SUBS = { ...s, ...SUBS }; subClean(); SUBS_READY = true;
   log('сповіщення: підписок', Object.keys(SUBS).length);
 }
 setTimeout(() => initPush().catch(e => log('push', e.message)), 5000);
@@ -2131,6 +2141,7 @@ async function sendPush(id, msg) {
       headers: { 'content-encoding': 'aes128gcm', 'content-type': 'application/octet-stream', ttl: '600', urgency: 'high', authorization: vapidAuth(s.sub.endpoint) } });
     if (r.status === 404 || r.status === 410) { delete SUBS[id]; subSave(); return false; }   // 403 не видаляємо: Apple/Windows так відповідають і на помилку підпису
     if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + (await r.text()).slice(0, 80));
+    s.ok = Date.now();   // доставлено — справжня підписка, не витісняти
     pushStat.sent++; return true;
   } catch (e) { pushStat.fail++; pushStat.err = e.message; log('push', e.message); return false; }
 }
@@ -2175,7 +2186,7 @@ async function handlePush(req, res, p) {
   const out = o => { res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(o)); };
   try {
     if (p === '/api/push/key') return out({ key: VAPID ? b64u(vapidPub()) : null });
-    if (p === '/api/push/check') { const b0 = JSON.parse(await readRaw(req, 2e4) || '{}'); const ep = b0.sub && b0.sub.endpoint; const id0 = ep ? crypto.createHash('sha1').update(ep).digest('hex').slice(0, 16) : ''; return out({ known: CACHE_STATE[SFILE] === 'unknown' ? null : !!SUBS[id0] }); }   // ще вантажаться — «невідомо», а не «застаріла»
+    if (p === '/api/push/check') { const b0 = JSON.parse(await readRaw(req, 2e4) || '{}'); const ep = b0.sub && b0.sub.endpoint; const id0 = ep ? crypto.createHash('sha1').update(ep).digest('hex').slice(0, 16) : ''; return out({ known: !SUBS_READY || CACHE_STATE[SFILE] === 'unknown' ? null : !!SUBS[id0] }); }   // ще вантажаться — «невідомо», а не «застаріла»
     const b = JSON.parse(await readRaw(req, 1e5) || '{}');
     const id = b.sub && b.sub.endpoint ? crypto.createHash('sha1').update(b.sub.endpoint).digest('hex').slice(0, 16) : b.id;
     if (p === '/api/push/sub') {
@@ -2184,17 +2195,18 @@ async function handlePush(req, res, p) {
       let host = ''; try { const u = new URL(String(b.sub.endpoint)); host = u.protocol === 'https:' ? u.hostname : ''; } catch { }
       if (!/(^|\.)(fcm\.googleapis\.com|android\.googleapis\.com|push\.apple\.com|push\.services\.mozilla\.com|notify\.windows\.com)$/.test(host) || String(b.sub.endpoint).length > 800 ||
         !/^[A-Za-z0-9_-]{80,100}$/.test(String(b.sub.keys.p256dh || '')) || !/^[A-Za-z0-9_-]{16,32}$/.test(String(b.sub.keys.auth || ''))) return out({ ok: false, err: 'невірна підписка' });
-      if (!SUBS[id]) {   // ліміт лише на нові підписки; зміна місць, фільтрів, тихих годин наявної — без обмежень
+      { const ip0 = ipOf(req), now0 = Date.now(); const u = (SUBUPD[ip0] || []).filter(t => now0 - t < 3600e3); if (u.length >= 300) return out({ ok: false, err: 'забагато змін — спробуйте пізніше' }); u.push(now0); SUBUPD[ip0] = u; if (Object.keys(SUBUPD).length > 20000) for (const k in SUBUPD) delete SUBUPD[k]; }
+      if (!SUBS[id]) {   // ліміт на нові підписки; зміна місць, фільтрів, тихих годин — з окремим великим лімітом
         const ip = ipOf(req), now = Date.now(); SUBRATE[ip] = (SUBRATE[ip] || []).filter(t => now - t < 3600e3);
         if (SUBRATE[ip].length >= 60) return out({ ok: false, err: 'забагато нових підписок з цієї адреси — спробуйте пізніше' });
         SUBRATE[ip].push(now); if (Object.keys(SUBRATE).length > 20000) for (const k in SUBRATE) delete SUBRATE[k];
       }
-      if (!SUBS[id] && Object.keys(SUBS).length >= 20000) { const old = Object.entries(SUBS).sort((a, b) => (a[1].at || 0) - (b[1].at || 0))[0]; if (old && Date.now() - (old[1].at || 0) > 7 * 864e5) delete SUBS[old[0]]; else return out({ ok: false, err: 'досягнуто ліміт підписок' }); }
+      if (!SUBS[id] && Object.keys(SUBS).length >= 20000) { const last = v => Math.max(v.ok || 0, v.at0 || 0); const old = Object.entries(SUBS).sort((a, b) => last(a[1]) - last(b[1]))[0]; if (old && Date.now() - last(old[1]) > 14 * 864e5) delete SUBS[old[0]]; else return out({ ok: false, err: 'досягнуто ліміт підписок' }); }
       b.sub = { endpoint: String(b.sub.endpoint), keys: { p256dh: String(b.sub.keys.p256dh), auth: String(b.sub.keys.auth) } };
       if (b.prefs && b.prefs.types && typeof b.prefs.types === 'object') b.prefs.types = Object.fromEntries(Object.entries(b.prefs.types).slice(0, 20).map(([k, v]) => [String(k).slice(0, 20), !!v]));
       const places = (b.prefs && b.prefs.places || []).filter(x => x && isFinite(x.lat) && isFinite(x.lon)).slice(0, 10)
         .map(x => ({ n: String(x.n || 'Місце').slice(0, 40), lat: +x.lat, lon: +x.lon, r: Math.min(30, Math.max(0.5, +x.r || 3)) }));
-      SUBS[id] = { k: VAPID ? b64u(vapidPub()).slice(0, 16) : '', sub: b.sub, prefs: { all: !!(b.prefs && b.prefs.all), pred: !!(b.prefs && b.prefs.pred), types: (b.prefs && b.prefs.types) || {}, places, quiet: qOf(b.prefs && b.prefs.quiet) }, at: Date.now() };
+      SUBS[id] = { k: VAPID ? b64u(vapidPub()).slice(0, 16) : '', at0: (SUBS[id] && SUBS[id].at0) || Date.now(), ok: SUBS[id] && SUBS[id].ok, sub: b.sub, prefs: { all: !!(b.prefs && b.prefs.all), pred: !!(b.prefs && b.prefs.pred), types: (b.prefs && b.prefs.types) || {}, places, quiet: qOf(b.prefs && b.prefs.quiet) }, at: Date.now() };
       subSave(); return out({ ok: true, id });
     }
     if (p === '/api/push/unsub') { if (SUBS[id]) { delete SUBS[id]; writeCache(SFILE, SUBS); } return out({ ok: true }); }
@@ -2429,7 +2441,7 @@ const key=u.pathname;
 e.respondWith(new Promise(res=>{let done=false;const give=r=>{if(!done&&r){done=true;res(r)}};
 const fromCache=()=>caches.match(key,{ignoreSearch:true});
 const t=setTimeout(()=>fromCache().then(give),4000);
-fetch(e.request).then(r=>{clearTimeout(t);if(r.ok){const c=r.clone();caches.open(C).then(x=>x.put(key,c))}give(r)}).catch(()=>{clearTimeout(t);fromCache().then(c=>{if(c)give(c);else if(!done){done=true;res(Response.error())}})})}))});`;
+fetch(e.request).then(r=>{clearTimeout(t);if(r.ok){const c=r.clone();e.waitUntil(caches.open(C).then(x=>x.put(key,c)))}give(r)}).catch(()=>{clearTimeout(t);fromCache().then(c=>{if(c)give(c);else if(!done){done=true;res(new Response('<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width"><body style="background:#0b0f17;color:#e8ecf3;font:18px system-ui;padding:24px"><h2>Немає зв’язку</h2><p>Карта ще не збережена на цьому пристрої. Під час тривоги — в укриття.</p><p><a href="tel:112" style="color:#7fd1ff">112</a></p><button onclick="location.reload()">Спробувати ще раз</button>',{status:503,headers:{'content-type':'text/html; charset=utf-8'}}))}})})}))});`;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 function debugPage() {
   const list = [...posts.entries()].sort((a, b) => b[1].t - a[1].t).slice(0, 40);
@@ -2504,11 +2516,12 @@ const HANDLE = (req, res) => {
     const tx = (lon, zz) => Math.floor((lon + 180) / 360 * 2 ** zz), ty = (lat, zz) => { const r = lat * Math.PI / 180; return Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * 2 ** zz); };
     const zz = +z, inReg = zz <= 7 || (+x >= tx(W - 0.6, zz) - 1 && +x <= tx(E + 0.6, zz) + 1 && +y >= ty(N + 0.4, zz) - 1 && +y <= ty(S - 0.4, zz) + 1);
     if ((rh && rh !== req.headers.host) || !inReg || zz > 19) { res.writeHead(403); return res.end(); }
-    if (!rh && !hit) { res.writeHead(403); return res.end(); }   // запит без сторінки (curl тощо) — лише з кешу, нових тайлів не тягнемо
+    const appUA = /MapLibre|okhttp|ZagrozyApp/i.test(String(req.headers['user-agent'] || ''));   // рідна карта додатка Android не шле Referer
+    if (!rh && !hit && !appUA) { res.writeHead(403); return res.end(); }   // запит без сторінки (curl тощо) — лише з кешу, нових тайлів не тягнемо
     const send = b => { res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'public, max-age=604800' }); res.end(b); };
     if (hit) { VTC.delete(k); VTC.set(k, hit); return send(hit); }
     { const d = new Date().toISOString().slice(0, 10); if (vtStat.day !== d) { vtStat.day = d; vtStat.today = 0; }
-      const ip = ipOf(req), m = (vtStat.ip = vtStat.day === d && vtStat.ip ? vtStat.ip : new Map()); const n = (m.get(ip) || 0) + 1; m.set(ip, n); if (m.size > 50000) m.clear();
+      const ip = ipOf(req); if (vtStat.ipDay !== d || !vtStat.ip) { vtStat.ipDay = d; vtStat.ip = new Map(); } const m = vtStat.ip; const n = (m.get(ip) || 0) + 1; m.set(ip, n); if (m.size > 50000) m.clear();
       if (n > 1500 || ++vtStat.today > 30000) { res.writeHead(503); return res.end(); } }   // денні межі нових тайлів: на адресу й загалом — щоб один не вичерпав ключ для всіх
     fetch('https://tms' + (1 + (+x + +y) % 3) + '.visicom.ua/2.0.0/planet3/base/' + k + '.png?key=' + encodeURIComponent(VKEY), { headers: { 'user-agent': UA, referer: 'https://' + (req.headers.host || 'localhost') + '/' }, signal: AbortSignal.timeout(15000) })
       .then(async r => { if (!r.ok) { vtStat.err = 'HTTP ' + r.status; if (r.status === 401 || r.status === 403) vtStat.ok = false; res.writeHead(r.status === 404 ? 404 : 502); return res.end(); }
@@ -2529,7 +2542,7 @@ const HANDLE = (req, res) => {
     (async () => {
       const out = (o, c = 200) => { res.writeHead(c, { 'content-type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(o)); };
       try {
-        const b = req.method === 'POST' ? JSON.parse(await readRaw(req, 2e5) || '{}') : { key: u.searchParams.get('key') };
+        const b = req.method === 'POST' ? JSON.parse(await readRaw(req, 2e5) || '{}') : { key: req.headers['x-key'] || u.searchParams.get('key') };   // ключ краще в заголовку x-key — адреса потрапляє в журнали
         if (!VKEY_VIDEO || b.key !== VKEY_VIDEO) return out({ ok: false, err: 'невірний ключ (VIDEO_KEY)' }, 403);
         if (p === '/api/ext/unknown') return out({ ok: true, items: Object.values(QLOG).filter(e => !userResolved(e) && Date.now() - e.last < 30 * 864e5)
           .sort((a, c) => c.posts.length - a.posts.length).slice(0, 80)
@@ -2612,10 +2625,9 @@ let flushing = false;
 process.on('SIGTERM', async () => {   // Render зупиняє/присипляє сервіс — спершу зберегти все знайдене й вивчене
   if (flushing) return; flushing = true; log('зупинка: зберігаю кеші');
   TG.gen = -1;   // зупинити цикл звірки
-  const cli = TG.client; try { if (cli) await Promise.race([cli.disconnect(), new Promise(r => setTimeout(r, 2000))]); } catch { }   // сесію відпускаємо одразу — новий процес не конфліктує
-  try { if (cli) await Promise.race([cli.connect(), new Promise(r => setTimeout(r, 4000))]); } catch { }   // коротко — лише щоб дописати кеші
-  try { await Promise.race([Promise.allSettled([geoSave(), qSave(), writeCache(LFILE, LEARN), histSave(), rSave(), writeCache(SFILE, SUBS), writeCache(FFILE, FEED)]), new Promise(r => setTimeout(r, 15000))]); } catch { }
-  try { if (TG.client) await Promise.race([TG.client.disconnect(), new Promise(r => setTimeout(r, 3000))]); } catch { }
+  setTimeout(() => process.exit(0), 11000);   // що б не сталося — звільнити сесію вчасно
+  try { await Promise.race([Promise.allSettled([geoSave(), qSave(), writeCache(LFILE, LEARN), histSave(), rSave(), writeCache(SFILE, SUBS), writeCache(FFILE, FEED)]), new Promise(r => setTimeout(r, 8000))]); } catch { }   // не більше 8 с — новий процес стартує Telegram через 20 с
+  try { if (TG.client) await Promise.race([TG.client.disconnect(), new Promise(r => setTimeout(r, 2000))]); } catch { }
   process.exit(0);
 });
 process.on('uncaughtException', e => log('ПОМИЛКА', e && e.stack ? e.stack.split('\n').slice(0, 3).join(' | ') : String(e)));

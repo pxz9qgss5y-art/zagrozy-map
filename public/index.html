@@ -661,8 +661,9 @@ body.night{--night:1}
 (function(){let shown=false;
  const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
  const TN={fpv:'FPV',drone:'Шахед',molniya:'Молнія',lancet:'Ланцет',orlan:'Орлан',zala:'ZALA',supercam:'Supercam',mavic:'Мавік/скиди',uav:'БпЛА',recon:'Розвідник',missile:'Ракета',kab:'КАБ',arty:'Артобстріл',other:'Загроза'};
- const hmk=t=>new Date(t).toLocaleTimeString('uk-UA',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Kyiv'});
- async function draw(){if(window.__mapOK){const b=document.getElementById('nomap');if(b)b.remove();clearInterval(iv);return}let box=document.getElementById('nomap');if(!box){box=document.createElement('div');box.id='nomap';box.style.cssText='position:fixed;inset:0;z-index:99999;background:#0b0f17;color:#e8ecf3;font:16px system-ui,sans-serif;padding:18px;overflow:auto';document.body.appendChild(box)}
+ const tz=(()=>{try{new Intl.DateTimeFormat('en',{timeZone:'Europe/Kyiv'});return 'Europe/Kyiv'}catch{return 'Europe/Kiev'}})();
+ const hmk=t=>{try{return new Date(t).toLocaleTimeString('uk-UA',{hour:'2-digit',minute:'2-digit',timeZone:tz})}catch{return new Date(t).toTimeString().slice(0,5)}};
+ async function draw(){if(window.__mapOK){const b=document.getElementById('nomap');if(b)b.remove();clearInterval(iv);return}let box=document.getElementById('nomap');if(!box){box=document.createElement('div');box.id='nomap';box.style.cssText='position:fixed;inset:0;z-index:99999;background:#0b0f17;color:#e8ecf3;font:16px system-ui,sans-serif;padding:18px;overflow:auto';box.innerHTML='<h2 style="margin:0 0 6px">Нікопольщина — загрози</h2><p style="color:#ffb020">Карта не завантажилась. Отримую список загроз…</p>';document.body.appendChild(box)}
   const get=u=>Promise.race([fetch(u,{cache:'no-store'}).then(r=>r.ok?r.json():null),new Promise(r=>setTimeout(()=>r(null),12000))]).catch(()=>null);
   const [ev,st]=await Promise.all([get('api/events'),get('api/status')]);
   const healthy=st&&st.health&&st.health.ok&&st.channels&&st.channels.length;   /* сервер щойно прокинувся або канали не читаються — це не «спокійно» */
@@ -1307,21 +1308,21 @@ function drawLevel(){
  for(const pl of P.places)for(const e of act){if(!e.pts.length)continue;const d=km(pl,e.pts[e.pts.length-1]);
   if(d<=pl.r){plHot.add(pl.n);if(!plMsg){plMsg=`${(T[e.type]||T.other).n} за ${fmtKm(d)} від «${pl.n}»`;plGo=e.id}}}
  drawPlaces(plHot);
- let lv=1,txt,title,go=null;
+ let lv=1,txt,title,goT=null;
  const hid=hiddenAct();
- if(!act.length&&hid.length){lv=2;title='ПРИХОВАНО';txt=`Вимкнено фільтром: ${hid.length} ${plural(hid.length,'загроза','загрози','загроз')}`;go='__all'}
+ if(!act.length&&hid.length){lv=2;title='ПРИХОВАНО';txt=`Вимкнено фільтром: ${hid.length} ${plural(hid.length,'загроза','загрози','загроз')}`;goT='__all'}
  else if(!act.length&&!dataFresh()){lv=2;title='НЕМАЄ ДАНИХ';txt=lastOk?'Остання перевірка о '+hm(lastOk)+' — це не означає, що загроз немає':'Карта ще не отримала дані — це не означає, що загроз немає'}
  else if(!act.length){title='СПОКІЙНО';txt=me?'Поруч загроз немає':'Загроз не зафіксовано'}
- else if(plMsg&&!(me&&near[0]&&near[0].d<=3)){lv=3;title='НЕБЕЗПЕКА';txt=plMsg;go=plGo}
+ else if(plMsg&&!(me&&near[0]&&near[0].d<=3)){lv=3;title='НЕБЕЗПЕКА';txt=plMsg;goT=plGo}
  else if(me&&near[0]&&(near[0].d<=3||toMe)){lv=3;title='НЕБЕЗПЕКА';const x=toMe||near[0],t=T[x.e.type]||T.other;
-  txt=toMe?`${t.n} рухається у ваш бік · ~${Math.max(1,Math.round(toMe.pr.toMe.eta))} хв`:`${t.n} за ${fmtKm(x.d)} від вас`;go=x.e.id}
+  txt=toMe?`${t.n} рухається у ваш бік · ~${Math.max(1,Math.round(toMe.pr.toMe.eta))} хв`:`${t.n} за ${fmtKm(x.d)} від вас`;goT=x.e.id}
  else{lv=2;title='УВАГА';const n=thrN(act);
-  txt=near[0]?`${n} ${plural(n,'загроза','загрози','загроз')} · найближча ${near[0].d<1?fmtKm(near[0].d):Math.round(near[0].d)+' км'}`:`${n} ${plural(n,'загроза','загрози','загроз')} у районі`;go=(near[0]&&near[0].e.id)||act[0].id}
- if(REPLAY){const n=thrN(act);lv=n?2:1;title='ПЕРЕГЛЯД';txt=`${new Date(RT).toLocaleString('uk-UA',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',timeZone:TZ})} · ${n?n+' '+plural(n,'загроза','загрози','загроз')+' тоді':'тоді було тихо'}`;go=null}   // минуле не видаємо за «зараз»
+  txt=near[0]?`${n} ${plural(n,'загроза','загрози','загроз')} · найближча ${near[0].d<1?fmtKm(near[0].d):Math.round(near[0].d)+' км'}`:`${n} ${plural(n,'загроза','загрози','загроз')} у районі`;goT=(near[0]&&near[0].e.id)||act[0].id}
+ if(REPLAY){const n=thrN(act);lv=n?2:1;title='ПЕРЕГЛЯД';txt=`${new Date(RT).toLocaleString('uk-UA',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',timeZone:TZ})} · ${n?n+' '+plural(n,'загроза','загрози','загроз')+' тоді':'тоді було тихо'}`;goT=null}   // минуле не видаємо за «зараз»
  const el=$('#lvl'),was=el.className;el.className='glass l'+lv;
  $('#lvlI').innerHTML=lv===1?I.shield:lv===2?I.warn:I.alarm;$('#lvlT').textContent=title;$('#lvlD').textContent=txt;
- const b=$('#lvlB');b.style.display=go?'':'none';b.textContent=go==='__all'?'Увімкнути':'Показати';
- b.onclick=()=>{if(go==='__all'){for(const e of hiddenAct()){P.on[e.type]=true;delete P.hidden[e.id]}save();if(hiddenAct().length){msgT('Решту загроз приховують фільтри (канали, громади, радіус…) — їх можна вимкнути тут');try{go('lay');drawLayers()}catch{}}document.querySelectorAll('.chip').forEach(c=>c.classList.toggle('off',P.on[c.dataset.k]===false));drawAll(true);pushSync()}else openDetail(go)};
+ const b=$('#lvlB');b.style.display=goT?'':'none';b.textContent=goT==='__all'?'Увімкнути':'Показати';
+ b.onclick=()=>{if(goT==='__all'){for(const e of hiddenAct()){P.on[e.type]=true;delete P.hidden[e.id]}save();if(hiddenAct().length){msgT('Решту загроз приховують фільтри (канали, громади, радіус…) — їх можна вимкнути тут');try{go('lay');drawLayers()}catch{}}document.querySelectorAll('.chip').forEach(c=>c.classList.toggle('off',P.on[c.dataset.k]===false));drawAll(true);pushSync()}else openDetail(goT)};
  if(lv===3&&!was.includes('l3')){const f=$('#flash');f.classList.add('on');setTimeout(()=>f.classList.remove('on'),900)}
 }
 
@@ -1643,7 +1644,7 @@ const IOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='M
 const standalone=()=>navigator.standalone||matchMedia('(display-mode: standalone)').matches;
 const pushOK=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
 const u8=s=>{const b=atob(s.replace(/-/g,'+').replace(/_/g,'/')+'==='.slice((s.length+3)%4));return Uint8Array.from(b,c=>c.charCodeAt(0))};
-const swReady=()=>Promise.race([navigator.serviceWorker.ready,new Promise((_,no)=>setTimeout(()=>no(new Error('фонова частина сторінки не запустилась (приватний режим?)')),4000))]);
+const swReady=()=>Promise.race([navigator.serviceWorker.ready,new Promise((_,no)=>setTimeout(()=>no(new Error('фонова частина сторінки не запустилась (приватний режим?)')),10000))]);
 async function curSub(){try{const r=await swReady();return await r.pushManager.getSubscription()}catch{return null}}
 async function pushUI(){const st=$('#pushSt'),on=$('#pushOn'),te=$('#pushTest');if(!st)return;
  if(window.ZagrozyApp&&document.documentElement.classList.contains('app')){st.className='pst ok';st.textContent='Сповіщення надсилає сам додаток — навіть коли він згорнутий. Радіус і гучний сигнал — у налаштуваннях додатка.';on.textContent='⚙ Налаштування додатка';on.onclick=()=>{try{ZagrozyApp.settings()}catch{}};if(te)te.style.display='none';return}
@@ -1713,7 +1714,7 @@ function tip(text){const el=$('#toast');el.dataset.eid='';el.innerHTML=`<span cl
 function toast(e,title){const t=T[e.type]||T.other,last=e.pts[e.pts.length-1],el=$('#toast');
  if(muted.has(e.id)&&Date.now()-muted.get(e.id)<10*60000&&title!=='Нова загроза')return;el.dataset.eid=e.id;
  el.innerHTML=`<span class="badge" style="--c:${t.c}">${svgT(t)}</span><span><b>${title}: ${t.n}${e.count>1?' ×'+e.count:''}</b><small>${esc(last?last.label:'місце не вказано')}${me&&last?' · '+fmtKm(km(me,last)):''}</small></span>${TX}`;
- el.onclick=()=>{if(el.dataset.swiped)return;hideToast();if(REPLAY){try{tlLive()}catch{}setTimeout(()=>openDetail(e.id),300)}else openDetail(e.id)};el.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(()=>el.classList.remove('show'),6500)}
+ el.onclick=()=>{if(el.dataset.swiped)return;hideToast();if(REPLAY){try{tlLive();tlShow(false)}catch{}setTimeout(()=>openDetail(e.id),300)}else openDetail(e.id)};el.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(()=>el.classList.remove('show'),6500)}
 function beep(lv){if(!ac)return;try{if(ac.state!=='running')ac.resume();const t0=ac.currentTime,seq=lv>=3?[[0,988],[.14,1319],[.28,988],[.42,1319]]:[[0,880],[.18,1175],[.36,1480]];
  seq.forEach(([d,f])=>{const o=ac.createOscillator(),g=ac.createGain();o.type=lv>=3?'square':'sine';o.frequency.value=f;
  g.gain.setValueAtTime(.0001,t0+d);g.gain.exponentialRampToValueAtTime(lv>=3?.14:.3,t0+d+.02);g.gain.exponentialRampToValueAtTime(.0001,t0+d+.13);o.connect(g).connect(ac.destination);o.start(t0+d);o.stop(t0+d+.15)})}catch{}}
@@ -1949,7 +1950,7 @@ async function openSum(cal){await Promise.all([loadRP(true),loadTH()]);const now
 const shelL=L.layerGroup().addTo(map);
 async function openShelter(){if(!me){msgT('Увімкніть «моє місце» (кнопка ⌖), щоб знайти укриття поруч');try{$('#meBtn').click()}catch{}return}
  $('#shB').innerHTML='<h3>Укриття поруч</h3><p><small>Шукаю в OpenStreetMap…</small></p>';$('#sh').classList.add('show');
- const q=`[out:json][timeout:20];(nwr["amenity"="shelter"]["shelter_type"~"^(bomb_shelter|basement)$"](around:3000,${me.lat},${me.lon});nwr["shelter_type"="bomb_shelter"](around:3000,${me.lat},${me.lon});nwr["building"="bunker"](around:3000,${me.lat},${me.lon});nwr["emergency"="shelter"](around:3000,${me.lat},${me.lon}););out center 40;`;
+ const q=`[out:json][timeout:20];(nwr["amenity"="shelter"]["shelter_type"~"^(bomb_shelter|basement)$"](around:3000,${me.lat},${me.lon});nwr["amenity"="shelter"][!"shelter_type"]["name"~"[Уу]крит|[Сс]ховищ|[Бб]омбосхов"](around:3000,${me.lat},${me.lon});nwr["shelter_type"="bomb_shelter"](around:3000,${me.lat},${me.lon});nwr["building"="bunker"](around:3000,${me.lat},${me.lon});nwr["emergency"="shelter"](around:3000,${me.lat},${me.lon}););out center 40;`;
  let list=[];try{const r=await fetch('https://overpass-api.de/api/interpreter',{signal:TO(25000),method:'POST',body:'data='+encodeURIComponent(q),headers:{'content-type':'application/x-www-form-urlencoded'}});const j=await r.json();
   list=(j.elements||[]).map(x=>({lat:x.lat??(x.center&&x.center.lat),lon:x.lon??(x.center&&x.center.lon),n:(x.tags&&(x.tags.name||x.tags['addr:street']&&(x.tags['addr:street']+' '+(x.tags['addr:housenumber']||''))))||'Укриття',bomb:x.tags&&(x.tags.shelter_type==='bomb_shelter'||x.tags.building==='bunker')})).filter(x=>x.lat!=null)}catch{}
  list.forEach(x=>x.d=km(me,x));list.sort((a,b)=>(b.bomb-a.bomb)||(a.d-b.d));list=list.slice(0,6);shelL.clearLayers();   /* сховища першими, далі — за відстанню */
@@ -2051,7 +2052,7 @@ map.on('moveend',()=>{try{drawGrid()}catch{}});
 let shelCacheK='';
 let shelErr=0,shelErrN=0;
 async function shelLayer(){if(!P.shel){if(!$('#sh').classList.contains('show'))shelL.clearLayers();return}if(!me)return;const k=me.lat.toFixed(2)+','+me.lon.toFixed(2);if(k===shelCacheK)return;if(Date.now()-shelErr<Math.min(30,2**shelErrN)*60000)return;shelCacheK=k;
- const q=`[out:json][timeout:20];(nwr["amenity"="shelter"]["shelter_type"~"^(bomb_shelter|basement)$"](around:3000,${me.lat},${me.lon});nwr["shelter_type"="bomb_shelter"](around:3000,${me.lat},${me.lon});nwr["building"="bunker"](around:3000,${me.lat},${me.lon});nwr["emergency"="shelter"](around:3000,${me.lat},${me.lon}););out center 60;`;
+ const q=`[out:json][timeout:20];(nwr["amenity"="shelter"]["shelter_type"~"^(bomb_shelter|basement)$"](around:3000,${me.lat},${me.lon});nwr["amenity"="shelter"][!"shelter_type"]["name"~"[Уу]крит|[Сс]ховищ|[Бб]омбосхов"](around:3000,${me.lat},${me.lon});nwr["shelter_type"="bomb_shelter"](around:3000,${me.lat},${me.lon});nwr["building"="bunker"](around:3000,${me.lat},${me.lon});nwr["emergency"="shelter"](around:3000,${me.lat},${me.lon}););out center 60;`;
  try{const r=await fetch('https://overpass-api.de/api/interpreter',{signal:TO(25000),method:'POST',body:'data='+encodeURIComponent(q),headers:{'content-type':'application/x-www-form-urlencoded'}});const j=await r.json();shelL.clearLayers();
   for(const x of j.elements||[]){const la=x.lat??(x.center&&x.center.lat),lo=x.lon??(x.center&&x.center.lon);if(la==null)continue;
    L.marker([la,lo],{icon:L.divIcon({className:'',html:'<div class="shm">🛡</div>',iconSize:[28,28],iconAnchor:[14,14]})}).bindTooltip(esc((x.tags&&x.tags.name)||'Укриття')+' · '+fmtKm(km(me,{lat:la,lon:lo})),{direction:'top'}).addTo(shelL)}shelErrN=0}catch{shelCacheK='';shelErr=Date.now();shelErrN++}}   // після помилки — пауза 2, 4, 8… хв, а не запит кожні 5 с
