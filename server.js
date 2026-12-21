@@ -236,6 +236,14 @@ function compile(g) {
   for (const [name, v] of Object.entries(loc.fallback || {}))   // якщо OSM недоступний — хоча б великі міста
     if (!places.some(p => p.n.some(x => norm(x) === norm(name))))
       places.push({ kind: 'place', name, n: [name], lat: v[0], lon: v[1], r: 4, res: [makeRe(name)].filter(Boolean), amb: false });
+  // ручне уточнення координат села (OSM ставить точку не там): «Іллінка»: [47.58, 34.65] — пересуваємо найближче село з такою назвою (≤ 10 км),
+  // однойменні села деінде не чіпаємо
+  for (const [name, v] of Object.entries(loc.placeFix || {})) {
+    if (!Array.isArray(v) || v.length < 2) continue; const q = { lat: +v[0], lon: +v[1] }, nn = norm(name);
+    const c = places.filter(p => p.n.some(x => norm(x) === nn)).sort((a, b) => km(a, q) - km(b, q))[0];
+    if (c && km(c, q) <= 10) { c.lat = q.lat; c.lon = q.lon; c.fixed = true; }
+    else places.push({ kind: 'place', name, n: [name], lat: q.lat, lon: q.lon, r: 1, res: [makeRe(name)].filter(Boolean), amb: AMB.has(nn), fixed: true });
+  }
   for (const [name, townName] of Object.entries(loc.near || {})) {
     const nn = norm(name), tn = norm(townName);
     const town = places.find(p => p.r >= 3 && p.n.some(x => norm(x) === tn));
