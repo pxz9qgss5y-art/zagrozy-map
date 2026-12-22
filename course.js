@@ -490,6 +490,15 @@ function predictOne(model, ty, hist, label, recent, ev) {
 // Шлях попереднього курсу: кілька кроків, кожен наступний — з урахуванням попереднього, доки впевненість достатня і не вийшли за межу.
 const APPROX_KM = { 0: 2, 1: 0.5, 2: 1 };   // «Орієнтовно»: коротко за напрямком, далі кружляння
 const STEP = { 0: 2.5, 1: 0.6, 2: 1.2 }, MAXKM = { 0: 10, 1: 2.5, 2: 4 }, VTYP = { 0: 165, 1: 55, 2: 80 };
+// «Орієнтовно» далі тим самим курсом за двома останніми точками — для шахедів, коли поруч немає «хвилі»: щоб жодна ціль із маршрутом
+// не лишалась без напрямку. На історії 2026 для шахедів це не гірше за мережу (65° проти 82°), тому лише «Орієнтовно» і коротко.
+function kinOf(model, g, hist, last) {
+  if (!hist || hist.length < 2) return null; const a = hist[hist.length - 2], b = hist[hist.length - 1];
+  if (km(a, b) < 0.3) return null; const br = brg(a, b), cur = dest({ lat: last.lat, lon: last.lon }, br, APPROX_KM[g]);
+  const out = { src: 'kin', approx: true, path: [[+last.lat.toFixed(5), +last.lon.toFixed(5)], [+cur.lat.toFixed(5), +cur.lon.toFixed(5)]], conf: null, brg: Math.round(br), at: last.t };
+  if (model.v && model.v[g]) out.v = model.v[g];
+  return out;
+}
 function courseOf(model, ty, pts, o = {}) {
   if (!model || !pts || !pts.length) return null;
   // 1) наступне місце від ранжувальника: якщо такі прогнози справджувались щонайменше в половині випадків — рух прямо туди
@@ -509,7 +518,7 @@ function courseOf(model, ty, pts, o = {}) {
   const la0 = normLabel(last.label), st0 = stratum(la0), r0 = predictOne(model, ty, hist, last.label, o.recent, o.ev);
   if (model.trustG && !model.trustG[g]) {   // мережа для цього типу не краща за «далі тим самим курсом» (шахеди): лише «хвиля»
     // куди щойно полетіли інші цілі цього типу поруч — на історії 2026 для шахедів 47–65% проти 29–37% у мережі
-    if (!r0.rf || r0.rf.n < 2 || r0.rf.brg == null) return null;
+    if (!r0.rf || r0.rf.n < 2 || r0.rf.brg == null) return g === 0 ? kinOf(model, g, hist, last) : null;   // FPV без «хвилі» — без курсу: інерція в них частіше відводила від наступного місця
     const cur = dest({ lat: last.lat, lon: last.lon }, r0.rf.brg, APPROX_KM[g]), path = [[+last.lat.toFixed(5), +last.lon.toFixed(5)], [+cur.lat.toFixed(5), +cur.lon.toFixed(5)]];
     const out = { src: 'wave', approx: true, path, conf: null, brg: Math.round(r0.rf.brg), wave: r0.rf.n, at: last.t };
     if (model.v && model.v[g]) out.v = model.v[g];

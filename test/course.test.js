@@ -304,3 +304,15 @@ test('рух до місця — за тим самим правилом ниж�
   const r = C.pctRule({ ...m({ shown: 1845, shownHit: 97 }), trustG: [false, true, false], stat: { places: pl({ shown: 1845, shownHit: 97 }), shownG: [0, 1, 2].map(() => ({ byStratum: [{ n: 60, hit: 80 }, { n: 334, hit: 97 }] })) } });
   assert.deepStrictEqual(r.pct[1], [false, true]); assert.strictEqual(r.course[1][0], 68); assert.ok(r.move[1][1] >= 95);
 });
+
+test('шахед №144 (22.12, 23:41–23:47): без «хвилі» все одно має курс «Орієнтовно» за останніми точками, коротко', () => {
+  const pts = [{"lat":47.65933758629174,"lon":34.49644804927216,"t":1797975660150,"label":"траса на Дніпро","acc":"траса"},{"lat":47.66427,"lon":34.35485,"t":1797975780200,"label":"Південне","acc":"село"},{"lat":47.6201451,"lon":34.3635818,"t":1797975840250,"label":"НЗФ, Нікополь","acc":"точка"},{"lat":47.59695,"lon":34.23902,"t":1797975900300,"label":"Олексіївка","acc":"село"},{"lat":47.61586,"lon":34.13652,"t":1797975960350,"label":"Чортомлик","acc":"місто"},{"lat":47.60938,"lon":34.08179,"t":1797976020400,"label":"Красне","acc":"місцевість"},{"lat":47.61481,"lon":34.0339,"t":1797976020450,"label":"Гранітне","acc":"село"}];
+  const m = C.trainModel(C.samplesFrom(world(60)), box); m.trustG = [false, true, false];
+  const c = C.courseOf(m, 'drone', pts, { recent: [] });
+  assert.ok(c && c.approx === true && (c.src === 'kin' || c.src === 'wave'), JSON.stringify(c));
+  const end = { lat: c.path[1][0], lon: c.path[1][1] }, L = pts[pts.length - 1];
+  assert.ok(C.km(L, end) <= 2.01, 'шлях «Орієнтовно» для шахеда — не довше 2 км');
+  if (c.src === 'kin') assert.ok(C.angD(c.brg, C.brg(pts[pts.length - 2], L)) <= 1, 'напрямок — за двома останніми точками');
+  // одна точка — курсу немає (значок рухається від ЛБЗ і кружляє, але не стоїть)
+  assert.strictEqual(C.courseOf(m, 'drone', pts.slice(0, 1), { recent: [] }), null);
+});

@@ -99,3 +99,14 @@ test('жодна ціль не стоїть: шахед без курсу, пе�
   }
   assert.equal(motion()({ id: 'z', type: 'arty', scatter: true, pts: STR, ...ex }), null);
 });
+test('шахед №144: за часом дописів ~400 км/год, але після останньої точки значок летить не швидше 180 км/год і кружляє широко', () => {
+  const H = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8'), cut = (a, b) => { const i = H.indexOf(a), j = H.indexOf(b, i); return H.slice(i, j); };
+  const ctx = vm.createContext({ console, Date: FakeDate, REPLAY: false, P: { est: true }, FRONTD: null, reduce: false, shortPl: s => s, predict: () => null, speedOf: () => 400 });
+  vm.runInContext(cut('const PRED={', '}};') + '}};\n' + cut('const R=Math.PI/180,km=', 'const fmtKm') + cut('const llp=', 'function animateMove') + cut('const EST=new Map()', 'function motStart(e)'), ctx);
+  const P = [[47.659, 34.496, 0], [47.664, 34.355, 2], [47.620, 34.364, 3], [47.597, 34.239, 4], [47.616, 34.137, 5], [47.609, 34.082, 6], [47.615, 34.034, 6]].map(([lat, lon, m], i) => ({ lat, lon, t: t0 + m * 60000, label: 'p' + i, acc: 'село' }));
+  clock.t = t0 + 6.5 * 60000;
+  const e = { id: 's144', type: 'drone', status: 'active', pts: P, exp: t0 + 60 * 60000, course: { src: 'kin', approx: true, path: [[47.615, 34.034], [47.618, 34.008]], brg: 280 } };
+  const g = ctx.motOf(e); assert.ok(g && g.v <= 180, 'швидкість руху ' + (g && g.v));
+  const at = s => ctx.motPos(g, clock.t + s * 1000).p;
+  for (const s of [120, 300, 900]) { const d = dist(at(s), at(s + 10)); assert.ok(d > 0.02 && d <= 180 / 360 + 0.02, 'через ' + s + ' с за 10 с пролетів ' + d.toFixed(3) + ' км'); }
+});
