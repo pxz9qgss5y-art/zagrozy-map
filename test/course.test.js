@@ -179,3 +179,26 @@ test('самонавчання: стару версію перевіряють �
   const back = C.deserialize(JSON.parse(JSON.stringify(C.serialize(m))));
   assert.equal(back.lastT, m.lastT, 'час останнього перельоту зберігається між перезапусками');
 });
+
+test('дві точки з одного допису («навпроти: X» і саме X) — не переліт і не вчать мережу', () => {
+  const t = Date.UTC(2026, 11, 1, 6, 0);
+  const e = { id: 'x', type: 'drone', pts: [
+    { lat: 47.50, lon: 34.30, t, label: 'Мирівська СТГ — над водосховищем навпроти: Вищетарасівка', acc: 'водосховище' },
+    { lat: 47.56, lon: 34.33, t: t + 200, label: 'Вищетарасівка', acc: 'село' },
+    { lat: 47.62, lon: 34.36, t: t + 6 * 60000, label: 'Томаківка', acc: 'село' }] };
+  const S = Object.values(C.samplesFrom([e]));
+  assert.equal(S.length, 1, JSON.stringify(S.map(s => s.la + '>' + s.lb)));
+  assert.equal(S[0].lb, C.normLabel('Томаківка'));
+  assert.ok(C.samePost({ t, y: [0, 0, t + 200] }) && !C.samePost(S[0]));
+});
+
+test('рух до місця вмикається лише там, де на перевірці справджувався щонайменше в половині випадків', () => {
+  const m = C.trainModel(C.samplesFrom(world(60)), box);
+  assert.ok(Array.isArray(m.moveP) && m.moveP.length === 3, JSON.stringify(m.moveP));
+  (m.stat.places || []).forEach((e, g) => { if (m.moveP[g]) assert.ok(e.rk.shownHit >= 50, JSON.stringify(e)); });
+  const back = C.deserialize(JSON.parse(JSON.stringify(C.serialize(m))));
+  assert.deepEqual(back.moveP, m.moveP);
+  const off = { ...m, moveP: [false, false, false] }, e = fpv(rnd(5), 700);
+  const c = C.courseOf(off, 'fpv', e.pts.slice(0, 2));
+  assert.ok(!c || c.src !== 'place', 'без дозволу значок до місця не летить: ' + JSON.stringify(c && c.src));
+});

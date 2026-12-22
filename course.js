@@ -154,6 +154,9 @@ function calib(cal, raw) { if (!cal || !cal.length) return raw; let p = cal[0].p
 // ---------- Навчальні приклади з журналу цілей ----------
 // Кожен приклад: тип, до 3 точок історії, куди ціль справді полетіла далі (наступна точка з каналу).
 // Ключ — за змістом (тип, місце, хвилина): той самий переліт, прочитаний удруге (після перезапуску, з дзеркала), не дублюється.
+// Точки, між якими менше 30 с, прийшли з одного допису (сервер розбирає «над водосховищем навпроти: X» на дві точки).
+// Такий «переліт» мережа вгадує завжди (назва вже в тексті), тож він лише прикрашав би точність і навчання.
+const SAME_POST_MS = 30000, samePost = s => !!(s && s.y && s.y[2] - s.t < SAME_POST_MS);
 function samplesFrom(events) {
   const out = {};
   for (const e of events) {
@@ -163,6 +166,7 @@ function samplesFrom(events) {
     for (let i = 0; i + 1 < ps.length; i++) {
       const a = ps[i], b = ps[i + 1], d = km(a, b), dt = (b.t - a.t) / 60000;
       if (d < 0.3 || d > hop || dt < 0 || dt > gap) continue;
+      if (b.t - a.t < SAME_POST_MS) continue;   // обидві точки з одного допису («навпроти: X» і саме X) — це не переліт, а повтор назви
       const h = [a];
       for (let j = i - 1; j >= 0 && h.length < 3; j--) { const q = ps[j], n = h[0]; if ((n.t - q.t) / 60000 > gap || km(q, n) > hop) break; if (km(q, n) < 0.1) continue; h.unshift(q); }
       const key = e.type + '|' + a.label + '|' + Math.round(a.t / 60000) + '>' + b.label + '|' + Math.round(b.t / 60000);
@@ -365,11 +369,14 @@ function* trainPlacesSteps(all, o, stat) {
   const pc = e => e.n ? { n: e.n, top1: Math.round(e.t1 / e.n * 100), top3: Math.round(e.t3 / e.n * 100), area3km: Math.round(e.a3 / e.n * 100), shown: e.sh, shownHit: e.sh ? Math.round(e.shHit / e.sh * 100) : null } : { n: 0 };
   const placeEv = E.map(e => ({ rk: pc(e.rk), cnt: pc(e.cnt) }));
   const trustP = placeEv.map(e => e.rk.n >= 20 && e.rk.top3 >= e.cnt.top3 - 2 && e.rk.top1 >= e.cnt.top1 - 2);
-  if (stat) { stat.places = placeEv; stat.trustP = trustP; }
-  if (o.noFinal) return { X: X0, R: R0, rcal, trustP };
+  // рух значка до місця — лише для типу, де на відкладених перельотах показаний рух справджувався щонайменше в половині випадків
+  // (на історії 2026 для шахедів — 29%, тож для них значок до місця не летить)
+  const moveP = placeEv.map((e, g) => trustP[g] && e.rk.shown >= 15 && e.rk.shownHit >= PLACE_MIN * 100);
+  if (stat) { stat.places = placeEv; stat.trustP = trustP; stat.moveP = moveP; }
+  if (o.noFinal) return { X: X0, R: R0, rcal, trustP, moveP };
   const X = placeCtx(all), R = newRanker(3);
   yield* trainRanker(R, items(X, all.slice(-6000), true).filter(x => x.y >= 0));
-  return { X, R, rcal, trustP };
+  return { X, R, rcal, trustP, moveP };
 }
 // наступні місця для живої цілі: [{lb, lat, lon, p (відкалібрована)}]
 function placesOf(model, ty, pts, o = {}) {
@@ -410,7 +417,7 @@ function courseOf(model, ty, pts, o = {}) {
   // 1) наступне місце від ранжувальника: якщо такі прогнози справджувались щонайменше в половині випадків — рух прямо туди
   let pl = null; try { pl = placesOf(model, ty, pts, o); } catch { }
   const g0 = GROUP(ty), L0 = pts[pts.length - 1];
-  if (pl && pl[0] && pl[0].p >= PLACE_MIN && pl[0].d >= 0.2 && pl[0].d <= HOP[g0][0]) {
+  if (pl && pl[0] && (!model.moveP || model.moveP[g0]) && pl[0].p >= PLACE_MIN && pl[0].d >= 0.2 && pl[0].d <= HOP[g0][0]) {
     const out = { src: 'place', path: [[+L0.lat.toFixed(5), +L0.lon.toFixed(5)], [pl[0].lat, pl[0].lon]], conf: pl[0].p, brg: Math.round(brg(L0, pl[0])), next: pl, at: L0.t };
     if (model.v && model.v[g0]) out.v = model.v[g0];
     if (pl[1] && pl[1].raw >= 0.2 && angD(brg(L0, pl[1]), out.brg) >= 30) out.alt = { path: [out.path[0], [pl[1].lat, pl[1].lon]], conf: pl[1].raw };
@@ -451,14 +458,14 @@ function serialize(m) {
   const nets = !m.net ? [] : (m.net.ens || [m.net]).map(n => n.L.map(l => ({ n: l.n, m: l.m, W: Array.from(l.W, x => +x.toFixed(5)), b: Array.from(l.b, x => +x.toFixed(5)) })));
   const R = m.R ? { H: m.R.H, W1: Array.from(m.R.W1, x => +x.toFixed(5)), b1: Array.from(m.R.b1, x => +x.toFixed(5)), W2: Array.from(m.R.W2, x => +x.toFixed(5)), b2: m.R.b2 } : null;
   const X = m.X ? { T1: m.X.T1, T2: m.X.T2, P: m.X.P, D: m.X.D.map(d => Array.from(d)), tRef: m.X.tRef } : null;
-  return { v: 2, nin: NIN, rin: RIN, nets, trusted: m.trusted, trustG: m.trustG, stat: m.stat, dens: m.dens, box: m.box, T: m.T, alpha: m.alpha, cal: m.cal, vel: m.v, pm: m.pm, at: m.at || Date.now(), R, X, rcal: m.rcal, trustP: m.trustP, lastT: m.lastT || null };
+  return { v: 3, nin: NIN, rin: RIN, nets, trusted: m.trusted, trustG: m.trustG, stat: m.stat, dens: m.dens, box: m.box, T: m.T, alpha: m.alpha, cal: m.cal, vel: m.v, pm: m.pm, at: m.at || Date.now(), R, X, rcal: m.rcal, trustP: m.trustP, moveP: m.moveP || null, lastT: m.lastT || null };
 }
 function deserialize(o) {
-  if (!o || o.v !== 2 || o.nin !== NIN || o.rin !== RIN || !Array.isArray(o.nets)) return null;   // інша будова мережі — модель навчиться наново
+  if (!o || o.v !== 3 || o.nin !== NIN || o.rin !== RIN || !Array.isArray(o.nets)) return null;   // інша будова мережі або старі правила оцінки (v2 рахувала повтори з одного допису) — модель навчиться наново
   const ens = o.nets.map(L => ({ L: L.map(l => ({ n: l.n, m: l.m, W: Float64Array.from(l.W), b: Float64Array.from(l.b) })) }));
   const R = o.R ? { H: o.R.H, W1: Float64Array.from(o.R.W1), b1: Float64Array.from(o.R.b1), W2: Float64Array.from(o.R.W2), b2: o.R.b2 } : null;
   const X = o.X ? { T1: o.X.T1, T2: o.X.T2, P: o.X.P, Pl: o.X.P.map(x => Object.values(x)), D: o.X.D.map(d => Float64Array.from(d)), tRef: o.X.tRef } : null;
-  return { net: ens.length ? { ens } : null, trusted: o.trusted, trustG: o.trustG, stat: o.stat, dens: o.dens || {}, box: o.box, T: o.T || {}, alpha: o.alpha, cal: o.cal, v: o.vel, pm: o.pm, at: o.at, R, X, rcal: o.rcal, trustP: o.trustP, lastT: o.lastT || null };
+  return { net: ens.length ? { ens } : null, trusted: o.trusted, trustG: o.trustG, stat: o.stat, dens: o.dens || {}, box: o.box, T: o.T || {}, alpha: o.alpha, cal: o.cal, v: o.vel, pm: o.pm, at: o.at, R, X, rcal: o.rcal, trustP: o.trustP, moveP: o.moveP || null, lastT: o.lastT || null };
 }
 // Похибка вже наявної моделі на найновіших перельотах — щоб нова версія замінила стару лише тоді, коли вгадує не гірше.
 // o.after: рахувати лише перельоти, новіші за цей час (ті, яких стара модель ще не бачила), — інакше порівняння нечесне
@@ -550,3 +557,4 @@ function* trainRanker(R, items, o = {}) {   // items: [{cands, y (індекс �
   return R;
 }
 module.exports.placeCtx = placeCtx; module.exports.candidates = candidates; module.exports.newRanker = newRanker; module.exports.rankWith = rankWith; module.exports.trainRanker = trainRanker;
+module.exports.samePost = samePost; module.exports.SAME_POST_MS = SAME_POST_MS;

@@ -1,7 +1,7 @@
 'use strict';
 // Карта повітряних загроз — Нікопольщина (один або кілька Telegram-каналів).
 // Node 18+, без залежностей. Поруч мають лежати: channels.json, local.json, public/index.html
-const VERSION = '2026-12-22.35';   // версія файлу — видно в /debug і в налаштуваннях карти
+const VERSION = '2026-12-22.36';   // версія файлу — видно в /debug і в налаштуваннях карти
 const http = require('http'), fs = require('fs'), path = require('path');
 const DIR = __dirname, rd = f => JSON.parse(fs.readFileSync(path.join(DIR, f), 'utf8'));
 const cfg = rd('channels.json'), loc = rd('local.json');
@@ -2143,7 +2143,7 @@ const CFILE = path.join(DIR, 'course.json'), CMFILE = path.join(DIR, 'course-mod
 let CSMP = {}, cDirty = false, cModel = null, cBusy = false, cTrainedN = -1, cVer = 0, cRecent = [], cRecVer = 0; const cCache = new Map();
 // CBAD — перельоти, які адмін вилучив з навчання (хибно розпізнані); CLOG — живі прогнози та що справдилось; CHIST — версії мережі
 let CBAD = {}, CLOG = [], CHIST = [];
-function courseAdd(o) { let n = 0; for (const [k, v] of Object.entries(o || {})) if (v && v.h && v.y && !CSMP[k] && !CBAD[k]) { CSMP[k] = v; n++; }
+function courseAdd(o) { let n = 0; for (const [k, v] of Object.entries(o || {})) if (v && v.h && v.y && !CSMP[k] && !CBAD[k] && !CRS.samePost(v)) { CSMP[k] = v; n++; }   // повтори з одного допису не вчать
   const ks = Object.keys(CSMP); if (ks.length > C_MAX) ks.sort((a, b) => CSMP[a].t - CSMP[b].t).slice(0, ks.length - C_MAX).forEach(k => delete CSMP[k]);
   if (n) cDirty = true; return n; }
 // «хвиля»: перельоти за останні 2 год — щохвилини, щоб курс враховував, куди щойно полетіли попередні цілі
@@ -2165,10 +2165,10 @@ async function courseTrain(force) {
     const old = !cModel ? null : unseen >= 200 ? CRS.scoreOn(cModel, set, { after: cModel.lastT }) : CRS.heldOut(cModel);
     // не гірша: похибка напрямку не більша ніж на 2°, частка вгаданих наступних місць не менша ніж на 2 пункти
     const ok = !old || ((old.err == null || mine.err == null || !m.trusted || mine.err <= old.err + 2) && (old.p1 == null || mine.p1 == null || mine.p1 >= old.p1 - 2));
-    CHIST.unshift({ at: m.at, n: Object.keys(set).length, ok: !!ok, trusted: !!m.trusted, trustG: m.trustG, trustP: m.trustP, err: mine.err, hit: mine.hit, p1: mine.p1, oldErr: old && old.err, oldP1: old && old.p1, why: m.stat.why || '' });
+    CHIST.unshift({ at: m.at, n: Object.keys(set).length, ok: !!ok, trusted: !!m.trusted, trustG: m.trustG, trustP: m.trustP, moveP: m.moveP, err: mine.err, hit: mine.hit, p1: mine.p1, oldErr: old && old.err, oldP1: old && old.p1, why: m.stat.why || '' });
     CHIST = CHIST.slice(0, 30);
     if (ok) { cModel = m; cVer++; cCache.clear(); writeCache(CMFILE, { model: CRS.serialize(m), hist: CHIST }); }
-    log('курс: ' + (ok ? 'нова версія мережі' : 'нова версія гірша — лишається попередня') + ' · ' + JSON.stringify({ n: Object.keys(set).length, trusted: m.trusted, trustG: m.trustG, trustP: m.trustP, err: mine.err, hit: mine.hit, p1: mine.p1, unseen, old, why: m.stat.why }));
+    log('курс: ' + (ok ? 'нова версія мережі' : 'нова версія гірша — лишається попередня') + ' · ' + JSON.stringify({ n: Object.keys(set).length, trusted: m.trusted, trustG: m.trustG, trustP: m.trustP, moveP: m.moveP, err: mine.err, hit: mine.hit, p1: mine.p1, unseen, old, why: m.stat.why }));
   } catch (e) { log('курс: навчання', e.message); } finally { cBusy = false; }
 }
 CACHE_GET[CMFILE] = () => ({ model: CRS.serialize(cModel), hist: CHIST });
@@ -2180,7 +2180,7 @@ function courseLog(e, v) {
   const last = e.pts[e.pts.length - 1], prev = CPEND.get(e.id);
   if (prev && prev.t !== last.t) {   // прийшла нова точка — перевіряємо попередній прогноз
     const a = { lat: prev.lat, lon: prev.lon }, d = km(a, last);
-    if (d >= 0.3 && (last.t - prev.t) < 30 * 60000) {
+    if (d >= 0.3 && (last.t - prev.t) < 30 * 60000 && last.t - prev.t >= CRS.SAME_POST_MS) {
       const real = CRS.brg(a, last), err = Math.round(CRS.angD(prev.brg, real)), lbl = String(last.label || '');
       const top = prev.top || [], place = top.some(x => x.lb === CRS.normLabel(lbl) || km(x, last) < 1);
       Object.assign(prev, { real: Math.round(real), err, hit: err <= 34, place, next: lbl, nt: last.t, key: e.type + '|' + prev.label + '|' + Math.round(prev.t / 60000) + '>' + lbl + '|' + Math.round(last.t / 60000) });
