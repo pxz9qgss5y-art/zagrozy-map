@@ -202,3 +202,18 @@ test('рух до місця вмикається лише там, де на п�
   const c = C.courseOf(off, 'fpv', e.pts.slice(0, 2));
   assert.ok(!c || c.src !== 'place', 'без дозволу значок до місця не летить: ' + JSON.stringify(c && c.src));
 });
+
+test('нова FPV тими самими місцями після того, як попередня впала, — окрема ціль, а не повтор', () => {
+  const { load } = require('./harness');
+  const clock = { t: Date.UTC(2026, 11, 1, 7, 0) };
+  class FakeDate extends Date { constructor(...a) { if (a.length) super(...a); else super(clock.t); } static now() { return clock.t; } }
+  const T = load(undefined, { Date: FakeDate, exports: ['ingest', 'compile', 'eventsMerge'] });
+  T.compile({ admins: [], streets: [], pois: [], places: [
+    { name: 'Капулівка', n: ['Капулівка'], lat: 47.586, lon: 34.425, r: 3 },
+    { name: 'Покровське', n: ['Покровське'], lat: 47.62, lon: 34.38, r: 3 }] });
+  const t0 = Date.UTC(2026, 11, 1, 7, 0);   // 09:00 за Києвом
+  clock.t = t0 + 6 * 60000; T.ingest('ShoKudaNik', 1, t0, '🔴 Загроза FPV\n◻️ 09:00 Капулівка\n◻️ 09:03 Покровське\n🟢 09:05 Впав з детонацією', 'web');
+  clock.t = t0 + 13 * 60000; T.ingest('ShoKudaNik', 2, t0 + 10 * 60000, '🔴 Загроза FPV\n◻️ 09:10 Капулівка\n◻️ 09:12 Покровське', 'web');
+  const fpv = T.eventsMerge().filter(e => e.type === 'fpv' && !e.nopos);
+  assert.equal(fpv.length, 2, JSON.stringify(fpv.map(e => [e.id, e.status, e.pts.map(p => p.label)])));
+});

@@ -1,7 +1,7 @@
 'use strict';
 // Карта повітряних загроз — Нікопольщина (один або кілька Telegram-каналів).
 // Node 18+, без залежностей. Поруч мають лежати: channels.json, local.json, public/index.html
-const VERSION = '2026-12-22.38';   // версія файлу — видно в /debug і в налаштуваннях карти
+const VERSION = '2026-12-22.39';   // версія файлу — видно в /debug і в налаштуваннях карти
 const http = require('http'), fs = require('fs'), path = require('path');
 const DIR = __dirname, rd = f => JSON.parse(fs.readFileSync(path.join(DIR, f), 'utf8'));
 const cfg = rd('channels.json'), loc = rd('local.json');
@@ -2491,7 +2491,10 @@ function eventsMerge() {
   const covered = (a, b) => a.pts.length && a.pts.every(p => (['громада', 'місто', 'водосховище'].includes(p.acc) && b._txt.includes(nHM(p.t)) && b._txt.includes(nBL(p.label))) || b.pts.some(q => (BL(q.label) === BL(p.label) || km(p, q) < 0.3) && (Math.abs(q.t - p.t) < 120000 || (q.t >= p.t && q.t - p.t < 30 * 60000))));
   // «родовід»: оновлений допис каналу заміняє попередній — запам'ятовуємо, що це та сама ціль (інакше в журналі й підсумку одна ціль рахувалась десятки разів)
   const UF = new Map(), fnd = x => { while (UF.has(x) && UF.get(x) !== x) x = UF.get(x); return x; }, uni = (a, b) => { const ra = fnd(a), rb = fnd(b); if (ra !== rb) UF.set(ra, rb); };
-  const ev = ev0.filter(a => { if (a.nopos) return true; const b = ev0.find(b => b.src === a.src && b !== a && !b.nopos && pid(b) > pid(a) && sameKind(a.type, b.type) && covered(a, b)); if (b) { uni(a.id, b.id); return false; } return true; });
+  // Але ціль, яка вже завершилась («впав», «знешкоджено», «сигнал зник») до початку новішого допису, — це інша ціль, а не повтор:
+  // канал пише кожну FPV окремим дописом, і наступна часто летить тими самими місцями (на історії 2026 таких склеювань — тисячі).
+  const endedBefore = (a, b) => a.status === 'ended' && b.pts.length && a.t < b.pts[0].t - 60000;
+  const ev = ev0.filter(a => { if (a.nopos) return true; const b = ev0.find(b => b.src === a.src && b !== a && !b.nopos && pid(b) > pid(a) && sameKind(a.type, b.type) && !endedBefore(a, b) && covered(a, b)); if (b) { uni(a.id, b.id); return false; } return true; });
   const byRoot = new Map(); for (const t of ev0) { const r = fnd(t.id); if (!byRoot.has(r)) byRoot.set(r, []); byRoot.get(r).push(t.id); }
   const lineage = ids => [...new Set(ids.flatMap(x => byRoot.get(fnd(x)) || [x]))];
   const first = x => x.pts.length ? x.pts[0].t : x.t;

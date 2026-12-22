@@ -172,7 +172,12 @@ function calib(cal, raw) { if (cal && cal.a != null) { const q = Math.min(0.999,
 // Точки, між якими менше 30 с, прийшли з одного допису (сервер розбирає «над водосховищем навпроти: X» на дві точки).
 // Такий «переліт» мережа вгадує завжди (назва вже в тексті), тож він лише прикрашав би точність і навчання.
 const SAME_POST_MS = 30000, samePost = s => !!(s && s.y && s.y[2] - s.t < SAME_POST_MS);
-function samplesFrom(events) {
+// Ще два види хибних «перельотів», знайдені розбором промахів FPV над містом (з 100 промахів — 45):
+// наступна точка знову над водосховищем («від ЛБЗ…») — це вже новий виліт, а не продовження польоту;
+// і «переліт» швидший, ніж ціль може летіти (FPV понад 120 км/год) — це інша ціль, записана до тієї самої.
+const VMAX = { 0: 300, 1: 120, 2: 250 }, LAUNCH = /від ЛБЗ|над водосховищем/i;
+const isLaunch = p => p && (p.acc === 'водосховище' || LAUNCH.test(String(p.label || '')));
+function samplesFrom(events, o = {}) {
   const out = {};
   for (const e of events) {
     if (!e || !e.pts || e.pts.length < 2 || e.scatter || e.nopos || e.video || !LEARNS(e.type)) continue;
@@ -182,6 +187,10 @@ function samplesFrom(events) {
       const a = ps[i], b = ps[i + 1], d = km(a, b), dt = (b.t - a.t) / 60000;
       if (d < 0.3 || d > hop || dt < 0 || dt > gap) continue;
       if (b.t - a.t < SAME_POST_MS) continue;   // обидві точки з одного допису («навпроти: X» і саме X) — це не переліт, а повтор назви
+      if (o.clean !== false) {
+        if (isLaunch(b) && !isLaunch(a)) continue;                       // новий виліт
+        if (d / ((dt + 1) / 60) > VMAX[g]) continue;                       // інша ціль (час у дописах — до хвилини, тож +1 хв запасу)
+      }
       const h = [a];
       for (let j = i - 1; j >= 0 && h.length < 3; j--) { const q = ps[j], n = h[0]; if ((n.t - q.t) / 60000 > gap || km(q, n) > hop) break; if (km(q, n) < 0.1) continue; h.unshift(q); }
       const key = e.type + '|' + a.label + '|' + Math.round(a.t / 60000) + '>' + b.label + '|' + Math.round(b.t / 60000);
