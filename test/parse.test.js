@@ -56,3 +56,12 @@ test('Російські шаблони спрацьовують після norm
   assert.ok(!T.SKIP.test(T.norm('Шахед виходить на Марганець')), '«виходить» не має ховатись');
   assert.strictEqual(T.countOf(T.norm('2 Герані на Нікополь')), 2, '«2 Герані»');
 });
+
+test('«траса на Дніпро» — це Р73 від Придніпровського на північ, а не Марганець', () => {
+  for (const text of ['🔴 Загроза FPV\n🔺 06:39 FPV на трасі на Дніпро', '🔴 Загроза FPV\n🔺 06:39 FPV в районі траси Р73', '🔴 Загроза FPV\n🔺 06:39 Р-73']) {
+    const r = T.parsePost('test/r73-' + text.length, kyiv('2026-12-22 06:40'), text);
+    const p = (r.tracks || []).flatMap(t => t.pts || []).find(q => /траса на Дніпро/.test(q.label || ''));
+    assert.ok(p, 'немає точки «траса на Дніпро»\nрозбір: ' + JSON.stringify(r.dbg));
+    assert.ok(p.lat > 47.6 && p.lat < 47.76 && p.lon > 34.44 && p.lon < 34.6, 'точка не на Р73: ' + p.lat + ', ' + p.lon);
+  }
+});
