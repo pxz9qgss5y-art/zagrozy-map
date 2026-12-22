@@ -872,7 +872,7 @@ function wrap(id,opts){
    if(ev==='click')M.on('click',e=>{if(e._lglHit||W._lp)return;fn({latlng:{lat:e.lngLat.lat,lng:e.lngLat.lng}})});   // натиснули на кружечок маршруту — це не клік по порожній карті
    else if(ev==='contextmenu'){M.on('contextmenu',e=>fn({latlng:{lat:e.lngLat.lat,lng:e.lngLat.lng}}));
     let tm=null,st=null;const cv=M.getCanvasContainer();   // довге натискання на телефоні
-    cv.addEventListener('touchstart',e=>{clearTimeout(tm);W._lp=false;if(e.touches.length!==1)return;const t=e.touches[0];st=[t.clientX,t.clientY];tm=setTimeout(()=>{W._lp=true;const r=cv.getBoundingClientRect(),ll=M.unproject([st[0]-r.left,st[1]-r.top]);fn({latlng:{lat:ll.lat,lng:ll.lng}})},650)},{passive:true});
+    cv.addEventListener('touchstart',e=>{clearTimeout(tm);W._lp=false;if(e.touches.length!==1)return;const t=e.touches[0];st=[t.clientX,t.clientY];tm=setTimeout(()=>{W._lp=true;const r=cv.getBoundingClientRect(),ll=M.unproject([st[0]-r.left,st[1]-r.top]);fn({latlng:{lat:ll.lat,lng:ll.lng}})},500)},{passive:true});
     cv.addEventListener('touchmove',e=>{const t=e.touches[0];if(!st||Math.hypot(t.clientX-st[0],t.clientY-st[1])>10)clearTimeout(tm)},{passive:true});
     for(const n of ['touchend','touchcancel'])cv.addEventListener(n,()=>{clearTimeout(tm);setTimeout(()=>{W._lp=false},400)},{passive:true})}   // відпускання пальця після довгого натискання — не окремий дотик
    else if(['zoomend','moveend','movestart','zoomstart','move','zoom','rotate','pitch','load'].includes(ev))M.on(ev,()=>fn({}));
@@ -991,7 +991,7 @@ function addPlace(lat,lon,def){const n=(prompt('Назва місця (напр�
  if(P.places.some(x=>x.n===n)&&!confirm('Місце «'+n+'» вже є. Перенести його сюди?'))return;
  P.places=P.places.filter(x=>x.n!==n).concat([{n:n.slice(0,40),lat:+lat.toFixed(5),lon:+lon.toFixed(5),r:3}]).slice(-10);save();drawPlaces();drawLevel();pushSync();
  tip('Додано «'+n+'». Радіус і сповіщення — в налаштуваннях');if(view==='set')drawSettings()}
-map.on('contextmenu',ev=>{try{pressMenu(ev.latlng)}catch{addPlace(ev.latlng.lat,ev.latlng.lng)}});
+map.on('contextmenu',ev=>{if(PICK)return;ls.set('pinTip',9);try{pressMenu(ev.latlng)}catch{addPlace(ev.latlng.lat,ev.latlng.lng)}});
 const sheetVisible=()=>{if(wideUI())return 0;const sh=$('#sheet');if(typeof snaps==='function'&&typeof sheetState!=='undefined'){const s=snaps()[sheetState];if(s!=null)return Math.max(0,sh.offsetHeight-s)}const r=sh.getBoundingClientRect();return Math.max(0,innerHeight-r.top)};   // кінцева висота шторки, навіть поки вона ще їде
 function focus(ll,z){z=z||Math.max(map.getZoom(),14);
  // загроза — посередині видимої частини карти: між панеллю фільтрів і шторкою (+ висота «підйому» значка)
@@ -2181,7 +2181,7 @@ const nearestPlace=pt=>{let b=null,bd=1e9;for(const p of PLACES){const d=km(pt,{
 function frontDist(pt){if(!FRONTD)return null;let bd=1e9;for(const l of FRONTD.lines||[])for(let i=1;i<l.length;i++){const a={lat:l[i-1][0],lon:l[i-1][1]},b={lat:l[i][0],lon:l[i][1]},c=Math.cos(pt.lat*Math.PI/180);
  const ax=(a.lon-pt.lon)*c,ay=a.lat-pt.lat,bx=(b.lon-pt.lon)*c,by=b.lat-pt.lat,dx=bx-ax,dy=by-ay,L2=dx*dx+dy*dy,t=L2?Math.max(0,Math.min(1,-(ax*dx+ay*dy)/L2)):0,d=Math.hypot(ax+dx*t,ay+dy*t)*111.32;if(d<bd)bd=d}return bd}
 // --- довге натискання: меню «Що тут? / Моє місце / Лінійка» ---
-let RULER=null,PICK=null,PIN=null,pinMk=null,tapT=0,tapPrev=null;const rulL=L.layerGroup().addTo(map);
+let RULER=null,PICK=null,PIN=null,pinMk=null,tapT=0;const rulL=L.layerGroup().addTo(map);
 function setPin(p){PIN=p;if(!p){if(pinMk){map.removeLayer(pinMk);pinMk=null}}
  else if(pinMk)pinMk.setLatLng([p.lat,p.lon]);else pinMk=L.marker([p.lat,p.lon],{icon:pinIcon(0,0,1),zIndexOffset:2600,interactive:false}).addTo(map);
  headsNow()}
@@ -2209,12 +2209,11 @@ map.on('click',ev=>{const twice=tapT;clearTimeout(tapT);tapT=0;
   L.polyline([[a.lat,a.lon],[b.lat,b.lon]],{color:'#ffb020',weight:3,dashArray:'6 6'}).addTo(rulL);L.circleMarker([b.lat,b.lon],{radius:5,color:'#fff',weight:2,fillColor:'#ffb020',fillOpacity:1}).addTo(rulL);
   L.marker([(a.lat+b.lat)/2,(a.lon+b.lon)/2],{icon:L.divIcon({className:'',html:'',iconSize:[0,0]}),interactive:false}).bindTooltip(fmtKm(d)+' · FPV ~'+Math.max(1,Math.round(d/110*60))+' хв',{permanent:true,direction:'center',className:'pring'}).addTo(rulL);
   setTimeout(()=>rulL.clearLayers(),20000);return}
- // дотик по порожньому місцю ставить шпильку (новий — переносить) і відкриває «Що тут?»; сам по собі він нічого не зберігає.
- // Подвійний дотик — наближення: шпилька повертається, де була
- if(twice){setPin(tapPrev);return}
- if(!ev||!ev.latlng||P.tv||Date.now()-qcShut<300||nearTarget(ev.latlng))return;
- tapPrev=PIN;setPin({lat:ev.latlng.lat,lon:ev.latlng.lng});
- tapT=setTimeout(()=>{tapT=0;pressMenu(ev.latlng)},300)});
+ // шпильку ставить лише довге натискання (contextmenu вище). Звичайний дотик по порожньому місцю прибирає її,
+ // а хто шпильки ще не ставив — тому до трьох разів підказуємо, як це зробити. Подвійний дотик — лише наближення
+ if(twice||!ev||!ev.latlng||P.tv||Date.now()-qcShut<300||nearTarget(ev.latlng))return;
+ tapT=setTimeout(()=>{tapT=0;if(PIN){closePm();return}const n=ls.get('pinTip',0);if(n>=3)return;ls.set('pinTip',n+1);
+  msgT(matchMedia('(pointer:coarse)').matches?'Щоб поставити шпильку, затримайте палець на карті':'Щоб поставити шпильку, натисніть на карту правою кнопкою')},300)});
 // --- вибір свого місця без геолокації: карту рухають під шпилькою. Працює і в застосунку, де карту малює рідний рушій ---
 function pickShow(){const c=map.getCenter(),np=nearestPlace({lat:c.lat,lon:c.lng});PICK={lat:c.lat,lon:c.lng};
  $('#pkW').textContent=(np?(np.d<1.5?np.n:'біля: '+np.n+' · '+fmtKm(np.d))+' · ':'')+c.lat.toFixed(5)+', '+c.lng.toFixed(5)}
@@ -2286,7 +2285,7 @@ const NEWS='2026-12-22';
 function whatsNew(now){if(!now&&ls.get('seenNews','')===NEWS)return;ls.set('seenNews',NEWS);$('#helpB').innerHTML=`<h3>Що нового</h3><ul class="news">
  <li>Нове: тихі години для сповіщень, календар активності, рамка рою «×N», нічні теплі кольори, знімок карти</li><li>Нижнє меню: Карта · Загрози · кнопка-укриття · Шари · Ще</li><li>Номери цілей за добу, колір небезпеки для вас, великий таймер «до вас ~N хв»</li>
  <li>Таймлайн 72 год, теплова карта, коридори, підсумок ночі</li><li>Кіно-стеження, озвучка, міні-радар, укриття поруч</li>
- <li>Пошук і сортування в списку, «Що тут?», своє місце й лінійка (торкніться карти)</li></ul><button class="addb" onclick="this.closest('.mdl').classList.remove('show')">Зрозуміло</button>`;setTimeout(()=>$('#help').classList.add('show'),now?0:1500)}   // з кнопки — одразу, при запуску — після заставки
+ <li>Пошук і сортування в списку, «Що тут?», своє місце й лінійка (затримайте палець на карті)</li></ul><button class="addb" onclick="this.closest('.mdl').classList.remove('show')">Зрозуміло</button>`;setTimeout(()=>$('#help').classList.add('show'),now?0:1500)}   // з кнопки — одразу, при запуску — після заставки
 // ===== хвиля 3 =====
 const hrsOpt=v=>Array.from({length:24},(_,h)=>`<option value="${h}"${h===+v?' selected':''}>${String(h).padStart(2,'0')}:00</option>`).join('');
 function bindW3(){const f=$('#qF'),t=$('#qT');if(f)f.onchange=()=>{P.qFrom=+f.value;save();pushSync()};if(t)t.onchange=()=>{P.qTo=+t.value;save();pushSync()};
