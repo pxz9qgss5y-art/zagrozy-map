@@ -1638,7 +1638,7 @@ function fit(e){if(!e.pts.length)return;const pr=P.pred?predict(e):null,of=e._of
 
 // ===================== Налаштування =====================
 function bindSw(root){root.querySelectorAll('.sw').forEach(b=>b.onclick=()=>{const k=b.dataset.k;P[k]=!P[k];b.classList.toggle('on',P[k]);save();
-  if(k==='sound'&&P.sound){unlockAudio();beep(1)}if(k==='pred')predUI();if(k==='pushAll'||k==='pushPred'||k==='quietOn')pushSync();if(k==='quietOn'&&view==='set')drawSettings();if(k==='front')drawFront();if(k==='d3')set3d();if(k==='voice'&&P.voice)say('Озвучку увімкнено');
+  if(k==='sound'){if(P.sound){unlockAudio();beep(1)}sndLockUI()}if(k==='pred')predUI();if(k==='pushAll'||k==='pushPred'||k==='quietOn')pushSync();if(k==='quietOn'&&view==='set')drawSettings();if(k==='front')drawFront();if(k==='d3')set3d();if(k==='voice'&&P.voice)say('Озвучку увімкнено');
   if(k==='heat'||k==='corr'){deckStatic();if(view==='set')drawSettings();else drawLayers()}if(k==='tv')tvApply();if(['hc','bigui','eco','elder'].includes(k))uiClasses();if(k==='grid')drawGrid();if(k==='iso')drawIso();if(k==='shel'){shelCacheK='';shelLayer()}P.preset=null;save();drawAll(true);tabUI()})}
 // ===================== Шари і фільтри (вкладка «Шари») =====================
 const PRESETS={min:{n:'Мінімум',v:{pred:false,heat:false,corr:false,comets:true,hpulse:true,unc:false,labels:true,est:true}},
@@ -1825,12 +1825,23 @@ function toast(e,title){const t=T[e.type]||T.other,last=e.pts[e.pts.length-1],el
  if(muted.has(e.id)&&Date.now()-muted.get(e.id)<10*60000&&title!=='Нова загроза')return;el.dataset.eid=e.id;
  el.innerHTML=`<span class="badge" style="--c:${t.c}">${svgT(t)}</span><span><b>${title}: ${t.n}${e.count>1?' ×'+e.count:''}</b><small>${esc(last?last.label:'місце не вказано')}${me&&last?' · '+fmtKm(km(me,last)):''}</small></span>${TX}`;
  el.onclick=()=>{if(el.dataset.swiped)return;hideToast();if(REPLAY){try{tlLive();tlShow(false)}catch{}setTimeout(()=>openDetail(e.id),300)}else openDetail(e.id)};el.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(()=>el.classList.remove('show'),6500)}
-function beep(lv){if(!ac)return;try{if(ac.state!=='running')ac.resume();const t0=ac.currentTime,seq=lv>=3?[[0,988],[.14,1319],[.28,988],[.42,1319]]:[[0,880],[.18,1175],[.36,1480]];
+function beep(lv){if(!sndOK()){sndLockUI();if(!ac)return}try{if(ac.state!=='running')ac.resume();const t0=ac.currentTime,seq=lv>=3?[[0,988],[.14,1319],[.28,988],[.42,1319]]:[[0,880],[.18,1175],[.36,1480]];
  seq.forEach(([d,f])=>{const o=ac.createOscillator(),g=ac.createGain();o.type=lv>=3?'square':'sine';o.frequency.value=f;
  g.gain.setValueAtTime(.0001,t0+d);g.gain.exponentialRampToValueAtTime(lv>=3?.14:.3,t0+d+.02);g.gain.exponentialRampToValueAtTime(.0001,t0+d+.13);o.connect(g).connect(ac.destination);o.start(t0+d);o.stop(t0+d+.15)})}catch{}}
-function unlockAudio(){try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume()}catch{}}
-addEventListener('touchend',unlockAudio,{once:true});addEventListener('click',unlockAudio,{once:true});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ac&&ac.state!=='running')try{ac.resume()}catch{}});
+// Браузер дає звук лише після дотику до сторінки. Після кожного відкриття чи перезавантаження (зокрема автооновлення до нової версії)
+// звук тривог мовчить, доки людина не торкнеться екрана, тож показуємо це явно, а не мовчки.
+function sndOK(){return !!(ac&&ac.state==='running')}
+function sndLockUI(){let el=$('#sndLock');const need=P.sound&&!sndOK();
+ if(!need){if(el)el.remove();document.title=document.title.replace(/^🔇 /,'');return}
+ if(!el){el=document.createElement('button');el.id='sndLock';el.type='button';
+  el.style.cssText='position:fixed;z-index:1200;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 86px);padding:12px 16px;border-radius:14px;border:1px solid #ff6b81;background:rgba(40,10,16,.96);color:#fff;font:600 14px system-ui;max-width:92vw;box-shadow:0 6px 24px rgba(0,0,0,.5)';
+  el.textContent='🔇 Звук тривог вимкнено браузером — торкніться, щоб увімкнути';el.onclick=()=>{unlockAudio();setTimeout(()=>{if(sndOK())beep(1)},120)};document.body.appendChild(el)}
+ if(!/^🔇 /.test(document.title))document.title='🔇 '+document.title}
+function unlockAudio(){try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();const r=ac.resume();if(r&&r.then)r.then(sndLockUI,sndLockUI);else sndLockUI()}catch{sndLockUI()}}
+// не «once»: перший дотик може не дати звуку (наприклад, свайп), тож пробуємо на кожному, доки звук не запрацює
+['pointerdown','touchend','click','keydown'].forEach(t=>addEventListener(t,function u(){unlockAudio();if(sndOK())['pointerdown','touchend','click','keydown'].forEach(x=>removeEventListener(x,u,true))},true));
+setTimeout(sndLockUI,1500);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ac&&ac.state!=='running')try{ac.resume()}catch{}if(!document.hidden)setTimeout(sndLockUI,500)});
 function alerts(src,live){src=src||data;
  const cur=new Map(src.filter(e=>e.status!=='ended').map(e=>[e.id,e.pts.length]));
  if(seen)for(const e of src){if(e.status==='ended'||P.on[e.type]===false)continue;
@@ -1920,14 +1931,14 @@ function connect(){
  pollT=setInterval(poll,3000);poll();
 }
 async function poll(){if(poll.busy&&Date.now()-poll.busy<15000)return;poll.busy=Date.now();try{const r=await fetch('api/events',{cache:'no-store',signal:TO(12000)});if(r.ok)apply(await r.json())}catch{}finally{poll.busy=0}}
-try{const u=sessionStorage.getItem('tm_updated');if(u){sessionStorage.removeItem('tm_updated');setTimeout(()=>msgT('Карту оновлено до нової версії'),2500)}}catch{}
+try{const u=sessionStorage.getItem('tm_updated');if(u){sessionStorage.removeItem('tm_updated');setTimeout(()=>msgT('Карту оновлено до нової версії'+(P.sound&&!sndOK()?'. Торкніться екрана, щоб увімкнути звук тривог':'')),2500)}}catch{}
 async function status(){
  try{const s=await(await fetch('api/status?'+(document.hidden?'h':'v='+vid()),{cache:'no-store',signal:TO(10000)})).json(),live=$('#live');
   // нова версія карти на сервері: оновлюємось самі, коли сторінку згорнули й відкрили знову (або одразу, якщо нічого не відкрито)
   if(s.version){if(!status.v0)status.v0=s.version;else if(s.version!==status.v0&&!status.upd){status.upd=1;
    const go_=()=>{try{sessionStorage.setItem('tm_updated',s.version)}catch{}location.reload()};
    document.addEventListener('visibilitychange',()=>{if(!document.hidden)go_()});
-   setTimeout(function chk(){const busy=view==='det'||view==='set'||document.querySelector('#fb.show,.mdl.show')||document.activeElement&&/INPUT|TEXTAREA/.test(document.activeElement.tagName);if(!busy)go_();else setTimeout(chk,15000)},4000)}}
+   setTimeout(function chk(){const busy=view==='det'||view==='set'||document.querySelector('#fb.show,.mdl.show')||document.activeElement&&/INPUT|TEXTAREA/.test(document.activeElement.tagName);if(P.sound&&!document.hidden){msgT('Є нова версія карти — вона завантажиться, коли ви згорнете й знову відкриєте сторінку');return}if(!busy)go_();else setTimeout(chk,15000)},4000)}}
   stOk=Date.now();const ok=s.health&&s.health.ok;live.className='dotl '+(ok?'ok':'bad');
   if(!REPLAY)$('#stat').textContent=(!s.channels.length?'канали не вказані':ok?s.online?s.online+' онлайн':'наживо · '+s.channels.length+' '+plural(s.channels.length,'канал','канали','каналів'):'⚠ не всі канали');window.__st=s;
   stale=!ok&&s.channels.length>0;
