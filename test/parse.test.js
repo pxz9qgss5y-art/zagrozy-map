@@ -23,6 +23,8 @@ for (const c of cases) test(c.name, () => {
   for (const p of e.noPlaces || []) assert.ok(!labels.some(l => l.includes(p)), 'зайва точка «' + p + '»' + why);
   if (e.count != null) assert.strictEqual(tracks[0] && tracks[0].count, e.count, 'кількість цілей' + why);
   if (e.endK) assert.strictEqual(tracks[0] && tracks[0].endK, e.endK, 'як зникла ціль' + why);
+  if (e.active) assert.ok(tracks.some(t => t.status === 'active'), 'немає активної загрози, хоча ціль ще летить' + why);
+  if (e.notTransit) assert.ok(!tracks.some(t => t.toward && t.toward.transit), 'позначено «транзит, за межі району»: ' + JSON.stringify(tracks.map(t => t.toward)) + why);
   for (const k of e.kept || []) {
     const d = (r.dbg || []).find(x => String(x[0]).includes(k));
     assert.ok(d && !/пропуск|не показ|наші/i.test(String(d[1])), 'рядок «' + k + '» викинуто' + why);
