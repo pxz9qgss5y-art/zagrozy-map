@@ -187,10 +187,11 @@ const SAME_POST_MS = 30000, samePost = s => !!(s && s.y && s.y[2] - s.t < SAME_P
 // наступна точка знову над водосховищем («від ЛБЗ…») — це вже новий виліт, а не продовження польоту;
 // і «переліт» швидший, ніж ціль може летіти (FPV понад 120 км/год) — це інша ціль, записана до тієї самої.
 const VMAX = { 0: 300, 1: 120, 2: 250 }, LAUNCH = /від ЛБЗ|над водосховищем/i;
+const OPP = /навпроти/i;
 const isLaunch = p => p && (p.acc === 'водосховище' || LAUNCH.test(String(p.label || '')));
 // те саме для вже готового прикладу (з кешу сервера чи старого файла історії)
 const badPair = s => { if (!s || !s.h || !s.y || !s.h.length) return false; const a = s.h[s.h.length - 1], g = GROUP(s.ty), d = km({ lat: a[0], lon: a[1] }, { lat: s.y[0], lon: s.y[1] }), dt = (s.y[2] - a[2]) / 60000;
-  return LAUNCH.test(s.lb || '') || d / ((dt + 1) / 60) > VMAX[g]; };   // наступна точка над водою — не переліт (новий виліт або уточнення «навпроти X» тієї самої точки над водою)
+  return (LAUNCH.test(s.lb || '') && !(OPP.test(s.la || '') && OPP.test(s.lb || ''))) || d / ((dt + 1) / 60) > VMAX[g]; };   // наступна точка над водою — не переліт, крім «навпроти A → навпроти B» (ціль справді летить над водою вздовж берега)
 function samplesFrom(events, o = {}) {
   const out = {};
   for (const e of events) {
@@ -202,7 +203,7 @@ function samplesFrom(events, o = {}) {
       if (d < 0.3 || d > hop || dt < 0 || dt > gap) continue;
       if (b.t - a.t < SAME_POST_MS) continue;   // обидві точки з одного допису («навпроти: X» і саме X) — це не переліт, а повтор назви
       if (o.clean !== false) {
-        if (isLaunch(b)) continue;   // новий виліт або «від ЛБЗ» → «від ЛБЗ навпроти X»: канал лише уточнив точку над водою, ціль не летіла вздовж водосховища
+        if (isLaunch(b) && !(OPP.test(String(a.label || '')) && OPP.test(String(b.label || '')))) continue;   // новий виліт або «від ЛБЗ» → «від ЛБЗ навпроти X»: канал лише уточнив точку над водою; «навпроти A → навпроти B» — справжній переліт над водою
         if (d / ((dt + 1) / 60) > VMAX[g]) continue;                       // інша ціль (час у дописах — до хвилини, тож +1 хв запасу)
       }
       const h = [a];

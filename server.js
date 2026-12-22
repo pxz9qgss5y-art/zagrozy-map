@@ -2229,7 +2229,7 @@ function courseCheck(e) {
   if (prev && prev.t !== last.t) {   // прийшла нова точка — перевіряємо попередній прогноз
     const a = { lat: prev.lat, lon: prev.lon }, d = km(a, last);
     // наступна точка над водою (канал лише уточнив «від ЛБЗ» → «від ЛБЗ навпроти X» або новий виліт) — не переліт, прогноз не перевіряємо
-    const water = /від ЛБЗ|над водосховищем/i.test(String(last.label || '')) || last.acc === 'водосховище';
+    const water = (/від ЛБЗ|над водосховищем/i.test(String(last.label || '')) || last.acc === 'водосховище') && !(/навпроти/i.test(prev.label) && /навпроти/i.test(String(last.label || '')));
     if (!water && d >= 0.3 && (last.t - prev.t) < 30 * 60000 && last.t - prev.t >= CRS.SAME_POST_MS) {
       const real = CRS.brg(a, last), err = Math.round(CRS.angD(prev.brg, real)), lbl = String(last.label || '');
       const top = prev.top || [], place = top.some(x => x.lb === CRS.normLabel(lbl) || km(x, last) < 1);
