@@ -2657,6 +2657,9 @@ function health() {
 // Безкоштовний Render засинає без відвідувачів; сервер сам «відвідує» себе кожні 10 хв (вимкнути: "keepAlive": false).
 if (process.env.RENDER_EXTERNAL_URL && cfg.keepAlive !== false)
   setInterval(() => fetch(process.env.RENDER_EXTERNAL_URL + '/healthz').catch(() => { }), 10 * 60000);
+// ---------- Офіційні тривоги України (окремий шар, alarms.js) ----------
+let ALM; try { ALM = require('./alarms').create({ env: process.env, regions: require('./alarm-regions.json'), fetch: (...a) => fetch(...a), log, ua: UA }); ALM.start(); }
+catch (e) { log('офіційні тривоги: шар не запустився —', e.message); ALM = { ok: () => false, stat: () => 'шар не запустився', view: () => ({ ver: 0, age: null, last: null, why: 'err', src: '', paint: [], list: [], unk: [] }) }; }   // решта карти працює й без нього
 const TILES = loc.tiles || { url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', attribution: '© OpenStreetMap', dark: true };
 const MANIFEST = JSON.stringify({ name: (loc.title || 'Нікопольщина') + ' — загрози', short_name: loc.title || 'Загрози', start_url: '/', display: 'standalone',
   background_color: '#07080c', theme_color: '#07080c', lang: 'uk', icons: [{ src: '/icon-192.png', sizes: '192x192', type: 'image/png' }, { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' }] });
@@ -2691,6 +2694,7 @@ function debugPage() {
 <p>Нейромережа курсу: ${esc(courseStat())}</p>
 <p>Сповіщення: ${Object.keys(SUBS).length} підписок, надіслано ${pushStat.sent}${pushStat.err ? ' · <span class="bad">' + esc(pushStat.err) + '</span>' : ''}</p>
 <p>Карта Visicom: ${!VKEY ? 'ключ не додано (VISICOM_KEY)' : vtStat.ok === false ? '<span class="bad">ключ не має доступу до «Visicom Tiles» (' + esc(vtStat.err) + ')</span>' : vtStat.n ? 'працює, тайлів ' + vtStat.n : 'ще не завантажувалась'}${vtStat.err && vtStat.ok !== false ? ' · ' + esc(vtStat.err) : ''}</p>
+<p>Офіційні тривоги: ${ALM.ok() ? esc(ALM.stat()) : '<span class="bad">' + esc(ALM.stat()) + '</span>'}</p>
 <p>Відеоперехоплення: ${VKEY_VIDEO ? 'ключ є' : 'ключ VIDEO_KEY не додано'} · отримано точок ${vidStat.n}${vidStat.last ? ', остання о ' + new Date(vidStat.last).toLocaleTimeString('uk-UA', { timeZone: TZ }) : ''}${vidStat.err ? ' · <span class="bad">' + esc(vidStat.err) + '</span>' : ''}</p>
 <p>Пошук назв: ${VKEY ? 'Visicom — сьогодні запитів ' + vStat.n + ', знайдено всього ' + vStat.ok + (vStat.err ? ' · <span class="bad">помилка: ' + esc(vStat.err) + '</span>' : '') : 'Nominatim (ключ Visicom не додано)'}</p>${gzInfo.streets < 100 || !gzInfo.hroms ? '<p class="bad">База OSM неповна — <a href="osm">завантажити через телефон</a></p>' : ''}${CHANNELS.length ? st : '<p class="bad">У channels.json не вказано канал.</p>'}
 <p>Відгуки бета-тесту: отримано ${FEED.n}${FEED.queue.length ? ', <span class="bad">ще не доставлено в Telegram: ' + FEED.queue.length + '</span>' : ''} (приходять у «Збережені» з позначкою #відгук_карта)</p>
@@ -2712,6 +2716,7 @@ const HANDLE = (req, res) => {
   if (p === '/manifest.webmanifest') { res.writeHead(200, { 'content-type': 'application/manifest+json' }); return res.end(MANIFEST); }
   if (p === '/sw.js') { res.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-cache' }); return res.end(SW); }
   { const ic = p.slice(1); if (typeof ICONS !== 'undefined' && ICONS[ic]) { res.writeHead(200, { 'content-type': ic.endsWith('.svg') ? 'image/svg+xml' : 'image/png', 'cache-control': 'public, max-age=604800' }); return res.end(Buffer.from(ICONS[ic], 'base64')); } }
+  if (p === '/api/alarm') return json(ALM.view(u.searchParams.get('v')));
   if (p === '/api/river') return json(RIVER);
   if (p === '/api/front') return json(loc.front && Array.isArray(loc.front.lines) ? { date: loc.front.date || '', lines: loc.front.lines, occ: loc.front.occ || null } : { lines: [] });
   if (p === '/api/areas') return json(HROMS.filter(h => h.lines).map(h => ({ key: h.key, label: h.label, lines: h.lines, centre: h.centre ? [h.centre.lat, h.centre.lon] : null })));
@@ -2820,7 +2825,7 @@ const HANDLE = (req, res) => {
   if (!f.startsWith(PUB)) { res.writeHead(403); return res.end(); }
   fs.readFile(f, (e, d) => {
     if (e) { res.writeHead(404); return res.end('not found'); }
-    const img = /\.(png|svg)$/.test(f);   // іконки телефон кешує на тиждень, як раніше; сторінку — завжди свіжу
+    const img = /\.(png|svg)$/.test(f) || path.basename(f) === 'alarm-geo.json';   // іконки й межі для шару тривог (в адресі меж — їхня версія) телефон кешує на тиждень; сторінку — завжди свіжу
     res.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream', 'cache-control': img ? 'public, max-age=604800' : 'no-cache' }); res.end(d);
   });
 };
