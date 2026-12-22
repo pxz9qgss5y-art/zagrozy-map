@@ -1139,8 +1139,9 @@ function parsePost(post, postT, text) {
   // Без дужок: якщо допис про Марганець — Іллінка, інакше — село Грушівка.
   const marg = /марганец|марганц/i.test(norm(text));
   const lines = text.split('\n').map(s => s.trim()).filter(Boolean)
-    .map(l => l.replace(/грушівк\S*\s*\(\s*іллінк\S*\s*\)/i, 'Іллінка').replace(/грушівк\S*\s*\(\s*ленінськ\S*\s*\)/i, 'Грушівка')
-      .replace(/(^|[\s.])грушівк(а|у|и|і|ою)(?=[\s,.;:!?)]|$)/i, (m, pre) => pre + (marg ? 'Іллінка' : 'Грушівка')));
+    // уточнення в дужках сильніше за згадку Марганця в іншому рядку: «с. Грушівка (Ленінське)» у дописі, що почався з Марганця, — не Іллінка
+    .map(l => /грушівк\S*\s*\(\s*іллінк/i.test(l) ? l.replace(/грушівк\S*\s*\(\s*іллінк\S*\s*\)/i, 'Іллінка') : /грушівк\S*\s*\(\s*ленінськ/i.test(l) ? l.replace(/грушівк\S*\s*\(\s*ленінськ\S*\s*\)/i, 'Грушівка')
+      : l.replace(/(^|[\s.])грушівк(а|у|и|і|ою)(?=[\s,.;:!?)]|$)/i, (m, pre) => pre + (marg ? 'Іллінка' : 'Грушівка')));
   if (/обмин(у|ом)? полонен|обмин полон|повернул\S* додому|звильнен\S* з полону|з полону повернул/.test(norm(text))) return { tracks: [], dbg: [[lines[0] || '', 'новина (не загроза) — не показується']], unres: [], pending: false };
   if (isDigest(text, lines)) return { tracks: [], dbg: [[lines[0] || '', 'підсумок / статистика — не показується']], unres: [], pending: false };
   let ctx = null;
@@ -1204,7 +1205,7 @@ function parsePost(post, postT, text) {
       const LT = tgtTxt ? locate(tgtTxt, true, tm ? ctxAt(li) : ctx, hint) : { locs: [] };
       const g = LT.locs[0];
       cur.toward = { label: (g && inRegion(g) ? g.label : tgtTxt.replace(/^м\.?\s*/i, '')) || 'невідомо', ...(g && inRegion(g) ? { lat: g.lat, lon: g.lon } : {}), transit: /^транзит/.test(nb) || !(g && inRegion(g)), t: at };
-      { const fc = farCity(tgtTxt); if (fc && cur.toward.transit) cur.toward.far = fc; }   // «транзит у бік Запоріжжя» — значок летить до межі міста
+      { const fc = farCity(tgtTxt); if (fc && cur.toward.transit) cur.toward.far = fc; else if (cur.toward.transit) { const ob = farObl(tgtTxt); if (ob) cur.toward.obl = ob; } }   // «транзит у бік Запоріжжя» — до межі міста; «… Херсонщини» — у бік області   // «транзит у бік Запоріжжя» — значок летить до межі міста
       cur.lastT = Math.max(cur.lastT || 0, at);
       dbg.push([raw, 'напрямок руху → ' + cur.toward.label + (cur.toward.transit ? ' (транзит, за межі району)' : '') + ' — не позиція']);
       continue;
@@ -2301,6 +2302,23 @@ const timeFor = e => { if (!timeOn() || !tModel) return null; const last = e.pts
 // Міста — ті, що канали називають у транзиті найчастіше: Запоріжжя, Кривий Ріг, Дніпро. Іншого міста чи двозначної назви
 // (наприклад, «Херсонщина») не вгадуємо: напрямок лишається текстом, як і раніше.
 const FAR = (() => { try { const o = JSON.parse(fs.readFileSync(path.join(__dirname, 'far-cities.json'), 'utf8')).cities; for (const c of Object.values(o)) c.re = new RegExp(c.re, 'i'); return o; } catch (e) { log('міста для транзиту:', e.message); return {}; } })();
+// Транзит в область без міста («в напрямку Херсонщини»): значок летить від останньої точки в бік найближчої точки межі цієї області
+// і зникає на межі нашого району або області — без вигаданої точки прильоту. Межі областей — з шару офіційних тривог (public/alarm-geo.json).
+const FARO = (() => { const out = {}; try {
+  const t = JSON.parse(fs.readFileSync(path.join(__dirname, 'public', 'alarm-geo.json'), 'utf8')), top = id => { let k = String(id), n = 0; while (t.p[k] && t.p[k] !== '9999' && n++ < 6) k = t.p[k]; return k; };
+  const arcs = t.arcs.map(a => { let x = 0, y = 0; const o = []; for (let i = 0; i < a.length; i += 2) { x += a[i]; y += a[i + 1]; o.push({ lon: x * t.s[0] + t.t[0], lat: y * t.s[1] + t.t[1] }); } return o; });
+  const OBL = { '23': { name: 'Херсонщину', re: /херсонщин|херсонськ\S* област/i }, '17': { name: 'Миколаївщину', re: /миколаївщин|миколаївськ\S* област/i },
+    '15': { name: 'Кіровоградщину', re: /кіровоградщин|кропивниччин|кіровоградськ\S* област/i }, '12': { name: 'Запорізьку область', re: /запорізьк\S* област|запоріжжя област/i } };
+  for (const [id, o] of Object.entries(OBL)) out[id] = { ...o, pts: [] };
+  const seen = new Set(); for (const id in t.g) { const ob = top(id); if (!out[ob]) continue; for (const pl of t.g[id]) for (const ring of pl) for (const i of ring) { const k = (i < 0 ? ~i : i) + '|' + ob; if (seen.has(k)) continue; seen.add(k); const a = arcs[i < 0 ? ~i : i]; for (let j = 0; j < a.length; j += 2) out[ob].pts.push(a[j]); } }
+  for (const k of Object.keys(out)) if (!out[k].pts.length) delete out[k];
+} catch (e) { log('області для транзиту:', e.message); } return out; })();
+const farObl = txt => { const t = String(txt || ''); for (const [k, o] of Object.entries(FARO)) if (o.re.test(t)) return k; return null; };
+// куди летіти: найближча точка межі області; кінець — там або на межі району (прямокутник карти), що ближче
+function oblEdge(a, o) { let best = null, bd = Infinity; for (const q of o.pts) { const d = km(a, q); if (d < bd) { bd = d; best = q; } } if (!best) return null;
+  const B = { S: S - 0.09, N: N + 0.09, W: W - 0.13, E: E + 0.13 }; let tt = 1; const dy = best.lat - a.lat, dx = best.lon - a.lon;
+  for (const [v, d0, lo, hi] of [[B.S, dy, 'lat'], [B.N, dy, 'lat'], [B.W, dx, 'lon'], [B.E, dx, 'lon']]) { if (!d0) continue; const u = (v - a[lo]) / d0; if (u > 0.02 && u < tt) tt = u; }
+  return { lat: a.lat + dy * tt, lon: a.lon + dx * tt }; }
 const farCity = txt => { const t = String(txt || '').trim(); for (const [k, c] of Object.entries(FAR)) if (c.re.test(t)) return k; return null; };
 // перший перетин відрізка a→b з межею міста (найближчий до a); null — якщо a вже в межах міста
 function edgeOf(a, c) {
@@ -2317,9 +2335,9 @@ const VTRANS = { 0: 165, 1: 55, 2: 80 };   // км/год, коли швидкі
 // Курс транзиту: від останньої точки з каналу до межі міста зі звичайною для типу швидкістю. null — якщо після транзиту
 // канал уже назвав нове місце (воно сильніше), або значок мав би вже долетіти.
 function transitCourse(e, now = Date.now()) {
-  const tw = e.toward, last = e.pts && e.pts[e.pts.length - 1]; if (!tw || !tw.transit || !tw.far || !last || !FAR[tw.far]) return null;
+  const tw = e.toward, last = e.pts && e.pts[e.pts.length - 1]; if (!tw || !tw.transit || !last || !((tw.far && FAR[tw.far]) || (tw.obl && FARO[tw.obl]))) return null;
   if (tw.t && last.t > tw.t + 60000) return null;
-  const c = FAR[tw.far], edge = edgeOf(last, c); if (!edge) return null;
+  const c = tw.far && FAR[tw.far] ? FAR[tw.far] : FARO[tw.obl], edge = tw.far && FAR[tw.far] ? edgeOf(last, c) : oblEdge(last, c); if (!edge || km(last, edge) < 0.5) return null;
   const g = CRS.GROUP(e.type), d = km(last, edge), v = (cModel && cModel.v && cModel.v[g]) || VTRANS[g], t0 = Math.max(tw.t || last.t, last.t), arrive = t0 + d / v * 3600e3;
   // після відбою — лише до прильоту на межу; поки загроза активна — до її звичайного кінця (на межі значок уже схований)
   const until = e.status === 'ended' ? arrive + 60000 : Math.max(arrive + 60000, e.exp || 0);
@@ -2763,6 +2781,32 @@ let evCache = '[]', evVer = 0; const streams = new Set();
 // не можна малювати однією лінією — показуємо точки окремо, без лінії і без прогнозу.
 function brg(a, b) { const R = Math.PI / 180, y = Math.sin((b.lon - a.lon) * R) * Math.cos(b.lat * R),
   x = Math.cos(a.lat * R) * Math.sin(b.lat * R) - Math.sin(a.lat * R) * Math.cos(b.lat * R) * Math.cos((b.lon - a.lon) * R); return (Math.atan2(y, x) / R + 360) % 360; }
+// Канал часто пише кілька сіл з однаковим часом, і порядок рядків не збігається зі шляхом (№144, 22.12: Грушівка, Новосеменівка, Мар'янське
+// о 23:49 — летів на захід). Такі точки впорядковуємо вздовж курсу: від попередньої точки до наступної після них, а якщо наступної немає —
+// за напрямком двох попередніх. Інакше чіткий політ малювався зигзагом і ставав «переліком місць».
+function orderSameMinute(pts) {
+  const out = pts.slice(), fine = q => q && !['громада', 'місто', 'водосховище'].includes(q.acc);
+  for (let i = 0; i < out.length;) { let j = i + 1; while (j < out.length && Math.abs(out[j].t - out[i].t) < 30000) j++;
+    if (j - i >= 2) { let a = null, b = null; for (let k = i - 1; k >= 0; k--) if (fine(out[k])) { a = out[k]; break; }
+      for (let k = j; k < out.length; k++) if (fine(out[k])) { b = out[k]; break; }
+      let h = null; if (a && b && km(a, b) > 1) h = brg(a, b); else if (a) { let a0 = null; for (let k = out.indexOf(a) - 1; k >= 0; k--) if (fine(out[k]) && km(out[k], a) > 1) { a0 = out[k]; break; } if (a0) h = brg(a0, a); }
+      if (h != null) { const R = Math.PI / 180, ux = Math.sin(h * R), uy = Math.cos(h * R), o = a || out[i], pr = q => (q.lon - o.lon) * Math.cos(o.lat * R) * ux + (q.lat - o.lat) * uy;
+        const run = out.slice(i, j).sort((p, q) => pr(p) - pr(q)); for (let k = 0; k < run.length; k++) out[i + k] = run[k]; } }
+    i = j; }
+  return out;
+}
+// Шахед, у якого «розвороти» є лише через кілька сіл з однаковим часом: якщо кожну таку групу взяти як одну зону, маршрут іде без
+// розворотів, жодне село не повторюється і між зонами не швидше ~450 км/год (час у дописах — до хвилини) — це політ, а не перелік.
+// На шахедах за 30 днів (21.11–21.12) так лишаються маршрутом 5 із 46 «переліків»; справжні переліки з петлями й стрибками — ні.
+function routeByMinute(pts) {
+  const fine = q => !['громада', 'місто', 'водосховище'].includes(q.acc), f = pts.filter(fine).map(q => norm(q.label));
+  if (new Set(f).size < f.length) return false;
+  const z = []; for (let i = 0; i < pts.length;) { let j = i + 1; while (j < pts.length && Math.abs(pts[j].t - pts[i].t) < 30000) j++;
+    const r0 = pts.slice(i, j), r = r0.filter(fine).length ? r0.filter(fine) : r0; z.push({ lat: r.reduce((s, q) => s + q.lat, 0) / r.length, lon: r.reduce((s, q) => s + q.lon, 0) / r.length, t: pts[i].t, acc: r[0].acc }); i = j; }
+  if (z.length < 2 || z.length === pts.length || zigzag(z) > 0) return false;
+  for (let i = 1; i < z.length; i++) { const d = km(z[i - 1], z[i]); if (d > 2 && d / ((z[i].t - z[i - 1].t) / 3600e3 + 0.5 / 60) > 450) return false; }
+  return true;
+}
 function zigzag(pts) {
   const p = pts.filter(x => !['громада', 'водосховище', 'місто'].includes(x.acc));
   let rev = 0, prev = null;
@@ -2784,7 +2828,8 @@ function refreshEvents() {
   for (const e of evs) {
     if (e.doubt) { const seen = new Set(); e.doubt = e.doubt.filter(p => { const k = p.label + '|' + p.lat.toFixed(4) + '|' + p.lon.toFixed(4); return !seen.has(k) && seen.add(k); }); }
     if (e.type === 'arty') { e.scatter = true; continue; }
-    if (!e.video && e.pts.length >= 3) { const z = zigzag(e.pts); if (z >= 2 || (z >= 1 && (e.count > 1 || ['drone', 'missile', 'kab'].includes(e.type)))) e.scatter = true; }
+    if (e.type === 'drone' && !e.video) e.pts = orderSameMinute(e.pts);   // кілька сіл в одну хвилину — у порядку польоту, а не як у дописі
+    if (!e.video && e.pts.length >= 3) { const z = zigzag(e.pts); if ((z >= 2 || (z >= 1 && (e.count > 1 || ['drone', 'missile', 'kab'].includes(e.type)))) && !(e.type === 'drone' && routeByMinute(e.pts))) e.scatter = true; }
   }
   try { learnFrom(evs); } catch (e) { log('навчання', e.message); }
   for (const e of evs) if (e.status !== 'ended' && e.pts.length) { const nx = nextFrom(e.pts[e.pts.length - 1].nm); if (nx.length) e.next = nx; }
