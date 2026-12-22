@@ -1730,7 +1730,7 @@ function drawSettings(){
   <div class="row"><span>Канали</span><small>${(cfg.channels||[]).map(c=>'@'+esc(c)).join(', ')}</small></div></div>
   <div class="note">Карта збирає повідомлення відкритих каналів і показує їх наживо. Влучання, наслідки, роботу ППО та наших сил вона свідомо не показує.
   Можливі помилки й затримка — у разі тривоги дійте за офіційними сигналами й одразу йдіть в укриття.<br><br>Щоб карта була як застосунок: «Поділитися» → «На початковий екран».</div>`;
- fetch('api/status').then(r=>r.json()).then(s=>{const v=$('#verS');if(v)v.textContent=s.version||'стара'}).catch(()=>{});
+ fetch('api/status?h').then(r=>r.json()).then(s=>{const v=$('#verS');if(v)v.textContent=s.version||'стара'}).catch(()=>{});
  bindSw($('#set'));
  $('#addMe').onclick=()=>{if(me)addPlace(me.lat,me.lon,'Дім');else{tip('Спершу натисніть кнопку «Моє місце» вгорі або виберіть місце на карті');}};
  $('#pickMe').onclick=pickPlace;
@@ -1906,6 +1906,10 @@ function apply(arr){for(const e of arr){for(const p of e.pts||[])p.label=nice(p.
  if(wantOpen&&data.find(x=>x.id===wantOpen)){const w=wantOpen;wantOpen=null;setTimeout(()=>openDetail(w),400)}
  if(view==='det'&&sel){if(!data.find(x=>x.id===sel))go('list');else{const h=JSON.stringify(data.find(x=>x.id===sel));if(h!==detSig){detSig=h;openDetail(sel,true)}}}}
 let detSig='';
+// Випадковий номер цього браузера для лічильника «онлайн» (без імені, місця чи адреси). Читаємо щоразу зі сховища, щоб усі вкладки мали один номер.
+let VID='';const vid=()=>{const ok=v=>/^[a-f0-9]{16}$/.test(v),s=ls.get('vid','');if(ok(s))return VID=s;if(!ok(VID))VID=Array.from(crypto.getRandomValues(new Uint8Array(8)),b=>b.toString(16).padStart(2,'0')).join('');ls.set('vid',VID);return VID};
+// число «онлайн» старше за 45 с (телефон прокинувся, запит завис) не показуємо як живе
+const onlOld=()=>{if(!REPLAY&&stOk&&Date.now()-stOk>45000&&/онлайн/.test($('#stat').textContent))$('#stat').textContent='підключення…'};
 let es=null,pollT=null;
 let esBeat=0;
 function connect(){
@@ -1918,28 +1922,28 @@ function connect(){
 async function poll(){if(poll.busy&&Date.now()-poll.busy<15000)return;poll.busy=Date.now();try{const r=await fetch('api/events',{cache:'no-store',signal:TO(12000)});if(r.ok)apply(await r.json())}catch{}finally{poll.busy=0}}
 try{const u=sessionStorage.getItem('tm_updated');if(u){sessionStorage.removeItem('tm_updated');setTimeout(()=>msgT('Карту оновлено до нової версії'),2500)}}catch{}
 async function status(){
- try{const s=await(await fetch('api/status',{cache:'no-store',signal:TO(10000)})).json(),live=$('#live');
+ try{const s=await(await fetch('api/status?'+(document.hidden?'h':'v='+vid()),{cache:'no-store',signal:TO(10000)})).json(),live=$('#live');
   // нова версія карти на сервері: оновлюємось самі, коли сторінку згорнули й відкрили знову (або одразу, якщо нічого не відкрито)
   if(s.version){if(!status.v0)status.v0=s.version;else if(s.version!==status.v0&&!status.upd){status.upd=1;
    const go_=()=>{try{sessionStorage.setItem('tm_updated',s.version)}catch{}location.reload()};
    document.addEventListener('visibilitychange',()=>{if(!document.hidden)go_()});
    setTimeout(function chk(){const busy=view==='det'||view==='set'||document.querySelector('#fb.show,.mdl.show')||document.activeElement&&/INPUT|TEXTAREA/.test(document.activeElement.tagName);if(!busy)go_();else setTimeout(chk,15000)},4000)}}
   stOk=Date.now();const ok=s.health&&s.health.ok;live.className='dotl '+(ok?'ok':'bad');
-  if(!REPLAY)$('#stat').textContent=(!s.channels.length?'канали не вказані':ok?'наживо · '+s.channels.length+' '+plural(s.channels.length,'канал','канали','каналів'):'⚠ не всі канали');window.__st=s;
+  if(!REPLAY)$('#stat').textContent=(!s.channels.length?'канали не вказані':ok?s.online?s.online+' онлайн':'наживо · '+s.channels.length+' '+plural(s.channels.length,'канал','канали','каналів'):'⚠ не всі канали');window.__st=s;
   stale=!ok&&s.channels.length>0;
   if(stale)banner('Частина каналів зараз не читається ('+(s.health.bad||[]).map(c=>'@'+c).join(', ')+'). Дані можуть бути неповні.');
   else if($('#banner').textContent.startsWith('Частина'))banner('');
  }catch{$('#live').className='dotl bad';$('#stat').textContent='немає зв\'язку'}
  try{drawLevel();elderUI()}catch{}
 }
-addEventListener('offline',()=>banner(offMsg(lastOk||cacheT||Date.now())));
+addEventListener('offline',()=>{banner(offMsg(lastOk||cacheT||Date.now()));status()});
 addEventListener('online',()=>{banner('Зв\'язок є — оновлюю…',true);poll();status();connect()});
 let qcShut=0;map.on('click',()=>{if(qcId){hideQc();qcShut=Date.now()}});
 // Без інтернету на старті — показуємо останні збережені дані (до 6 год) з попередженням
 setTimeout(()=>{if(lastOk)return;const c=ls.get('last',null);if(!c||!Array.isArray(c.d)||Date.now()-c.t>6*3600e3)return;
  cacheT=c.t;data=c.d;hideSplash();drawAll(true);banner(offMsg(c.t))},4000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){poll();status();if(es&&(es.readyState===2||Date.now()-esBeat>30000))connect()}});
-setInterval(()=>{if(document.hidden||!es)return;if(es.readyState===2||Date.now()-esBeat>50000)connect()},10000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){onlOld();poll();status();if(es&&(es.readyState===2||Date.now()-esBeat>30000))connect()}});
+setInterval(()=>{onlOld();if(document.hidden||!es)return;if(es.readyState===2||Date.now()-esBeat>50000)connect()},10000);
 
 // ===================== Підкладка, рельєф, 3D, «комети» deck.gl =====================
 const ML_=()=>window.__ml;
@@ -2275,6 +2279,7 @@ function quietText(){const act=visible().filter(e=>e.status!=='ended');if(act.le
 // --- довідка, що нового, QR, простий режим ---
 function openHelp(){$('#helpB').innerHTML=`<h3>Як читати карту</h3>
  <p><b>Значок</b> — ціль. Номер угорі (#7) — порядковий за добу. Кільце довкола тане до зникнення цілі; під значком — скільки минуло з допису.</p>
+ <p><b>«34 онлайн»</b> вгорі — скільки людей зараз дивиться карту. Кілька вкладок в одному браузері рахуються як одна людина, згорнута карта не рахується.</p>
  <p><b>Маршрут</b> — плавна лінія з дописів, яскравіша біля цілі. <b>Пунктир-«перфорація»</b> — приблизна ділянка (до центру села чи громади).</p>
  <p><b>Кільце «летить на …»</b> — канал назвав місце, до якого ціль ще летить: значок плавно підлітає до нього з типовою швидкістю (FPV — 50–60 км/год), враховуючи час у повідомленні. Напівпрозорий значок із пунктиром — орієнтовна позиція між повідомленнями. <b>Світлий слід уперед</b> — де ціль може бути зараз; росте, поки немає нових дописів.</p>
  <p><b>Жовте/червоне кільце</b> на значку — ціль іде до вас або ваших місць. <b>Червона зона</b> — артобстріл (лише район, без точних місць).</p>

@@ -2626,6 +2626,26 @@ function refreshEvents() {
 bump = refreshEvents;
 setInterval(refreshEvents, 1000);
 setInterval(() => { for (const res of streams) sseWrite(res, `event: ping\ndata: ${Date.now()}\n\n`); }, 20000);
+// Скільки людей зараз дивиться карту. Сторінка кожні 15 с питає /api/status і називає випадковий номер свого браузера (?v=), але лише поки карта на екрані:
+// дві вкладки одного браузера мають один номер — це одна людина; закрита чи згорнута сторінка перестає називатись і за 45 с зникає з лічби.
+// Потоки (streams) для цього не годяться: їх тримають і фонова служба застосунку, і забуті вкладки. Номери ніде не зберігаються.
+const ONL = new Map(), ONL_MS = 45000, ONL_WARM = 20000; let onl0 = 0;
+function onlineSeen(q, ip, ua, now = Date.now()) {
+  if (q.has('h')) return;   // карта згорнута або це разовий запит з налаштувань
+  let k = q.get('v');
+  if (k == null) { if (!/^Mozilla/.test(ua) || /bot/i.test(ua)) return; k = 'old:' + ip + '|' + ua; }   // сторінка, відкрита ще до появи номерів: приблизно, за адресою й типом телефона
+  else if (!/^[a-f0-9]{16}$/.test(k)) return;
+  const o = ONL.get(k); if (o) { o.t = now; return; }
+  if (ONL.size >= 5000) return;
+  let n = 0; for (const x of ONL.values()) if (x.ip === ip && ++n >= 200) return;   // вигаданими номерами з однієї адреси лічильник не накрутити; межа та сама, що й для потоків
+  if (!onl0) onl0 = now;
+  ONL.set(k, { t: now, ip });
+}
+// null — сервер щойно запустився, і ще не всі відкриті сторінки встигли озватись: краще нічого, ніж «1 онлайн»
+function onlineN(now = Date.now()) {
+  for (const [k, x] of ONL) if (now - x.t > ONL_MS) ONL.delete(k);
+  return onl0 && now - onl0 >= ONL_WARM ? ONL.size : null;
+}
 function health() {
   const now = Date.now();
   const bad = CHANNELS.filter(c => apiOKch(c) ? false : (!chStat[c] || !chStat[c].ok || now - chStat[c].at > 90000));   // канал без API читається лише через сайт — і сайт теж має бути живим
@@ -2740,7 +2760,7 @@ const HANDLE = (req, res) => {
       .catch(e => { vtStat.err = e.message; res.writeHead(502); res.end(); });
     return;
   }
-  if (p === '/api/status') return json({ version: VERSION, api: { ok: apiOK(), err: TG.err }, now: Date.now(), channels: CHANNELS, chStat, gz: gzInfo, geoQueue: gq.size, health: health(), clients: streams.size });
+  if (p === '/api/status') { onlineSeen(u.searchParams, ipOf(req), String(req.headers['user-agent'] || '').slice(0, 300)); return json({ version: VERSION, api: { ok: apiOK(), err: TG.err }, now: Date.now(), channels: CHANNELS, chStat, gz: gzInfo, geoQueue: gq.size, health: health(), clients: streams.size, online: onlineN() }); }
   if (p === '/api/unresolved') {
     const c = {}; for (const x of posts.values()) for (const n of x.unres) c[n] = (c[n] || 0) + 1;
     return json(Object.entries(c).sort((a, b) => b[1] - a[1]).map(([name, count]) => ({ name, count })));
