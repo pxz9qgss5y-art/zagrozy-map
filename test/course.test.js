@@ -257,14 +257,20 @@ test('самонавчання: без 200 нових перельотів не 
   for (const x of saved.pend) assert.ok(['nn', 'place', 'wave'].includes(x.src), 'у журнал — лише прогнози самої мережі: ' + x.src);
 });
 
-test('якщо на найновіших перельотах курс з відсотком справдився рідше ніж у 80% — відсотка немає, лише «Орієнтовно»', () => {
+test('відсоток — лише коли нижня межа точності на найновіших перельотах не нижча 80%, інакше «Орієнтовно»', () => {
   const m = C.trainModel(C.samplesFrom(world(60)), box), e = fpv(rnd(5), 700);
   const low = { ...m, moveP: [[false, false], [false, false], [false, false]], thr: m.thr.map(G => G.map(() => ({ raw: 0, p: 0.9, n: 30 }))),
     stat: { ...m.stat, shownG: [0, 1, 2].map(() => ({ byStratum: [{ n: 37, hit: 76 }, { n: 37, hit: 76 }] })) } };
   const c = C.courseOf(low, 'fpv', e.pts.slice(0, 2));
   assert.ok(c && c.approx === true && c.conf == null, JSON.stringify(c && { approx: c.approx, conf: c.conf }));
-  const ok = { ...low, stat: { ...low.stat, shownG: [0, 1, 2].map(() => ({ byStratum: [{ n: 37, hit: 84 }, { n: 37, hit: 84 }] })) } }, c2 = C.courseOf(ok, 'fpv', e.pts.slice(0, 2));
-  assert.ok(c2 && !c2.approx && c2.conf === 0.84, JSON.stringify(c2 && { approx: c2.approx, conf: c2.conf }));
+  // рівно 80% з 60 — нижня межа ~68%, обіцяти 80% не можна; 84% з 37 — межа ~69%; нічого не показано — теж немає
+  for (const sv of [{ n: 60, hit: 80 }, { n: 37, hit: 84 }, { n: 0, hit: null }]) {
+    const mm = { ...low, stat: { ...low.stat, shownG: [0, 1, 2].map(() => ({ byStratum: [sv, sv] })) } }, cc = C.courseOf(mm, 'fpv', e.pts.slice(0, 2));
+    assert.ok(cc && cc.approx === true && cc.conf == null, JSON.stringify(sv) + ' ' + JSON.stringify(cc && { approx: cc.approx, conf: cc.conf }));
+  }
+  const ok = { ...low, stat: { ...low.stat, shownG: [0, 1, 2].map(() => ({ byStratum: [{ n: 334, hit: 97 }, { n: 334, hit: 97 }] })) } }, c2 = C.courseOf(ok, 'fpv', e.pts.slice(0, 2));
+  assert.ok(c2 && !c2.approx && c2.conf === 0.9, JSON.stringify(c2 && { approx: c2.approx, conf: c2.conf }));
+  assert.ok(C.wilsonLow(48, 60) < 0.7 && C.wilsonLow(325, 334) > 0.94);
 });
 
 test('живий журнал: прогноз перевіряється й тоді, коли наступна точка прийшла разом із кінцем загрози, і після злиття з дзеркалом', () => {

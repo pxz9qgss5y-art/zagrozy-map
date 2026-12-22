@@ -357,7 +357,7 @@ function* trainModelSteps(samples, box, o = {}) {
       q.of++; qs.of++;
       if (!t || hh.conf < t.raw || near(s.g, s.c) < 4) { if (hit) { q.ah++; qs.ah++; } continue; }   // «Орієнтовно» — без відсотка
       q.n++; qs.n++; q.promised += t.p; qs.promised += t.p; if (hit) { q.hit++; qs.hit++; } }
-    const f = q => ({ n: q.n, of: q.of, hit: q.n ? Math.round(q.hit / q.n * 100) : null, promised: q.n ? Math.round(q.promised / q.n * 100) : null, approxHit: q.of - q.n ? Math.round(q.ah / (q.of - q.n) * 100) : null });
+    const f = q => ({ n: q.n, of: q.of, hit: q.n ? Math.round(q.hit / q.n * 100) : null, lo: q.n ? Math.round(wilsonLow(q.hit, q.n) * 100) : null, promised: q.n ? Math.round(q.promised / q.n * 100) : null, approxHit: q.of - q.n ? Math.round(q.ah / (q.of - q.n) * 100) : null });
     stat.shownG = G.map(q => ({ ...f(q), byStratum: q.st.map(f) })); }
   Object.assign(stat, { nTrain: tr.length, nTune: tu.length, nVal: va.length, ep: res.ep, ev, errNN: ev.nnK.err ?? ev.nn.err, errKin: ev.kin.err ?? 90, hitNN: ev.nn.hit, hitKin: ev.kin.hit ?? 0 });
   // Надійність окремо для кожного типу: мережі можна вірити щодо шахедів, але ще не щодо FPV (і навпаки).
@@ -482,6 +482,9 @@ function predictOne(model, ty, hist, label, recent, ev) {
 // Шлях попереднього курсу: кілька кроків, кожен наступний — з урахуванням попереднього, доки впевненість достатня і не вийшли за межу.
 const APPROX_KM = { 0: 2, 1: 0.5, 2: 1 };   // «Орієнтовно»: коротко за напрямком, далі кружляння
 const STEP = { 0: 2.5, 1: 0.6, 2: 1.2 }, MAXKM = { 0: 10, 1: 2.5, 2: 4 }, VTYP = { 0: 165, 1: 55, 2: 80 };
+// нижня межа 95% довірчого інтервалу Вілсона для частки k з n
+function wilsonLow(k, n) { if (!n) return 0; const z = 1.96, p = k / n, d = 1 + z * z / n; return (p + z * z / (2 * n) - z * Math.sqrt(p * (1 - p) / n + z * z / (4 * n * n))) / d; }
+const PCT_LOW = 0.8;
 function courseOf(model, ty, pts, o = {}) {
   if (!model || !pts || !pts.length) return null;
   // 1) наступне місце від ранжувальника: якщо такі прогнози справджувались щонайменше в половині випадків — рух прямо туди
@@ -511,8 +514,9 @@ function courseOf(model, ty, pts, o = {}) {
   // (на новіших перельотах ~80%); інакше той самий напрямок, але «Орієнтовно» і коротший шлях. Так жодна ціль не стоїть.
   if (r0.near < 2) return null;   // поруч жодного навчального перельоту — мережа тут нічого не знає; значок рухається за останніми точками
   const t0 = model.thr && model.thr[g] && model.thr[g][st0], sv = model.stat && model.stat.shownG && model.stat.shownG[g] && model.stat.shownG[g].byStratum && model.stat.shownG[g].byStratum[st0],
-    // на найновіших перельотах такі прогнози справдились рідше ніж у 80% (щонайменше 15 випадків) — відсотка не показуємо, лише «Орієнтовно»
-    low = !!(sv && sv.n >= 15 && sv.hit != null && sv.hit < 80),
+    // відсоток — лише із запасом: нижня межа точності на найновіших перельотах (Вілсон, 95%) не нижча 80%; інакше «Орієнтовно».
+    // 48 з 60 (80%) має межу ~68% — відсотка немає; 325 з 334 (97%) — ~95%, відсоток є. Модель без такої статистики — як раніше, за порогом.
+    low = !!(sv && !(sv.n && sv.hit != null && wilsonLow(Math.round(sv.hit * sv.n / 100), sv.n) >= PCT_LOW)),
     sure = t0 ? !low && r0.raw >= t0.raw && r0.near >= 4 : (!model.thr && r0.conf >= CONF_MIN);
   // «Орієнтовно» справджується лише приблизно в половині випадків, тож значок летить недалеко (FPV ~0,5 км), далі кружляє біля точки з каналу
   const step = sure ? (o.step || STEP[g]) : APPROX_KM[g], maxKm = sure ? (o.maxKm || MAXKM[g]) : APPROX_KM[g];
@@ -656,6 +660,6 @@ function* trainRanker(R, items, o = {}) {   // items: [{cands, y (індекс �
   }
   return R;
 }
-module.exports.placeCtx = placeCtx; module.exports.candidates = candidates; module.exports.newRanker = newRanker; module.exports.rankWith = rankWith; module.exports.trainRanker = trainRanker;
+module.exports.placeCtx = placeCtx; module.exports.candidates = candidates; module.exports.newRanker = newRanker; module.exports.rankWith = rankWith; module.exports.wilsonLow = wilsonLow; module.exports.trainRanker = trainRanker;
 module.exports.samePost = samePost; module.exports.SAME_POST_MS = SAME_POST_MS;
 module.exports.badPair = badPair;
