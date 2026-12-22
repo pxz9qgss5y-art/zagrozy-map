@@ -83,6 +83,13 @@ test('місцеві назви, яких карта не знаходила, с
     assert.ok(near(p, la, lo), re + ' не на місці: ' + p.lat + ', ' + p.lon);
     assert.strictEqual(p.acc, acc, re + ' має бути «' + acc + '»');
   }
+  // «Північний» — район Нікополя, але лише як вся назва в рядку
+  for (const [line, yes] of [['Північний', true], ['р-н. Північний', true], ["Північний кар'єр ПГЗК", false], ["Північний в'їзд", false], ['Північна вулиця', false]]) {
+    const r = T.parsePost('test/pivn-' + line.length, kyiv('2026-12-22 16:10'), '🟢 Загроза FPV\n◻️ 16:00 Нікополь\n◻️ 16:05 ' + line);
+    const p = (r.tracks || []).flatMap(t => t.pts || []).find(q => /^Північний, Нікополь/.test(q.label || ''));
+    assert.strictEqual(!!p, yes, '«' + line + '» ' + (yes ? 'має' : 'не має') + ' ставати районом Північний: ' + JSON.stringify(r.dbg));
+    if (p) { assert.ok(near(p, 47.595, 34.37), 'Північний не на місці'); assert.strictEqual(p.acc, 'приблизно'); }
+  }
   // однакова назва в іншому місті: «СШ №2» з допису про Нікополь — не школа в Марганці
   const r = T.parsePost('test/nazvy-sh2', kyiv('2026-12-22 16:10'), '🟢 Загроза FPV\n◻️ 15:00 Нікополь\n◻️ 15:01 СШ №2');
   assert.ok(!(r.tracks || []).flatMap(t => t.pts || []).some(q => /Марганець/.test(q.label || '')), 'СШ №2 з Нікополя пішла в Марганець: ' + JSON.stringify(r.dbg));
