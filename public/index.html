@@ -16,6 +16,7 @@
   {id:'app-head',type:'symbol',source:'app-heads',filter:['==',['get','k'],'h'],layout:{'icon-image':['concat','h-',['get','t']],'icon-allow-overlap':true,'icon-ignore-placement':true,'symbol-sort-key':['get','z']},paint:{'icon-opacity':['case',['==',['get','e'],1],.5,['==',['get','e'],2],.72,1]}},
   {id:'app-num',type:'symbol',source:'app-heads',filter:['all',['==',['get','k'],'h'],['!=',['get','n'],'']],layout:{'text-field':['get','n'],'text-font':['Noto Sans Bold'],'text-size':13,'text-offset':[0,-2.4],'text-allow-overlap':true,'text-ignore-placement':true},paint:{'text-color':'#ffd166','text-halo-color':'#0b0f17','text-halo-width':2.2}},
   {id:'app-lbl',type:'symbol',source:'app-heads',filter:['all',['==',['get','k'],'h'],['!=',['get','l'],'']],layout:{'text-field':['get','l'],'text-font':['Noto Sans Bold'],'text-size':12,'text-offset':[0,2.5],'text-allow-overlap':false},paint:{'text-color':'#ffffff','text-halo-color':'#0b0f17','text-halo-width':2}},
+  {id:'app-pin',type:'symbol',source:'app-heads',filter:['==',['get','k'],'pin'],layout:{'icon-image':['get','i'],'icon-anchor':'bottom','icon-allow-overlap':true,'icon-ignore-placement':true}},
   {id:'app-me',type:'circle',source:'app-heads',filter:['==',['get','k'],'me'],paint:{'circle-radius':7,'circle-color':'#3d8bff','circle-stroke-color':'#ffffff','circle-stroke-width':3}}];
  const sig=st=>JSON.stringify([st.glyphs,st.sprite,Object.entries(st.sources).map(([k,v])=>[k,v.type==='geojson'?'g':v]),st.layers]);
  function sendStyle(){stT=0;if(!M)return;let st;try{st=M.getStyle()}catch(e){return}if(!st||!st.layers)return;
@@ -29,6 +30,9 @@
     g.beginPath();g.arc(n/2,n/2,n/2-6,0,7);g.fillStyle='rgba(11,15,23,.93)';g.fill();g.lineWidth=5;g.strokeStyle=t.c;g.stroke();
     g.drawImage(img,n/2-27,n/2-27,54,54);call('image','h-'+k,cv.toDataURL('image/png'),false)};
    img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="54" height="54" fill="${t.c}" stroke="${t.c}" stroke-linecap="round" stroke-linejoin="round">${t.i}</svg>`)}
+  for(const [k,home,hot] of [['pin',0,0],['pin-home',1,0],['pin-hot',1,1]]){const img=new Image();
+   img.onload=()=>{const cv=document.createElement('canvas');cv.width=64;cv.height=84;cv.getContext('2d').drawImage(img,0,0,64,84);call('image',k,cv.toDataURL('image/png'),false)};
+   img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(pinSvg(home,hot))}
   const n=32,cv=document.createElement('canvas');cv.width=cv.height=n;const g=cv.getContext('2d');g.fillStyle='#fff';g.beginPath();g.moveTo(n/2,3);g.lineTo(n-7,n-6);g.lineTo(7,n-6);g.closePath();g.fill();
   call('image','lgl-arw',cv.toDataURL('image/png'),true)}
  // рух камери, який задає сторінка (показати ціль, «усі активні», 3D) — виконує рідна карта
@@ -58,11 +62,13 @@
    let lab='';try{lab=P.labels&&!ended?hm(l.t||e.t)+' · '+(l.acc==='водосховище'?(/ЛБЗ/.test(l.label)?'від ЛБЗ':'над водою'):shortPl(l.label)):''}catch(x){}
    f.push({type:'Feature',properties:{k:'h',id:e.id,t:T[e.type]?e.type:'other',c:t.c,e:ended?1:co?2:0,n:e.num!=null?'#'+e.num:'',l:lab,z:ended?0:sel===e.id?2:1},geometry:{type:'Point',coordinates:pos}})}
   try{if(me)f.push({type:'Feature',properties:{k:'me'},geometry:{type:'Point',coordinates:[me.lon,me.lat]}})}catch(x){}
+  const pin=(p,i)=>f.push({type:'Feature',properties:{k:'pin',i},geometry:{type:'Point',coordinates:[p.lon,p.lat]}});
+  try{for(const p of P.places)pin(p,PLHOT&&PLHOT.has(p.n)?'pin-hot':'pin-home');if(PIN)pin(PIN,'pin')}catch(x){}
   window.APPdata('app-heads',{type:'FeatureCollection',features:f})};
  window.APPtap=id=>{try{openDetail(id);if(sheetState==='peek')setSheet('half')}catch(e){}};
  // дотик (lg=0) чи довге натискання (lg=1) по порожньому місцю рідної карти — далі так само, як на сайті
  window.APPpress=(lng,lat,lg)=>{try{map._fire(lg?'contextmenu':'click',{latlng:{lat:+lat,lng:+lng}})}catch(e){}};
- window.APPback=()=>{try{if(PICK){pickEnd();return true}if(view!=='list'){go('list');return true}if(sheetState==='full'){setSheet('half');return true}}catch(e){}return false};
+ window.APPback=()=>{try{if(PICK){pickEnd();return true}if(PIN){closePm();return true}if(view!=='list'){go('list');return true}if(sheetState==='full'){setSheet('half');return true}}catch(e){}return false};
  // де на екрані кнопки й панелі сторінки: туди дотики йдуть сторінці, решта — рідній карті
  function hit(){const R=[];const add=(el,d)=>{const cs=getComputedStyle(el);if(cs.display==='none'||cs.visibility==='hidden'||+cs.opacity===0)return;
    if(cs.pointerEvents==='none'){if(d<4)for(const c of el.children)add(c,d+1);return}
@@ -182,9 +188,12 @@ svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke
 #northBtn{position:fixed;z-index:1000;right:12px;top:calc(var(--top) + 156px);width:42px;height:42px;border-radius:50%;display:none;place-items:center;border:1px solid var(--line2);background:rgba(14,17,26,.85);color:var(--tx);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
 #northBtn.show{display:grid}
 #tabbar{display:none}
-#pm{position:fixed;z-index:1008;left:12px;right:12px;top:calc(var(--top) + 120px);max-width:420px;margin:0 auto;padding:12px 14px;border-radius:18px;background:rgba(14,17,26,.95);border:1px solid var(--line2);color:var(--tx);display:none;box-shadow:0 12px 30px rgba(0,0,0,.5)}
+#pm{position:fixed;z-index:1008;left:12px;right:12px;bottom:calc(var(--bot) + 12px);max-width:420px;margin:0 auto;padding:12px 14px;border-radius:18px;background:rgba(14,17,26,.95);border:1px solid var(--line2);color:var(--tx);display:none;box-shadow:0 12px 30px rgba(0,0,0,.5)}
 #pm.show{display:block}#pm b{font-size:15px}#pm small{display:block;color:var(--mu);margin-top:3px}.pmb{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
-#pk{position:fixed;inset:0;z-index:1009;display:none;pointer-events:none}#pk.show{display:block}.pkm{position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px 0 0 -24px;fill:none;stroke:#3d8bff;stroke-width:3;stroke-linecap:round;filter:drop-shadow(0 0 2px #fff) drop-shadow(0 1px 3px #000)}
+#pk{position:fixed;inset:0;z-index:1009;display:none;pointer-events:none}#pk.show{display:block}.pkm{position:absolute;left:50%;top:50%;margin:-41px 0 0 -16px}
+.pin{width:32px;height:42px;transform-origin:50% 98%;filter:drop-shadow(0 2px 3px rgba(0,0,0,.6))}.pin svg{display:block;width:32px;height:42px}.pin.drop{animation:pind .22s ease-out}.pin.hot{animation:pinp 1.2s infinite}
+@keyframes pind{from{transform:translateY(-22px);opacity:0}}@keyframes pinp{50%{transform:scale(1.15)}}
+#pm .pmx{position:absolute;right:8px;top:8px;width:36px;height:36px;border:0;border-radius:50%;background:rgba(255,255,255,.1);color:var(--tx);font:inherit;font-size:15px}#pm>b,#pm>small{padding-right:40px}
 .pkb{position:absolute;left:12px;right:12px;bottom:calc(var(--bot) + 12px);max-width:420px;margin:0 auto;padding:12px 14px;border-radius:18px;background:rgba(14,17,26,.95);border:1px solid var(--line2);color:var(--tx);pointer-events:auto}.pkb b{font-size:15px}.pkb small{display:block;color:var(--mu);margin-top:3px}
 body.pick #sheet,body.pick #tabbar{visibility:hidden}
 .pmb button{flex:1 1 30%;min-height:40px;border-radius:12px;border:1px solid var(--line2);background:rgba(255,255,255,.06);color:var(--tx);font:inherit;font-weight:700;font-size:13px}
@@ -219,6 +228,7 @@ body.lab-s .lab{font-size:10px!important}body.lab-l .lab{font-size:14px!importan
  .maplibregl-ctrl-bottom-right{margin-bottom:calc(var(--bot) + 246px)}
  #bigEta,#radar{bottom:calc(var(--bot) + 260px)}
  #tl{bottom:calc(var(--bot) + 72px)}
+ #pm{bottom:calc(var(--bot) + 74px)}
  body.tv #tabbar{display:none}
 }
 .lay-pre{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
@@ -548,9 +558,6 @@ a.lnk{color:#aab6ff;text-decoration:none}
 .ghost.quad svg{animation:hover 1s ease-in-out infinite}
 .pop{animation:popin .7s var(--spring) both}
 @keyframes popin{from{transform:scale(0) rotate(-40deg);opacity:0}}
-.plc{display:grid;place-items:center;width:30px;height:30px;border-radius:10px;background:rgba(61,139,255,.92);border:2px solid #fff;box-shadow:0 4px 14px rgba(0,0,0,.5);color:#fff}
-.plc svg{width:16px;height:16px}
-.plc.hot{background:#ff3d5a;animation:pulse 1.2s infinite}
 .pl-row{display:flex;align-items:center;gap:10px;padding:11px 14px;border-bottom:1px solid var(--line)}
 .pl-row:last-child{border-bottom:0}.pl-row b{flex:1;font-weight:650;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pl-row .x{width:30px;height:30px;border-radius:15px;background:rgba(255,61,90,.16);color:#ff8597;display:grid;place-items:center}
@@ -608,12 +615,12 @@ a.lnk{color:#aab6ff;text-decoration:none}
 @media(min-width:900px),(orientation:landscape) and (max-height:500px){
  #sheet{left:12px;right:auto;width:410px;bottom:12px;height:calc(100% - var(--top) - 170px);border-radius:28px;transform:none!important;border-bottom:1px solid var(--line)}
  #grab{display:none}#hud{right:auto;width:410px}#lvl{right:auto;width:410px}
- #chips{left:432px;top:calc(var(--top) + 14px)}#banner{left:auto;right:12px;width:380px}
+ #pm{left:432px}#chips{left:432px;top:calc(var(--top) + 14px)}#banner{left:auto;right:12px;width:380px}
  .leaflet-control-attribution{margin-bottom:0!important}.maplibregl-ctrl-bottom-right{margin-bottom:0}}
 @media(orientation:landscape) and (max-height:500px) and (max-width:899px){   /* телефон боком: список ліворуч на всю висоту, карта праворуч */
  #sheet{width:340px!important;height:calc(100% - 20px - var(--bot))!important;bottom:calc(10px + var(--bot))!important;top:auto}
  #hud,#lvl{width:340px!important}#lvl{display:none}#chips{left:362px!important;top:calc(var(--top) + 6px)!important}
- #tabbar{left:362px!important;right:10px!important;width:auto!important}}
+ #pm{left:362px;right:10px}#tabbar{left:362px!important;right:10px!important;width:auto!important}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 /* хвиля 3: рій, нічна палітра, календар, знімок */
 .swm{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px 0 0 -29px;border-radius:50%;border:1.5px dashed var(--c);opacity:.55;pointer-events:none;animation:swr 14s linear infinite}
@@ -685,7 +692,7 @@ body.night{--night:1}
 <div id="tl"><div class="tlh"><button id="tlP" aria-label="Відтворити">▶</button><span>Таймлайн · <b id="tlTime">—</b></span><button id="tlLive">Наживо</button><button id="tlX" aria-label="Закрити">✕</button></div><div id="tlBars"></div><input id="tlR" type="range" step="60000" aria-label="Час"></div>
 <div class="mdl" id="sum"><div><button class="x" aria-label="Закрити" onclick="this.closest('.mdl').classList.remove('show')">✕</button><div id="sumB"></div></div></div>
 <div class="mdl" id="sh"><div><button class="x" aria-label="Закрити" onclick="this.closest('.mdl').classList.remove('show')">✕</button><div id="shB"></div></div></div>
-<div id="pm" role="dialog" aria-label="Що тут?"></div><div id="pk" role="dialog" aria-label="Вибір місця на карті"><svg class="pkm" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="13"/><path d="M24 2v16M24 30v16M2 24h16M30 24h16"/></svg><div class="pkb"><b>Рухайте карту, щоб позначка стала на ваше місце</b><small id="pkW"></small><div class="pmb"><button id="pkOk">✓ Моє місце тут</button><button id="pkX">Скасувати</button></div></div></div><div id="elder" role="dialog" aria-label="Простий режим"></div>
+<div id="pm" role="dialog" aria-label="Що тут?"></div><div id="pk" role="dialog" aria-label="Вибір місця на карті"><div class="pkm pin" aria-hidden="true"></div><div class="pkb"><b>Рухайте карту, щоб шпилька стала на ваше місце</b><small id="pkW"></small><div class="pmb"><button id="pkOk">✓ Моє місце тут</button><button id="pkX">Скасувати</button></div></div></div><div id="elder" role="dialog" aria-label="Простий режим"></div>
 <div class="mdl" id="help"><div><button class="x" aria-label="Закрити" onclick="this.closest('.mdl').classList.remove('show')">✕</button><div id="helpB"></div></div></div>
 <button id="tvX" aria-label="Вийти з режиму ТВ">✕ Вийти з ТВ</button>
 <nav id="tabbar" aria-label="Головне меню">
@@ -972,9 +979,14 @@ fetch('api/front').then(r=>r.json()).then(f=>{if(f&&f.lines&&f.lines.length){FRO
 const borders=L.layerGroup().addTo(map),hotL=L.layerGroup().addTo(map),predL=L.layerGroup().addTo(map),layer=L.layerGroup().addTo(map);
 const plL=L.layerGroup().addTo(map);
 const HOME='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg>';
-function drawPlaces(hot){plL.clearLayers();for(const pl of P.places){const h=hot&&hot.has(pl.n);
+// шпилька: вістря (16,41) стоїть точно на місці. Синя крапля з білим обідком — цілі ж завжди темні круглі значки
+const pinSvg=(home,hot)=>`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 42" width="32" height="42"><path d="M16 41C16 41 30 25 30 15A14 14 0 1 0 2 15C2 25 16 41 16 41Z" fill="${hot?'#ff3d5a':'#3d8bff'}" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>${home?'<path d="M9 15l7-6 7 6M11 14v7h10v-7" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>':'<circle cx="16" cy="15" r="5" fill="#fff"/>'}</svg>`;
+const pinIcon=(home,hot,drop)=>L.divIcon({className:'',html:`<div class="pin${hot?' hot':''}${drop?' drop':''}">${pinSvg(home,hot)}</div>`,iconSize:[32,42],iconAnchor:[16,41]});
+const headsNow=()=>{if(window.APPheads)try{window.APPheads(window.__appV||[])}catch{}};
+let PLHOT=null;
+function drawPlaces(hot){PLHOT=hot||null;plL.clearLayers();headsNow();for(const pl of P.places){const h=hot&&hot.has(pl.n);
  L.circle([pl.lat,pl.lon],{radius:pl.r*1000,color:h?'#ff3d5a':'#3d8bff',weight:1.5,opacity:.6,dashArray:'6 6',fillColor:h?'#ff3d5a':'#3d8bff',fillOpacity:h?.1:.04,interactive:false}).addTo(plL);
- L.marker([pl.lat,pl.lon],{icon:L.divIcon({className:'',html:`<div class="plc${h?' hot':''}">${HOME}</div>`,iconSize:[30,30],iconAnchor:[15,15]}),zIndexOffset:2500}).bindTooltip(esc(pl.n)+' · радіус '+pl.r+' км',{direction:'top',offset:[0,-14]}).addTo(plL)}}
+ L.marker([pl.lat,pl.lon],{icon:pinIcon(1,h),zIndexOffset:2500}).on('click',()=>{}).bindTooltip(esc(pl.n)+' · радіус '+pl.r+' км',{direction:'top',offset:[0,-2]}).addTo(plL)}}
 function addPlace(lat,lon,def){const n=(prompt('Назва місця (наприклад: Дім, Робота, Батьки)',def||'Дім')||'').trim();if(!n)return;
  if(P.places.some(x=>x.n===n)&&!confirm('Місце «'+n+'» вже є. Перенести його сюди?'))return;
  P.places=P.places.filter(x=>x.n!==n).concat([{n:n.slice(0,40),lat:+lat.toFixed(5),lon:+lon.toFixed(5),r:3}]).slice(-10);save();drawPlaces();drawLevel();pushSync();
@@ -1416,7 +1428,7 @@ function drawLevel(){
 const sheet=$('#sheet');
 const snaps=()=>{const h=sheet.offsetHeight;return{peek:h-176,half:Math.max(0,h-Math.round(innerHeight*.54)),full:0}};
 let sheetState='peek';
-function setSheet(s,anim=true){if(wideUI())return;sheetState=s;document.body.classList.toggle('sh-peek',s==='peek');sheet.classList.toggle('anim',anim);sheet.style.transform=`translateY(${snaps()[s]}px)`;try{tabUI()}catch{}}
+function setSheet(s,anim=true){if(wideUI())return;if(s!=='peek'&&s!==sheetState&&PIN)closePm();sheetState=s;document.body.classList.toggle('sh-peek',s==='peek');sheet.classList.toggle('anim',anim);sheet.style.transform=`translateY(${snaps()[s]}px)`;try{tabUI()}catch{}}
 (function drag(){
  let y0=0,start=0,dragging=false,moved=false,vy=0,lastY=0,lastT=0;
  const cur=()=>{const m=sheet.style.transform.match(/-?[\d.]+/);return m?+m[0]:snaps().peek};
@@ -1467,7 +1479,7 @@ function stateOf(e){if(e.status==='ended')return{t:'завершено',k:'e'};i
 const srcN=e=>(e.srcs||[e.src]).filter(Boolean).length;
 function relOf(e){const n=srcN(e);return n>=3?'дуже висока · '+n+' канали':n===2?'висока · 2 канали':'один канал'}
 let qcId=null;
-function quickCard(id,upd){const e=data.find(x=>x.id===id),el=$('#qc');if(!e){hideQc();return}qcId=id;
+function quickCard(id,upd){const e=data.find(x=>x.id===id),el=$('#qc');if(!e){hideQc();return}if(!upd)closePm();qcId=id;
  const t=T[e.type]||T.other,st=stateOf(e),v=speedOf(e),pr=P.pred?predict(e):null,n=srcN(e),last=e.pts[e.pts.length-1];
  const to=e.toward?' → '+esc(shortPl(e.toward.label)):pr&&pr.cands[0]?' → '+esc(pr.cands[0].n)+' <small>'+pr.cands[0].p+'%</small>':'';
  el.style.setProperty('--c',t.c);
@@ -1571,7 +1583,7 @@ function sumHtml(v){
 // ===================== Деталі загрози =====================
 function compass(b){return `<div class="comp"><svg viewBox="0 0 54 54" style="transform:rotate(${b}deg)"><path d="M27 6l6 22-6-4-6 4z" fill="#d6c4ff"/><path d="M27 48l-4-14 4 3 4-3z" fill="rgba(255,255,255,.25)"/></svg><em style="top:2px">ПН</em></div>`}
 function openDetail(id,refresh){
- const e=data.find(x=>x.id===id);if(!e)return;if(!refresh)hideQc(true);sel=id;const dEl=$('#det'),keep=dEl.scrollTop;dEl.classList.toggle('calm',!!refresh);
+ const e=data.find(x=>x.id===id);if(!e)return;if(!refresh){hideQc(true);closePm()}sel=id;const dEl=$('#det'),keep=dEl.scrollTop;dEl.classList.toggle('calm',!!refresh);
  const t=T[e.type]||T.other,ended=e.status==='ended',last=e.pts[e.pts.length-1],first=e.pts[0];
  const d=me&&last?km(me,last):null,dur=e.pts.length>1?Math.max(1,Math.round((last.t-first.t)/60000)):null,pr=P.pred?predict(e):null;
  const srcs=(e.srcs||[e.src]).map((s,k)=>{const u=(e.links||[e.link])[k];return u?`<a class="src" href="${esc(u)}" target="_blank" rel="noopener">@${esc(s)} ${I.ext}</a>`:`<span class="src">${esc(s)}</span>`}).join('');
@@ -2169,33 +2181,45 @@ const nearestPlace=pt=>{let b=null,bd=1e9;for(const p of PLACES){const d=km(pt,{
 function frontDist(pt){if(!FRONTD)return null;let bd=1e9;for(const l of FRONTD.lines||[])for(let i=1;i<l.length;i++){const a={lat:l[i-1][0],lon:l[i-1][1]},b={lat:l[i][0],lon:l[i][1]},c=Math.cos(pt.lat*Math.PI/180);
  const ax=(a.lon-pt.lon)*c,ay=a.lat-pt.lat,bx=(b.lon-pt.lon)*c,by=b.lat-pt.lat,dx=bx-ax,dy=by-ay,L2=dx*dx+dy*dy,t=L2?Math.max(0,Math.min(1,-(ax*dx+ay*dy)/L2)):0,d=Math.hypot(ax+dx*t,ay+dy*t)*111.32;if(d<bd)bd=d}return bd}
 // --- довге натискання: меню «Що тут? / Моє місце / Лінійка» ---
-let RULER=null,PICK=null;const rulL=L.layerGroup().addTo(map);
+let RULER=null,PICK=null,PIN=null,pinMk=null,tapT=0,tapPrev=null;const rulL=L.layerGroup().addTo(map);
+function setPin(p){PIN=p;if(!p){if(pinMk){map.removeLayer(pinMk);pinMk=null}}
+ else if(pinMk)pinMk.setLatLng([p.lat,p.lon]);else pinMk=L.marker([p.lat,p.lon],{icon:pinIcon(0,0,1),zIndexOffset:2600,interactive:false}).addTo(map);
+ headsNow()}
+function closePm(){clearTimeout(tapT);tapT=0;$('#pm').className='';if(PIN)setPin(null)}
+// меню внизу не повинно закривати шпильку: якщо закриває — карта трохи піднімається
+function pinClear(){const m=window.__ml;if(!m||!PIN)return;const app=document.documentElement.classList.contains('app');if(app&&m.getPitch()>0)return;
+ const r=$('#pm').getBoundingClientRect(),c=m.project(m.getCenter()),a=m.project([PIN.lon,PIN.lat]),x=innerWidth/2+a.x-c.x,y=innerHeight/2+a.y-c.y,dy=y-(r.top-24);
+ if(dy<=0||x<r.left-16||x>r.right+16)return;const q=m.unproject([c.x,c.y+dy]);m.easeTo({center:[q.lng,q.lat],duration:300})}
 function pressMenu(ll){const p={lat:ll.lat,lon:ll.lng},np=nearestPlace(p),hk=hromOf(p),fd=frontDist(p),el=$('#pm');
- el.innerHTML=`<b>Що тут?</b><small>${np?(np.d<1.5?esc(np.n):'біля: '+esc(np.n)+' · '+fmtKm(np.d)):''}${hk?' · '+esc(areaLabel[hk]||''):''}</small>
+ if(!PIN||PIN.lat!==p.lat||PIN.lon!==p.lon)setPin(p);if(sheetState!=='peek')setSheet('peek');
+ el.innerHTML=`<button class="pmx" data-a="x" aria-label="Закрити">✕</button><b>Що тут?</b><small>${np?(np.d<1.5?esc(np.n):'біля: '+esc(np.n)+' · '+fmtKm(np.d)):''}${hk?' · '+esc(areaLabel[hk]||''):''}</small>
   <small>${me?'до вас '+fmtKm(km(me,p))+' · ':''}${fd!=null?'до ЛБЗ ~'+fmtKm(fd):''}</small><small class="num">${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}</small>
   <div class="pmb"><button data-a="place">＋ Моє місце</button><button data-a="ruler">📏 Лінійка звідси</button><button data-a="copy">⧉ Координати</button></div>`;
- el.className='show';
- el.querySelector('[data-a=place]').onclick=()=>{el.className='';addPlace(p.lat,p.lon,'Дім')};
- el.querySelector('[data-a=ruler]').onclick=()=>{el.className='';RULER={a:p};rulL.clearLayers();L.circleMarker([p.lat,p.lon],{radius:5,color:'#fff',weight:2,fillColor:'#ffb020',fillOpacity:1}).addTo(rulL);msgT('Тепер торкніться другої точки на карті')};
- el.querySelector('[data-a=copy]').onclick=async()=>{el.className='';try{await navigator.clipboard.writeText(p.lat.toFixed(5)+', '+p.lon.toFixed(5));msgT('Координати скопійовано')}catch{msgT(p.lat.toFixed(5)+', '+p.lon.toFixed(5))}}}
+ el.className='show';pinClear();
+ el.querySelector('[data-a=x]').onclick=closePm;
+ el.querySelector('[data-a=place]').onclick=()=>{closePm();addPlace(p.lat,p.lon,'Дім')};
+ el.querySelector('[data-a=ruler]').onclick=()=>{closePm();RULER={a:p};rulL.clearLayers();L.circleMarker([p.lat,p.lon],{radius:5,color:'#fff',weight:2,fillColor:'#ffb020',fillOpacity:1}).addTo(rulL);msgT('Тепер торкніться другої точки на карті')};
+ el.querySelector('[data-a=copy]').onclick=async()=>{closePm();try{await navigator.clipboard.writeText(p.lat.toFixed(5)+', '+p.lon.toFixed(5));msgT('Координати скопійовано')}catch{msgT(p.lat.toFixed(5)+', '+p.lon.toFixed(5))}}}
 // дотик упритул до цілі — це промах по цілі, а не вибір місця
 function nearTarget(ll){const m=window.__ml;if(!m)return false;const a=m.project([ll.lng,ll.lat]);
  return Object.values(TR).some(o=>{if(!o.mk)return false;const q=o.mk.getLatLng(),b=m.project([q.lng,q.lat]);return Math.hypot(a.x-b.x,a.y-b.y)<36})}
-let tapT=0;
 map.on('click',ev=>{const twice=tapT;clearTimeout(tapT);tapT=0;
  if(PICK){if(ev&&ev.latlng)window.__ml.easeTo({center:[ev.latlng.lng,ev.latlng.lat],duration:300});return}
- const pm=$('#pm');if(pm&&pm.className==='show'){pm.className='';return}
  if(RULER&&ev&&ev.latlng){const a=RULER.a,b={lat:ev.latlng.lat,lon:ev.latlng.lng},d=km(a,b);RULER=null;
   L.polyline([[a.lat,a.lon],[b.lat,b.lon]],{color:'#ffb020',weight:3,dashArray:'6 6'}).addTo(rulL);L.circleMarker([b.lat,b.lon],{radius:5,color:'#fff',weight:2,fillColor:'#ffb020',fillOpacity:1}).addTo(rulL);
   L.marker([(a.lat+b.lat)/2,(a.lon+b.lon)/2],{icon:L.divIcon({className:'',html:'',iconSize:[0,0]}),interactive:false}).bindTooltip(fmtKm(d)+' · FPV ~'+Math.max(1,Math.round(d/110*60))+' хв',{permanent:true,direction:'center',className:'pring'}).addTo(rulL);
   setTimeout(()=>rulL.clearLayers(),20000);return}
- // дотик по порожньому місцю відкриває «Що тут?» з кнопкою «＋ Моє місце»; сам по собі він нічого не зберігає. Подвійний дотик — наближення, а не меню
- if(twice||!ev||!ev.latlng||P.tv||Date.now()-qcShut<300||nearTarget(ev.latlng))return;
- tapT=setTimeout(()=>{tapT=0;if(!qcId&&!PICK)pressMenu(ev.latlng)},300)});
-// --- вибір свого місця без геолокації: карту рухають під позначкою. Працює і в застосунку, де карту малює рідний рушій ---
+ // дотик по порожньому місцю ставить шпильку (новий — переносить) і відкриває «Що тут?»; сам по собі він нічого не зберігає.
+ // Подвійний дотик — наближення: шпилька повертається, де була
+ if(twice){setPin(tapPrev);return}
+ if(!ev||!ev.latlng||P.tv||Date.now()-qcShut<300||nearTarget(ev.latlng))return;
+ tapPrev=PIN;setPin({lat:ev.latlng.lat,lon:ev.latlng.lng});
+ tapT=setTimeout(()=>{tapT=0;pressMenu(ev.latlng)},300)});
+// --- вибір свого місця без геолокації: карту рухають під шпилькою. Працює і в застосунку, де карту малює рідний рушій ---
 function pickShow(){const c=map.getCenter(),np=nearestPlace({lat:c.lat,lon:c.lng});PICK={lat:c.lat,lon:c.lng};
  $('#pkW').textContent=(np?(np.d<1.5?np.n:'біля: '+np.n+' · '+fmtKm(np.d))+' · ':'')+c.lat.toFixed(5)+', '+c.lng.toFixed(5)}
-function pickPlace(){$('#pm').className='';hideQc();go('list');setSheet('peek');document.body.classList.add('pick');$('#pk').className='show';pickShow()}
+$('#pk .pkm').innerHTML=pinSvg(0,0);
+function pickPlace(){closePm();hideQc();go('list');setSheet('peek');document.body.classList.add('pick');$('#pk').className='show';pickShow()}
 function pickEnd(){PICK=null;$('#pk').className='';document.body.classList.remove('pick')}
 map.on('move',()=>{if(PICK)pickShow()});
 $('#pkOk').onclick=()=>{const p=PICK;pickEnd();if(p)addPlace(p.lat,p.lon,'Дім')};   // зберігаємо саме ту точку, яку показано в рядку
