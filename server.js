@@ -1,7 +1,7 @@
 'use strict';
 // Карта повітряних загроз — Нікопольщина (один або кілька Telegram-каналів).
 // Node 18+, без залежностей. Поруч мають лежати: channels.json, local.json, public/index.html
-const VERSION = '2026-12-22.36';   // версія файлу — видно в /debug і в налаштуваннях карти
+const VERSION = '2026-12-22.37';   // версія файлу — видно в /debug і в налаштуваннях карти
 const http = require('http'), fs = require('fs'), path = require('path');
 const DIR = __dirname, rd = f => JSON.parse(fs.readFileSync(path.join(DIR, f), 'utf8'));
 const cfg = rd('channels.json'), loc = rd('local.json');
