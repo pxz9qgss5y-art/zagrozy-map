@@ -50,3 +50,17 @@ test('після відбою значок долітає до межі, а по
   clock.t = c.until + 1000;
   assert.equal(T.transitCourse(ev('ended', [P1], TW)), null);
 });
+
+test('транзит на Кривий Ріг і Дніпро — так само до межі міста; невідоме місто — лише текстом', () => {
+  const kr = T.parsePost('ShoKudaNik/3', t0, '🔴 Загроза шахедів\n◻️ 14:25 Транзит в напрямку м. Кривий Ріг\n◻️ 14:20 с. Виводове').tracks.find(x => x.type === 'drone');
+  assert.equal(kr.toward.far, 'kr');
+  const dp = T.parsePost('ShoKudaNik/4', t0, '🔴 Загроза шахедів\n◻️ 14:25 Транзит в напрямку м. Дніпро\n◻️ 14:20 с. Виводове').tracks.find(x => x.type === 'drone');
+  assert.equal(dp.toward.far, 'dp');
+  const hs = T.parsePost('ShoKudaNik/5', t0, '🔴 Загроза шахедів\n◻️ 14:25 Транзит в напрямку Херсонщини\n◻️ 14:20 с. Виводове').tracks.find(x => x.type === 'drone');
+  assert.ok(hs.toward && !hs.toward.far, 'Херсонщина — область, не місто: лише текстом');
+  clock.t = t0 + 7 * 60000;
+  const ck = T.transitCourse({ id: 'k', type: 'drone', status: 'active', pts: [P1], toward: { ...kr.toward, t: t0 + 5 * 60000 }, t: t0, exp: t0 + 40 * 60000 });
+  const [lat, lon] = ck.path[1];
+  assert.ok(ck && lon > 33.2 && lon < 33.6 && lat > 47.6 && lat < 48.1, 'межа Кривого Рогу: ' + lat + ',' + lon);
+  assert.ok(ck.km > 80 && ck.km < 120, 'від Виводового до Кривого Рогу ~100 км: ' + ck.km);
+});

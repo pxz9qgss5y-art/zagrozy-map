@@ -167,7 +167,9 @@ test('канал сам написав напрямок («курсом на …
   assert.ok(T.CRS.angD(c.brg, T.CRS.brg(e.pts[0], e.toward)) < 1);
   const end = { lat: c.path[1][0], lon: c.path[1][1] };
   assert.ok(T.CRS.km(e.pts[0], end) <= 10.01, 'не далі 10 км від точки з каналу');
-  assert.strictEqual(T.courseFor({ ...e, id: 'tw2', toward: { ...e.toward, transit: true } }), null, 'транзит (за межі району) — без курсу');
+  const c2 = T.courseFor({ ...e, id: 'tw2', toward: { ...e.toward, transit: true } });
+  assert.ok(c2 && c2.src === 'toward', 'транзит до міста в районі (є координати) — теж курс туди: ' + JSON.stringify(c2));
+  assert.strictEqual(T.courseFor({ ...e, id: 'tw3', toward: { label: 'Херсонщина', transit: true, t: now - 30000 } }), null, 'транзит у невідоме місце без координат — без курсу');
 });
 
 test('самонавчання: стару версію перевіряють лише на перельотах, яких вона ще не бачила', () => {
