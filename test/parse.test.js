@@ -96,3 +96,14 @@ test('місцеві назви, яких карта не знаходила, с
   const r = T.parsePost('test/nazvy-sh2', kyiv('2026-12-22 16:10'), '🟢 Загроза FPV\n◻️ 15:00 Нікополь\n◻️ 15:01 СШ №2');
   assert.ok(!(r.tracks || []).flatMap(t => t.pts || []).some(q => /Марганець/.test(q.label || '')), 'СШ №2 з Нікополя пішла в Марганець: ' + JSON.stringify(r.dbg));
 });
+
+test('«Північний кар\'єр ПГЗК» — точка, яку дав користувач, а не район Північний у Нікополі', () => {
+  for (const ctx of ['Нікополь', 'Покров']) {
+    const r = T.parsePost('test/pgzk-' + ctx, kyiv('2026-12-22 21:02'), '🔴 Загроза FPV\n◻️ 20:58 ' + ctx + '\n◻️ 21:01 Північний кар\'єр ПГЗК');
+    const pts = (r.tracks || []).flatMap(t => t.pts || []);
+    const p = pts.find(q => /Північний кар.єр ПГЗК/.test(q.label || ''));
+    assert.ok(p, 'немає кар\'єру (' + ctx + ')\nрозбір: ' + JSON.stringify(r.dbg));
+    assert.ok(Math.abs(p.lat - 47.6833) < 0.001 && Math.abs(p.lon - 34.2136) < 0.001, 'кар\'єр не на місці: ' + p.lat + ', ' + p.lon);
+    assert.ok(!pts.some(q => /^Північний, Нікополь/.test(q.label || '')), 'кар\'єр потрапив у район Північний (' + ctx + ')');
+  }
+});
