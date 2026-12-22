@@ -151,7 +151,8 @@ test('адмін-панель: сторінка, живий журнал про�
   T.courseFor({ id: 'z', type: 'fpv', status: 'active', pts: p.slice(0, 1) });
   T.courseFor({ id: 'z', type: 'fpv', status: 'active', pts: p.slice(0, 2) });
   const live = T.courseLive();
-  assert.ok(live.fpv && live.fpv.n === 1, JSON.stringify(live));
+  const lf = Object.entries(live).filter(([k]) => k.startsWith('fpv|'));   // окремо: легкі, з відсотком, «Орієнтовно»
+  assert.ok(lf.length === 1 && lf[0][1].n === 1, JSON.stringify(live));
   const html = T.nejPage(new URL('http://x/nejronka?ty=fpv&q=' + encodeURIComponent(src.pts[0].label)), '');
   assert.match(html, /Нейромережа попереднього курсу/); assert.match(html, /Хибний переліт/); assert.match(html, /найімовірніше летить на/);
   assert.match(T.courseAsk('fpv', 'неіснуюче-місце').err, /ще не бачила/);
@@ -194,13 +195,13 @@ test('дві точки з одного допису («навпроти: X» і
   assert.ok(C.samePost({ t, y: [0, 0, t + 200] }) && !C.samePost(S[0]));
 });
 
-test('рух до місця вмикається лише там, де на перевірці справджувався щонайменше в половині випадків', () => {
+test('рух до місця вмикається лише там, де на перевірці справджувався щонайменше у 80% (окремо звичайні й «навпроти»)', () => {
   const m = C.trainModel(C.samplesFrom(world(60)), box);
   assert.ok(Array.isArray(m.moveP) && m.moveP.length === 3, JSON.stringify(m.moveP));
-  (m.stat.places || []).forEach((e, g) => { if (m.moveP[g]) assert.ok(e.rk.shownHit >= 50, JSON.stringify(e)); });
+  (m.stat.places || []).forEach((e, g) => { assert.ok(Array.isArray(m.moveP[g]) && m.moveP[g].length === 2); [0, 1].forEach(k => { if (m.moveP[g][k]) assert.ok(e.rk.byStratum[k].shownHit >= 80, JSON.stringify(e)); }); });
   const back = C.deserialize(JSON.parse(JSON.stringify(C.serialize(m))));
   assert.deepEqual(back.moveP, m.moveP);
-  const off = { ...m, moveP: [false, false, false] }, e = fpv(rnd(5), 700);
+  const off = { ...m, moveP: [[false, false], [false, false], [false, false]] }, e = fpv(rnd(5), 700);
   const c = C.courseOf(off, 'fpv', e.pts.slice(0, 2));
   assert.ok(!c || c.src !== 'place', 'без дозволу значок до місця не летить: ' + JSON.stringify(c && c.src));
 });
@@ -218,4 +219,40 @@ test('нова FPV тими самими місцями після того, я�
   clock.t = t0 + 13 * 60000; T.ingest('ShoKudaNik', 2, t0 + 10 * 60000, '🔴 Загроза FPV\n◻️ 09:10 Капулівка\n◻️ 09:12 Покровське', 'web');
   const fpv = T.eventsMerge().filter(e => e.type === 'fpv' && !e.nopos);
   assert.equal(fpv.length, 2, JSON.stringify(fpv.map(e => [e.id, e.status, e.pts.map(p => p.label)])));
+});
+
+test('курс з відсотком — лише від порогу 80%; решта цілей рухається тим самим напрямком з позначкою «Орієнтовно», шлях прямий', () => {
+  const m = C.trainModel(C.samplesFrom(world(60)), box);
+  assert.ok(Array.isArray(m.thr) && m.thr.length === 3, JSON.stringify(m.thr));
+  for (const G of m.thr) if (G && G[0]) assert.ok(G[0].raw >= 0.7, 'для звичайних перельотів поріг не нижчий за 0,7: ' + JSON.stringify(G));
+  const back = C.deserialize(JSON.parse(JSON.stringify(C.serialize(m))));
+  assert.deepStrictEqual(back.thr, m.thr);
+  const e = fpv(rnd(5), 700), c = C.courseOf(m, 'fpv', e.pts.slice(0, 2));
+  assert.ok(c && c.path.length > 1, JSON.stringify(c));
+  if (c.src === 'nn') {
+    const b0 = C.brg({ lat: c.path[0][0], lon: c.path[0][1] }, { lat: c.path[1][0], lon: c.path[1][1] }), b1 = C.brg({ lat: c.path[0][0], lon: c.path[0][1] }, { lat: c.path[c.path.length - 1][0], lon: c.path[c.path.length - 1][1] });
+    assert.ok(C.angD(b0, b1) < 1, 'шлях — пряма в напрямку першого (перевіреного) кроку');
+  }
+  // поріг, якого ніхто не досягає: курс усе одно є (ціль не стоїть), але без відсотка — «Орієнтовно», коротший
+  const hi = { ...m, thr: m.thr.map(G => G.map(() => ({ raw: 2, p: 0.9, n: 30 }))), moveP: [[false, false], [false, false], [false, false]] }, a = C.courseOf(hi, 'fpv', e.pts.slice(0, 2));
+  assert.ok(a && a.approx === true && a.conf == null && !a.alt, JSON.stringify(a));
+  let la = 0; for (let i = 1; i < a.path.length; i++) la += C.km({ lat: a.path[i - 1][0], lon: a.path[i - 1][1] }, { lat: a.path[i][0], lon: a.path[i][1] });
+  assert.ok(la <= 1.26, '«Орієнтовно» — не далі половини звичайного шляху: ' + la);
+});
+
+test('швидкість шахеда — не більше 180 км/год (між точками каналу вона нефізична)', () => {
+  const m = C.trainModel(C.samplesFrom(world(60)), box);
+  assert.ok(m.v[0] == null || m.v[0] <= 180, JSON.stringify(m.v));
+});
+
+test('самонавчання: без 200 нових перельотів не перенавчається; очікувані прогнози переживають перезапуск', async () => {
+  const T = require('./harness').load(undefined, { exports: ['courseTrain', 'CACHE_GET', 'CFILE', 'courseLog'] }), { simReplay } = require('./sim');
+  T.EVLOG = Object.fromEntries(simReplay(150).map(e => [e.id, e])); T.courseCollect();
+  const m = T.CRS.trainModel(T.CSMP, T.CBOX); m.lastT = Math.max(...Object.values(T.CSMP).map(s => s.t)); m.at = 1; T.cModel = m;
+  await T.courseTrain(); assert.strictEqual(T.cModel.at, 1, 'нових перельотів немає — чинна версія лишається');
+  const src = simReplay(150).find(e => e.type === 'fpv' && e.pts.length >= 3), dt = Date.now() - src.pts[1].t - 60000;
+  T.courseFor({ id: 'p1', type: 'fpv', status: 'active', pts: src.pts.slice(0, 1).map(q => ({ ...q, t: q.t + dt })) });
+  const saved = T.CACHE_GET[T.CFILE]();
+  assert.ok(Array.isArray(saved.pend), 'очікувані прогнози йдуть у кеш');
+  for (const x of saved.pend) assert.ok(['nn', 'place', 'wave'].includes(x.src), 'у журнал — лише прогнози самої мережі: ' + x.src);
 });
