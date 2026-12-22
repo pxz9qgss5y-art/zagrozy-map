@@ -26,3 +26,11 @@ test('сторінка перезавантажується лише коли з
   const html = fs.readFileSync(path.join(root, 'public', 'index.html'), 'utf8');
   assert.match(html, /v\.textContent=s\.server\|\|s\.version/, 'у налаштуваннях і відгуках — повна версія сервера');
 });
+test('усі файли, які читає сервер, входять до версії: інакше зміна в них не мала б нової версії', () => {
+  const src = fs.readFileSync(path.join(root, 'server.js'), 'utf8'), list = src.slice(src.indexOf('const VERSION'), src.indexOf('const PAGE_VERSION'));
+  const used = [...src.matchAll(/require\('\.\/([\w-]+(?:\.json)?)'\)|\brd\('([\w.-]+)'\)/g)].map(m => m[1] || m[2]).filter(f => f !== 'nets').map(f => /\.json$/.test(f) ? f : f + '.js');
+  assert.ok(used.includes('alarms.js') && used.includes('alarm-regions.json'));
+  for (const f of used) assert.ok(list.includes("'" + f + "'"), f + ' не враховано у версії');
+  const page = src.slice(src.indexOf('const PAGE_VERSION'), src.indexOf("const http = require('http')"));
+  assert.ok(page.includes('public/alarm-geo.json'), 'нові межі — нова сторінка: стара не знала б нових номерів');
+});

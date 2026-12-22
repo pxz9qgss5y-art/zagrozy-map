@@ -4,5 +4,7 @@
 !package-lock.json
 !channels.json
 !local.json
+!alarm-regions.json
+!public/alarm-geo.json
 !far-cities.json
 node_modules/
