@@ -292,3 +292,15 @@ test('живий журнал: прогноз перевіряється й то
   T.courseFor({ id: 'main/9#0', mem: ['mirror/1#0', 'main/9#0'], type: 'fpv', status: 'active', pts: q.slice(0, 2) });
   assert.strictEqual(Object.values(T.courseLive()).reduce((a, o) => a + o.n, 0), n1 + 1, 'прогноз знайдено за старим номером');
 });
+
+test('рух до місця — за тим самим правилом нижньої межі, і на вже навченій мережі', () => {
+  const pl = b => [0, 1, 2].map(() => ({ rk: { n: 100, byStratum: [b, b] } }));
+  const m = b => ({ moveP: [[true, true], [true, true], [true, true]], stat: { places: pl(b) } });
+  assert.strictEqual(C.moveOK(m({ shown: 280, shownHit: 76 }), 1, 0), false, '76% з 280 — межа ~71%');
+  assert.strictEqual(C.moveOK(m({ shown: 20, shownHit: 85 }), 1, 0), false, '85% з 20 — межа ~64%');
+  assert.strictEqual(C.moveOK(m({ shown: 1845, shownHit: 97 }), 1, 1), true, '97% з 1845 — межа ~96%');
+  assert.strictEqual(C.moveOK({ moveP: [[false, false], [false, false], [false, false]], stat: { places: pl({ shown: 1845, shownHit: 97 }) } }, 1, 1), false, 'вимкнений при навчанні — лишається вимкненим');
+  assert.strictEqual(C.moveOK({}, 1, 1), true, 'стара мережа без статистики — як раніше (лише «навпроти»)');
+  const r = C.pctRule({ ...m({ shown: 1845, shownHit: 97 }), trustG: [false, true, false], stat: { places: pl({ shown: 1845, shownHit: 97 }), shownG: [0, 1, 2].map(() => ({ byStratum: [{ n: 60, hit: 80 }, { n: 334, hit: 97 }] })) } });
+  assert.deepStrictEqual(r.pct[1], [false, true]); assert.strictEqual(r.course[1][0], 68); assert.ok(r.move[1][1] >= 95);
+});

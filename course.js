@@ -404,7 +404,15 @@ const sq = (s, pool, self) => { const c = { lat: s.h[s.h.length - 1][0], lon: s.
 // (без нових вильотів і неможливих стрибків) при 55% частка показаного руху FPV скакала 67–90%, при 65% — 34–39%, справджується 94–96%
 const PLACE_SHOW = 0.65;
 // чи можна вести значок прямо до місця: moveP[g] — [звичайні, «навпроти»]; стара модель (одне значення на тип) — лише «навпроти»
-const moveOK = (m, g, st) => !m.moveP ? st === 1 : Array.isArray(m.moveP[g]) ? !!m.moveP[g][st] : !!m.moveP[g] && st === 1;
+// нижня межа 95% довірчого інтервалу Вілсона для частки k з n
+function wilsonLow(k, n) { if (!n) return 0; const z = 1.96, p = k / n, d = 1 + z * z / n; return (p + z * z / (2 * n) - z * Math.sqrt(p * (1 - p) / n + z * z / (4 * n * n))) / d; }
+const PCT_LOW = 0.8;
+const moveOK0 = (m, g, st) => !m.moveP ? st === 1 : Array.isArray(m.moveP[g]) ? !!m.moveP[g][st] : !!m.moveP[g] && st === 1;
+// і нижня межа точності (Вілсон, 95%) таких рухів на найновіших перельотах не нижча 80% — те саме правило, що й для відсотка курсу;
+// діє й на вже навчену мережу (за її stat.places), без перенавчання. Мережа без такої статистики — як раніше.
+const placeB = (m, g, st) => { const P = m.stat && m.stat.places && m.stat.places[g], b = P && P.rk && P.rk.byStratum && P.rk.byStratum[st]; return P && P.rk ? (b || { shown: 0 }) : null; };
+const moveLo = b => b && b.shown && b.shownHit != null ? wilsonLow(Math.round(b.shownHit * b.shown / 100), b.shown) : 0;
+const moveOK = (m, g, st) => { if (!moveOK0(m, g, st)) return false; const b = placeB(m, g, st); return !b || moveLo(b) >= PCT_LOW; };
 const PLACE_MIN = 0.8;   // рух до наступного місця показуємо, якщо такі прогнози справджувались щонайменше у 80% випадків
 // Навчання ранжувальника місць з тією ж чесною перевіркою за часом (70% навчання / 10% налаштування / 20% перевірка),
 // порівняння з лічильником переходів; остаточний ранжувальник — на всіх даних.
@@ -430,13 +438,13 @@ function* trainPlacesSteps(all, o, stat) {
   }
   const pc = e => e.n ? { n: e.n, top1: Math.round(e.t1 / e.n * 100), top3: Math.round(e.t3 / e.n * 100), area3km: Math.round(e.a3 / e.n * 100), shown: e.sh, shownHit: e.sh ? Math.round(e.shHit / e.sh * 100) : null,
     // окремо: звичайні перельоти і «від ЛБЗ навпроти X → X» (там місце написане в самому дописі)
-    byStratum: [0, 1].map(k => ({ n: e.nS[k], shown: e.sS[k], shownHit: e.sS[k] ? Math.round(e.sH[k] / e.sS[k] * 100) : null })) } : { n: 0 };
+    byStratum: [0, 1].map(k => ({ n: e.nS[k], shown: e.sS[k], shownHit: e.sS[k] ? Math.round(e.sH[k] / e.sS[k] * 100) : null, lo: e.sS[k] ? Math.round(wilsonLow(e.sH[k], e.sS[k]) * 100) : null })) } : { n: 0 };
   const placeEv = E.map(e => ({ rk: pc(e.rk), cnt: pc(e.cnt) }));
   const trustP = placeEv.map(e => e.rk.n >= 20 && e.rk.top3 >= e.cnt.top3 - 2 && e.rk.top1 >= e.cnt.top1 - 2);
   // Рух значка до конкретного місця — окремо для звичайних перельотів і для «від ЛБЗ навпроти X → X»: лише там, де на
   // відкладених перельотах показаний рух справджувався щонайменше у 80% випадків (правило карти: курс — від 80%).
   // На історії 2026 «навпроти» справджуються у 96–98%, а звичайні FPV — у 72–77%, тож у звичайних значок летить за напрямком.
-  const moveP = placeEv.map((e, g) => [0, 1].map(k => { const b = e.rk.byStratum && e.rk.byStratum[k]; return !!(trustP[g] && b && b.shown >= 15 && b.shownHit >= PLACE_MIN * 100); }));
+  const moveP = placeEv.map((e, g) => [0, 1].map(k => { const b = e.rk.byStratum && e.rk.byStratum[k]; return !!(trustP[g] && b && b.shown >= 15 && b.shownHit >= PLACE_MIN * 100 && moveLo(b) >= PCT_LOW); }));
   if (stat) { stat.places = placeEv; stat.trustP = trustP; stat.moveP = moveP; }
   if (o.noFinal) return { X: X0, R: R0, rcal, trustP, moveP };
   const X = placeCtx(all), R = newRanker(3);
@@ -482,9 +490,6 @@ function predictOne(model, ty, hist, label, recent, ev) {
 // Шлях попереднього курсу: кілька кроків, кожен наступний — з урахуванням попереднього, доки впевненість достатня і не вийшли за межу.
 const APPROX_KM = { 0: 2, 1: 0.5, 2: 1 };   // «Орієнтовно»: коротко за напрямком, далі кружляння
 const STEP = { 0: 2.5, 1: 0.6, 2: 1.2 }, MAXKM = { 0: 10, 1: 2.5, 2: 4 }, VTYP = { 0: 165, 1: 55, 2: 80 };
-// нижня межа 95% довірчого інтервалу Вілсона для частки k з n
-function wilsonLow(k, n) { if (!n) return 0; const z = 1.96, p = k / n, d = 1 + z * z / n; return (p + z * z / (2 * n) - z * Math.sqrt(p * (1 - p) / n + z * z / (4 * n * n))) / d; }
-const PCT_LOW = 0.8;
 function courseOf(model, ty, pts, o = {}) {
   if (!model || !pts || !pts.length) return null;
   // 1) наступне місце від ранжувальника: якщо такі прогнози справджувались щонайменше в половині випадків — рух прямо туди
@@ -660,6 +665,11 @@ function* trainRanker(R, items, o = {}) {   // items: [{cands, y (індекс �
   }
   return R;
 }
-module.exports.placeCtx = placeCtx; module.exports.candidates = candidates; module.exports.newRanker = newRanker; module.exports.rankWith = rankWith; module.exports.wilsonLow = wilsonLow; module.exports.trainRanker = trainRanker;
+module.exports.placeCtx = placeCtx; module.exports.candidates = candidates; module.exports.newRanker = newRanker; module.exports.rankWith = rankWith; module.exports.wilsonLow = wilsonLow; module.exports.pctRule = m => { if (!m) return null; const sh = m.stat && m.stat.shownG, lo = b => b && b.n && b.hit != null ? Math.round(wilsonLow(Math.round(b.hit * b.n / 100), b.n) * 100) : null;
+  // для /api/nejronka: нижня межа (Вілсон, 95%) у відсотках для [звичайні, легкі] кожного типу і чи показується відсоток курсу / рух до місця
+  return { min: PCT_LOW * 100, course: [0, 1, 2].map(g => [0, 1].map(k => lo(sh && sh[g] && sh[g].byStratum && sh[g].byStratum[k]))),
+    move: [0, 1, 2].map(g => [0, 1].map(k => { const b = placeB(m, g, k); return b && b.shown ? Math.round(moveLo(b) * 100) : null; })),
+    pct: [0, 1, 2].map(g => [0, 1].map(k => !!(m.trustG && m.trustG[g]) && (lo(sh && sh[g] && sh[g].byStratum && sh[g].byStratum[k]) || 0) >= PCT_LOW * 100)),
+    toPlace: [0, 1, 2].map(g => [0, 1].map(k => moveOK(m, g, k))) }; }; module.exports.moveOK = moveOK; module.exports.moveLo = moveLo; module.exports.trainRanker = trainRanker;
 module.exports.samePost = samePost; module.exports.SAME_POST_MS = SAME_POST_MS;
 module.exports.badPair = badPair;
