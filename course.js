@@ -152,6 +152,9 @@ function makeCal(items) {
 // Найменша сира впевненість, з якої прогнози справджувались щонайменше у 85% (не менше 25 прикладів вище порогу).
 // null — такого порогу немає: курс із відсотком для цієї групи не показується, лише «Орієнтовно».
 const THR_FLOOR = 0.7;
+// версія правил навчання: коли правила змінюються (які перельоти вчать, як рахується поріг), сервер одразу перенавчає мережу,
+// не чекаючи 200 нових перельотів. 2 — без пар «над водою → над водою» (22.12).
+const RULES = 2;
 function thrFor(items, target = 0.85, minN = 25) {
   const a = items.slice().sort((x, y) => y.conf - x.conf); let h = 0, best = null;
   for (let i = 0; i < a.length; i++) { if (a[i].hit) h++; const n = i + 1; if (n >= minN && h / n >= target && (i + 1 === a.length || a[i + 1].conf < a[i].conf)) best = { raw: +a[i].conf.toFixed(4), p: +(h / n).toFixed(2), n }; }
@@ -187,7 +190,7 @@ const VMAX = { 0: 300, 1: 120, 2: 250 }, LAUNCH = /від ЛБЗ|над водо
 const isLaunch = p => p && (p.acc === 'водосховище' || LAUNCH.test(String(p.label || '')));
 // те саме для вже готового прикладу (з кешу сервера чи старого файла історії)
 const badPair = s => { if (!s || !s.h || !s.y || !s.h.length) return false; const a = s.h[s.h.length - 1], g = GROUP(s.ty), d = km({ lat: a[0], lon: a[1] }, { lat: s.y[0], lon: s.y[1] }), dt = (s.y[2] - a[2]) / 60000;
-  return (LAUNCH.test(s.lb || '') && !LAUNCH.test(s.la || '')) || d / ((dt + 1) / 60) > VMAX[g]; };
+  return LAUNCH.test(s.lb || '') || d / ((dt + 1) / 60) > VMAX[g]; };   // наступна точка над водою — не переліт (новий виліт або уточнення «навпроти X» тієї самої точки над водою)
 function samplesFrom(events, o = {}) {
   const out = {};
   for (const e of events) {
@@ -199,7 +202,7 @@ function samplesFrom(events, o = {}) {
       if (d < 0.3 || d > hop || dt < 0 || dt > gap) continue;
       if (b.t - a.t < SAME_POST_MS) continue;   // обидві точки з одного допису («навпроти: X» і саме X) — це не переліт, а повтор назви
       if (o.clean !== false) {
-        if (isLaunch(b) && !isLaunch(a)) continue;                       // новий виліт
+        if (isLaunch(b)) continue;   // новий виліт або «від ЛБЗ» → «від ЛБЗ навпроти X»: канал лише уточнив точку над водою, ціль не летіла вздовж водосховища
         if (d / ((dt + 1) / 60) > VMAX[g]) continue;                       // інша ціль (час у дописах — до хвилини, тож +1 хв запасу)
       }
       const h = [a];
@@ -380,10 +383,10 @@ function* trainModelSteps(samples, box, o = {}) {
   if (trusted && !o.noFinal) {   // остаточна — на всіх даних
     const T = transTable(all), set = all.map(s => prep(s, box, T, true, all));
     fin = { ens: [] }; for (let k = 0; k < K; k++) { const m = newNet((o.seed || 7) + k * 101); yield* trainSteps(m, set, [], { ...o, seed: (o.seed || 11) + k * 31, epochs: res.ep + 1, fixed: true }); fin.ens.push(m); }
-    const out = finish(fin, trusted, stat, set, T, box, alpha, cal, trustG); out.thr = thr;
+    const out = finish(fin, trusted, stat, set, T, box, alpha, cal, trustG); out.thr = thr; out.rules = RULES;
     Object.assign(out, yield* trainPlacesSteps(full, o, stat)); return out;
   }
-  const out = finish(fin, trusted, stat, tr.concat(tu, va), T0, box, alpha, cal, trustG); out.thr = thr;
+  const out = finish(fin, trusted, stat, tr.concat(tu, va), T0, box, alpha, cal, trustG); out.thr = thr; out.rules = RULES;
   Object.assign(out, yield* trainPlacesSteps(full, o, stat)); return out;
 }
 // хвиля для місць: куди за останні 90 хв полетіли інші цілі цього типу з точок у радіусі 3 км (лише ті, що вже долетіли)
@@ -540,14 +543,14 @@ function serialize(m) {
   const nets = !m.net ? [] : (m.net.ens || [m.net]).map(n => n.L.map(l => ({ n: l.n, m: l.m, W: Array.from(l.W, x => +x.toFixed(5)), b: Array.from(l.b, x => +x.toFixed(5)) })));
   const R = m.R ? { H: m.R.H, W1: Array.from(m.R.W1, x => +x.toFixed(5)), b1: Array.from(m.R.b1, x => +x.toFixed(5)), W2: Array.from(m.R.W2, x => +x.toFixed(5)), b2: m.R.b2 } : null;
   const X = m.X ? { T1: m.X.T1, T2: m.X.T2, P: m.X.P, D: m.X.D.map(d => Array.from(d)), tRef: m.X.tRef } : null;
-  return { v: 4, nin: NIN, rin: RIN, nets, trusted: m.trusted, trustG: m.trustG, stat: m.stat, dens: m.dens, box: m.box, T: m.T, alpha: m.alpha, cal: m.cal, vel: m.v, pm: m.pm, at: m.at || Date.now(), R, X, rcal: m.rcal, trustP: m.trustP, moveP: m.moveP || null, lastT: m.lastT || null, thr: m.thr || null };
+  return { v: 4, nin: NIN, rin: RIN, nets, trusted: m.trusted, trustG: m.trustG, stat: m.stat, dens: m.dens, box: m.box, T: m.T, alpha: m.alpha, cal: m.cal, vel: m.v, pm: m.pm, at: m.at || Date.now(), R, X, rcal: m.rcal, trustP: m.trustP, moveP: m.moveP || null, lastT: m.lastT || null, thr: m.thr || null, rules: m.rules || 1 };
 }
 function deserialize(o) {
   if (!o || o.v !== 4 || o.nin !== NIN || o.rin !== RIN || !Array.isArray(o.nets)) return null;   // інша будова мережі або старі правила оцінки (v2 рахувала повтори з одного допису) — модель навчиться наново
   const ens = o.nets.map(L => ({ L: L.map(l => ({ n: l.n, m: l.m, W: Float64Array.from(l.W), b: Float64Array.from(l.b) })) }));
   const R = o.R ? { H: o.R.H, W1: Float64Array.from(o.R.W1), b1: Float64Array.from(o.R.b1), W2: Float64Array.from(o.R.W2), b2: o.R.b2 } : null;
   const X = o.X ? { T1: o.X.T1, T2: o.X.T2, P: o.X.P, Pl: o.X.P.map(x => Object.values(x)), D: o.X.D.map(d => Float64Array.from(d)), tRef: o.X.tRef } : null;
-  return { net: ens.length ? { ens } : null, trusted: o.trusted, trustG: o.trustG, stat: o.stat, dens: o.dens || {}, box: o.box, T: o.T || {}, alpha: o.alpha, cal: o.cal, v: o.vel, pm: o.pm, at: o.at, R, X, rcal: o.rcal, trustP: o.trustP, moveP: o.moveP || null, lastT: o.lastT || null, thr: o.thr || null };
+  return { net: ens.length ? { ens } : null, trusted: o.trusted, trustG: o.trustG, stat: o.stat, dens: o.dens || {}, box: o.box, T: o.T || {}, alpha: o.alpha, cal: o.cal, v: o.vel, pm: o.pm, at: o.at, R, X, rcal: o.rcal, trustP: o.trustP, moveP: o.moveP || null, lastT: o.lastT || null, thr: o.thr || null, rules: o.rules || 1 };
 }
 // Похибка вже наявної моделі на найновіших перельотах — щоб нова версія замінила стару лише тоді, коли вгадує не гірше.
 // o.after: рахувати лише перельоти, новіші за цей час (ті, яких стара модель ще не бачила), — інакше порівняння нечесне
@@ -582,7 +585,7 @@ function heldOut(m) {
   return { err: ev && ev.n ? ev.err : null, hit: ev && ev.n ? ev.hit : null, p1: pn ? Math.round(pl.reduce((a, x) => a + x.top1 * x.n, 0) / pn) : null, n: ev ? ev.n : 0,
     sh: mn ? Math.round(ms / mn * 100) : null, shHit: ms >= 15 ? Math.round(mh / ms * 100) : null };
 }
-module.exports.heldOut = heldOut;
+module.exports.heldOut = heldOut; module.exports.RULES = RULES;
 module.exports.placesOf = placesOf; module.exports.serialize = serialize; module.exports.deserialize = deserialize; module.exports.scoreOn = scoreOn;
 
 // ===================== Ранжування наступних місць (друга нейромережа) =====================

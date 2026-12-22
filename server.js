@@ -2184,7 +2184,7 @@ async function courseTrain(force) {
   const set = {}; for (const [k, v] of Object.entries(CSMP)) if (!CBAD[k]) set[k] = v;
   const all = Object.values(set).sort((a, b) => a.t - b.t), n = all.length;
   const fresh = cModel && cModel.lastT ? all.filter(s => s.t > cModel.lastT).length : n;
-  const rules = cModel && !cModel.thr;   // модель з карти до v.40 (старі правила показу курсу) — замінюємо одразу, без порівняння
+  const rules = cModel && (!cModel.thr || (cModel.rules || 1) < CRS.RULES);   // модель за старими правилами навчання — замінюємо одразу, без порівняння
   if (cModel && cModel.lastT && !rules && fresh < (force ? C_FORCE_MIN : C_NEW_MIN)) return;   // замало нових перельотів — чинна версія лишається
   cBusy = true;
   try {
@@ -2228,7 +2228,9 @@ function courseCheck(e) {
   const last = e.pts[e.pts.length - 1], prev = CPEND.get(k);
   if (prev && prev.t !== last.t) {   // прийшла нова точка — перевіряємо попередній прогноз
     const a = { lat: prev.lat, lon: prev.lon }, d = km(a, last);
-    if (d >= 0.3 && (last.t - prev.t) < 30 * 60000 && last.t - prev.t >= CRS.SAME_POST_MS) {
+    // наступна точка над водою (канал лише уточнив «від ЛБЗ» → «від ЛБЗ навпроти X» або новий виліт) — не переліт, прогноз не перевіряємо
+    const water = /від ЛБЗ|над водосховищем/i.test(String(last.label || '')) || last.acc === 'водосховище';
+    if (!water && d >= 0.3 && (last.t - prev.t) < 30 * 60000 && last.t - prev.t >= CRS.SAME_POST_MS) {
       const real = CRS.brg(a, last), err = Math.round(CRS.angD(prev.brg, real)), lbl = String(last.label || '');
       const top = prev.top || [], place = top.some(x => x.lb === CRS.normLabel(lbl) || km(x, last) < 1);
       Object.assign(prev, { real: Math.round(real), err, hit: err <= 34, place, next: lbl, nt: last.t, key: e.type + '|' + prev.label + '|' + Math.round(prev.t / 60000) + '>' + lbl + '|' + Math.round(last.t / 60000) });
@@ -2359,7 +2361,9 @@ setInterval(() => courseTrain(), 3600e3);   // перевірка щогодин
 const courseStat = () => { const m = cModel, st = m && m.stat;
   if (!st) return 'ще не навчалась · ' + Object.keys(CSMP).length + ' перельотів';
   const NM = ['шахеди', 'FPV', 'інші БпЛА'], f = e => e && e.n ? e.err + '°' : '—';
-  const g = (st.evG || []).map((e, k) => e && e.nn && e.nn.n ? NM[k] + ' — ' + (m.trustG && m.trustG[k] ? 'працює' : 'не показується') + ': мережа ' + f(e.nnK.n ? e.nnK : e.nn) + ', «далі тим самим курсом» ' + f(e.kin) + ', лічильник переходів ' + f(e.trans) + ' (' + e.nn.n + ' нових перельотів)' : '').filter(Boolean);
+  // на тих самих перельотах: мережа проти «далі тим самим курсом» (nnK/kin) і мережа проти лічильника (nnT/trans); звичайні — без «від ЛБЗ навпроти X → X»
+  const src = st.evGS ? st.evGS.map(G => G && G[0]) : st.evG || [];
+  const g = src.map((e, k) => e && e.nn && e.nn.n ? NM[k] + ' — ' + (m.trustG && m.trustG[k] ? 'працює' : 'не показується') + ' (звичайні перельоти, ' + e.nn.n + '): мережа ' + f(e.nnK) + ' проти «далі тим самим курсом» ' + f(e.kin) + ', мережа ' + f(e.nnT) + ' проти лічильника ' + f(e.trans) : '').filter(Boolean);
   return st.n + ' перельотів' + (g.length ? ' · похибка напрямку на найновіших перельотах: ' + g.join('; ') : '') + (st.why ? ' · ' + st.why : ''); };
 
 // ---------- Адмін-панель нейромережі (/nejronka) ----------

@@ -1019,7 +1019,8 @@ function predict(e){
  const dist=v*c.h/60;
  const passed=e.pts.slice(0,-1);
  const cands=[];
- for(const p of PLACES){const q={lat:p[1],lon:p[2]},d=km(last,q);if(d<0.5||d>dist*1.2)continue;
+ const dLa=dist*1.2/111,dLo=dLa/Math.max(.2,Math.cos(last.lat*R));
+ for(const p of PLACES){if(Math.abs(p[1]-last.lat)>dLa||Math.abs(p[2]-last.lon)>dLo)continue;const q={lat:p[1],lon:p[2]},d=km(last,q);if(d<0.5||d>dist*1.2)continue;   // спершу дешева рамка, далі точна відстань
   const a=angd(bearing(last,q),brg);if(a>half*1.25)continue;if(passed.some(x=>km(x,q)<0.8))continue;
   const s=Math.exp(-1.6*(a/half)**2)*Math.exp(-d/(dist*.9))*(p[3]===1?1.35:p[3]>=4?1.25:1);cands.push({n:p[0],lat:q.lat,lon:q.lon,d,s,eta:etaOf(e,d,v)})}
  // історія: куди дрони з цього місця летіли раніше (сервер навчився) — підсилює відповідні варіанти
@@ -1759,7 +1760,7 @@ function drawSettings(){
 }
 $('#setBtn').onclick=()=>{if(view==='set'){go('list');return}drawSettings();go('set');if(sheetState==='peek')setSheet('half')};
 function predUI(){$('#predBtn').classList.toggle('on',P.pred)}
-$('#predBtn').onclick=()=>{P.pred=!P.pred;save();predUI();drawAll(true);
+$('#predBtn').onclick=()=>{P.pred=!P.pred;save();predUI();requestAnimationFrame(()=>setTimeout(()=>drawAll(true),0));   // кнопка перемикається одразу, карта перемальовується наступним кадром
  tip(P.pred?'Прогноз руху увімкнено — фіолетовий конус показує ймовірний напрямок':'Прогноз руху вимкнено');
  if(P.pred&&!PLACES.length)loadPlaces();if(view==='det'&&sel)openDetail(sel)};
 predUI();
