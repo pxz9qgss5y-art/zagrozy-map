@@ -279,6 +279,9 @@ function compile(g) {
     return { kind: 'point', key, town: town || null, name: town ? key + ', ' + town : key, lat, lon, res: [makeRe(key, 2)].filter(Boolean), ...extra }; };
   const points = [
     ...Object.entries({ ...(loc.points || {}), ...(typeof USER !== 'undefined' ? USER.points : {}) }).filter(([, v]) => Array.isArray(v)).map(([raw, v]) => pt(raw, +v[0], +v[1])),
+    // приблизні точки: місце визначене за сусідніми місцями в дописах, а не з мапи — на карті показується як «приблизне місце»
+    // «wholeLine»: коротка назва, яка береться лише як весь рядок («Північний», «р-н Північний»), а не «Північний ринок» чи «Північна вулиця»
+    ...Object.entries(loc.approxPoints || {}).filter(([raw, v]) => Array.isArray(v) && !(loc.points || {})[raw]).map(([raw, v]) => pt(raw, +v[0], +v[1], { accO: 'приблизно', whole: (loc.wholeLine || []).includes(raw) || undefined })),
     ...(typeof LEARN !== 'undefined' ? Object.values(LEARN.auto || {}) : []).map(a => { const tw = GZ.towns && GZ.towns.length ? townAt([a.lat, a.lon]) || a.town : a.town; return pt(a.name + (tw ? ' | ' + tw : ''), a.lat, a.lon, { accO: 'навчено', src: 'навчено' }); }),   // місто — за координатами зараз («…, Нікополь», а не «…, Воля»)
     ...Object.entries(loc.areas || {}).filter(([, v]) => Array.isArray(v) && v.length).map(([raw, v]) =>   // район: центр меж
       pt(raw, v.reduce((a, p) => a + +p[0], 0) / v.length, v.reduce((a, p) => a + +p[1], 0) / v.length, { area: v })),
@@ -893,6 +896,8 @@ async function drainGeo() {
   gbusy = false;
 }
 
+const WHOLE_PFX = ['мікрорайон', 'мкр', 'м-н', 'район', 'р-н', 'ж/м', 'житловий масив'].map(x => norm(x));
+const wholeOk = (t, key) => { let x = norm(t).trim(); for (const p of WHOLE_PFX) if (x.startsWith(p + ' ')) { x = x.slice(p.length + 1).trim(); break; } return x === norm(key); };
 function locate(body, isItem, ctx, hint) {
   let t = norm(body).replace(/слава украин\S*|героям слава|слава героям|слава нации|смерть ворогам/g, ' ').replace(/\s+/g, ' ').trim();
   if (!t) return { locs: [], town: null, pending: false };
@@ -910,7 +915,7 @@ function locate(body, isItem, ctx, hint) {
     for (const h of hitsIn(t, GZ.points)) { const k = norm(h.e.key); if (!byName.has(k)) byName.set(k, []); byName.get(k).push(h); }
     // довші назви — першими: «Міська лікарня № 4» не має з'їсти коротша «Міська лікарня»
     for (const hs of [...byName.values()].sort((a, b) => Math.max(...b.map(h => h.len)) - Math.max(...a.map(h => h.len)))) {
-      const ok = hs.filter(h => t.slice(h.i, h.i + h.len).trim().length === h.len).filter(h => hintOk(h.e) || km(h.e, lctx) < 10)
+      const ok = hs.filter(h => t.slice(h.i, h.i + h.len).trim().length === h.len).filter(h => !h.e.whole || wholeOk(T0, h.e.key)).filter(h => hintOk(h.e) || km(h.e, lctx) < 10)
         .sort((a, b) => hintOk(b.e) - hintOk(a.e) || km(a.e, lctx) - km(b.e, lctx));
       if (!ok.length) continue;
       const h = ok[0];
