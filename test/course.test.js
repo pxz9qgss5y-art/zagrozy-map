@@ -151,7 +151,8 @@ test('адмін-панель: сторінка, живий журнал про�
   T.courseFor({ id: 'z', type: 'fpv', status: 'active', pts: p.slice(0, 1) });
   T.courseFor({ id: 'z', type: 'fpv', status: 'active', pts: p.slice(0, 2) });
   const live = T.courseLive();
-  assert.ok(live.fpv && live.fpv.n === 1, JSON.stringify(live));
+  const lf = Object.entries(live).filter(([k]) => k.startsWith('fpv|'));   // окремо: легкі, з відсотком, «Орієнтовно»
+  assert.ok(lf.length === 1 && lf[0][1].n === 1, JSON.stringify(live));
   const html = T.nejPage(new URL('http://x/nejronka?ty=fpv&q=' + encodeURIComponent(src.pts[0].label)), '');
   assert.match(html, /Нейромережа попереднього курсу/); assert.match(html, /Хибний переліт/); assert.match(html, /найімовірніше летить на/);
   assert.match(T.courseAsk('fpv', 'неіснуюче-місце').err, /ще не бачила/);
@@ -167,7 +168,9 @@ test('канал сам написав напрямок («курсом на …
   assert.ok(T.CRS.angD(c.brg, T.CRS.brg(e.pts[0], e.toward)) < 1);
   const end = { lat: c.path[1][0], lon: c.path[1][1] };
   assert.ok(T.CRS.km(e.pts[0], end) <= 10.01, 'не далі 10 км від точки з каналу');
-  assert.strictEqual(T.courseFor({ ...e, id: 'tw2', toward: { ...e.toward, transit: true } }), null, 'транзит (за межі району) — без курсу');
+  const c2 = T.courseFor({ ...e, id: 'tw2', toward: { ...e.toward, transit: true } });
+  assert.ok(c2 && c2.src === 'toward', 'транзит до міста в районі (є координати) — теж курс туди: ' + JSON.stringify(c2));
+  assert.strictEqual(T.courseFor({ ...e, id: 'tw3', toward: { label: 'Херсонщина', transit: true, t: now - 30000 } }), null, 'транзит у невідоме місце без координат — без курсу');
 });
 
 test('самонавчання: стару версію перевіряють лише на перельотах, яких вона ще не бачила', () => {
@@ -192,13 +195,13 @@ test('дві точки з одного допису («навпроти: X» і
   assert.ok(C.samePost({ t, y: [0, 0, t + 200] }) && !C.samePost(S[0]));
 });
 
-test('рух до місця вмикається лише там, де на перевірці справджувався щонайменше в половині випадків', () => {
+test('рух до місця вмикається лише там, де на перевірці справджувався щонайменше у 80% (окремо звичайні й «навпроти»)', () => {
   const m = C.trainModel(C.samplesFrom(world(60)), box);
   assert.ok(Array.isArray(m.moveP) && m.moveP.length === 3, JSON.stringify(m.moveP));
-  (m.stat.places || []).forEach((e, g) => { if (m.moveP[g]) assert.ok(e.rk.shownHit >= 50, JSON.stringify(e)); });
+  (m.stat.places || []).forEach((e, g) => { assert.ok(Array.isArray(m.moveP[g]) && m.moveP[g].length === 2); [0, 1].forEach(k => { if (m.moveP[g][k]) assert.ok(e.rk.byStratum[k].shownHit >= 80, JSON.stringify(e)); }); });
   const back = C.deserialize(JSON.parse(JSON.stringify(C.serialize(m))));
   assert.deepEqual(back.moveP, m.moveP);
-  const off = { ...m, moveP: [false, false, false] }, e = fpv(rnd(5), 700);
+  const off = { ...m, moveP: [[false, false], [false, false], [false, false]] }, e = fpv(rnd(5), 700);
   const c = C.courseOf(off, 'fpv', e.pts.slice(0, 2));
   assert.ok(!c || c.src !== 'place', 'без дозволу значок до місця не летить: ' + JSON.stringify(c && c.src));
 });
@@ -216,4 +219,88 @@ test('нова FPV тими самими місцями після того, я�
   clock.t = t0 + 13 * 60000; T.ingest('ShoKudaNik', 2, t0 + 10 * 60000, '🔴 Загроза FPV\n◻️ 09:10 Капулівка\n◻️ 09:12 Покровське', 'web');
   const fpv = T.eventsMerge().filter(e => e.type === 'fpv' && !e.nopos);
   assert.equal(fpv.length, 2, JSON.stringify(fpv.map(e => [e.id, e.status, e.pts.map(p => p.label)])));
+});
+
+test('курс з відсотком — лише від порогу 80%; решта цілей рухається тим самим напрямком з позначкою «Орієнтовно», шлях прямий', () => {
+  const m = C.trainModel(C.samplesFrom(world(60)), box);
+  assert.ok(Array.isArray(m.thr) && m.thr.length === 3, JSON.stringify(m.thr));
+  for (const G of m.thr) if (G && G[0]) assert.ok(G[0].raw >= 0.7, 'для звичайних перельотів поріг не нижчий за 0,7: ' + JSON.stringify(G));
+  const back = C.deserialize(JSON.parse(JSON.stringify(C.serialize(m))));
+  assert.deepStrictEqual(back.thr, m.thr);
+  const e = fpv(rnd(5), 700), c = C.courseOf(m, 'fpv', e.pts.slice(0, 2));
+  assert.ok(c && c.path.length > 1, JSON.stringify(c));
+  if (c.src === 'nn') {
+    const b0 = C.brg({ lat: c.path[0][0], lon: c.path[0][1] }, { lat: c.path[1][0], lon: c.path[1][1] }), b1 = C.brg({ lat: c.path[0][0], lon: c.path[0][1] }, { lat: c.path[c.path.length - 1][0], lon: c.path[c.path.length - 1][1] });
+    assert.ok(C.angD(b0, b1) < 1, 'шлях — пряма в напрямку першого (перевіреного) кроку');
+  }
+  // поріг, якого ніхто не досягає: курс усе одно є (ціль не стоїть), але без відсотка — «Орієнтовно», коротший
+  const hi = { ...m, thr: m.thr.map(G => G.map(() => ({ raw: 2, p: 0.9, n: 30 }))), moveP: [[false, false], [false, false], [false, false]] }, a = C.courseOf(hi, 'fpv', e.pts.slice(0, 2));
+  assert.ok(a && a.approx === true && a.conf == null && !a.alt, JSON.stringify(a));
+  let la = 0; for (let i = 1; i < a.path.length; i++) la += C.km({ lat: a.path[i - 1][0], lon: a.path[i - 1][1] }, { lat: a.path[i][0], lon: a.path[i][1] });
+  assert.ok(la <= 0.51, '«Орієнтовно» — не далі ~0,5 км, далі значок кружляє: ' + la);
+});
+
+test('швидкість шахеда — не більше 180 км/год (між точками каналу вона нефізична)', () => {
+  const m = C.trainModel(C.samplesFrom(world(60)), box);
+  assert.ok(m.v[0] == null || m.v[0] <= 180, JSON.stringify(m.v));
+});
+
+test('самонавчання: без 200 нових перельотів не перенавчається; очікувані прогнози переживають перезапуск', async () => {
+  const T = require('./harness').load(undefined, { exports: ['courseTrain', 'CACHE_GET', 'CFILE', 'courseLog'] }), { simReplay } = require('./sim');
+  T.EVLOG = Object.fromEntries(simReplay(150).map(e => [e.id, e])); T.courseCollect();
+  const m = T.CRS.trainModel(T.CSMP, T.CBOX); m.lastT = Math.max(...Object.values(T.CSMP).map(s => s.t)); m.at = 1; T.cModel = m;
+  await T.courseTrain(); assert.strictEqual(T.cModel.at, 1, 'нових перельотів немає — чинна версія лишається');
+  const src = simReplay(150).find(e => e.type === 'fpv' && e.pts.length >= 3), dt = Date.now() - src.pts[1].t - 60000;
+  T.courseFor({ id: 'p1', type: 'fpv', status: 'active', pts: src.pts.slice(0, 1).map(q => ({ ...q, t: q.t + dt })) });
+  const saved = T.CACHE_GET[T.CFILE]();
+  assert.ok(Array.isArray(saved.pend), 'очікувані прогнози йдуть у кеш');
+  for (const x of saved.pend) assert.ok(['nn', 'place', 'wave'].includes(x.src), 'у журнал — лише прогнози самої мережі: ' + x.src);
+});
+
+test('відсоток — лише коли нижня межа точності на найновіших перельотах не нижча 80%, інакше «Орієнтовно»', () => {
+  const m = C.trainModel(C.samplesFrom(world(60)), box), e = fpv(rnd(5), 700);
+  const low = { ...m, moveP: [[false, false], [false, false], [false, false]], thr: m.thr.map(G => G.map(() => ({ raw: 0, p: 0.9, n: 30 }))),
+    stat: { ...m.stat, shownG: [0, 1, 2].map(() => ({ byStratum: [{ n: 37, hit: 76 }, { n: 37, hit: 76 }] })) } };
+  const c = C.courseOf(low, 'fpv', e.pts.slice(0, 2));
+  assert.ok(c && c.approx === true && c.conf == null, JSON.stringify(c && { approx: c.approx, conf: c.conf }));
+  // рівно 80% з 60 — нижня межа ~68%, обіцяти 80% не можна; 84% з 37 — межа ~69%; нічого не показано — теж немає
+  for (const sv of [{ n: 60, hit: 80 }, { n: 37, hit: 84 }, { n: 0, hit: null }]) {
+    const mm = { ...low, stat: { ...low.stat, shownG: [0, 1, 2].map(() => ({ byStratum: [sv, sv] })) } }, cc = C.courseOf(mm, 'fpv', e.pts.slice(0, 2));
+    assert.ok(cc && cc.approx === true && cc.conf == null, JSON.stringify(sv) + ' ' + JSON.stringify(cc && { approx: cc.approx, conf: cc.conf }));
+  }
+  const ok = { ...low, stat: { ...low.stat, shownG: [0, 1, 2].map(() => ({ byStratum: [{ n: 334, hit: 97 }, { n: 334, hit: 97 }] })) } }, c2 = C.courseOf(ok, 'fpv', e.pts.slice(0, 2));
+  assert.ok(c2 && !c2.approx && c2.conf === 0.9, JSON.stringify(c2 && { approx: c2.approx, conf: c2.conf }));
+  assert.ok(C.wilsonLow(48, 60) < 0.7 && C.wilsonLow(325, 334) > 0.94);
+});
+
+test('живий журнал: прогноз перевіряється й тоді, коли наступна точка прийшла разом із кінцем загрози, і після злиття з дзеркалом', () => {
+  const T = require('./harness').load(undefined, { exports: ['courseLive', 'courseCheck', 'CLOG'] }), { simReplay } = require('./sim');
+  T.EVLOG = Object.fromEntries(simReplay(150).map(e => [e.id, e])); T.courseCollect();
+  T.cModel = T.CRS.trainModel(T.CSMP, T.CBOX);
+  const src = simReplay(150).filter(e => e.type === 'fpv' && e.pts.length >= 3), dt0 = Date.now() - src[0].pts[1].t - 60000;
+  const p = src[0].pts.map(q => ({ ...q, t: q.t + dt0 }));
+  T.courseFor({ id: 'a1', type: 'fpv', status: 'active', pts: p.slice(0, 1) });
+  const n0 = Object.values(T.courseLive()).reduce((a, o) => a + o.n, 0);
+  T.courseCheck({ id: 'a1', type: 'fpv', status: 'ended', pts: p.slice(0, 2) });   // «впав» разом із наступною точкою
+  const n1 = Object.values(T.courseLive()).reduce((a, o) => a + o.n, 0);
+  assert.strictEqual(n1, n0 + 1, 'останній відрізок перевірено');
+  T.courseCheck({ id: 'a1', type: 'fpv', status: 'ended', pts: p.slice(0, 2) });
+  assert.strictEqual(Object.values(T.courseLive()).reduce((a, o) => a + o.n, 0), n1, 'той самий відрізок не рахується двічі');
+  // дзеркало: ціль з'явилась під іншим номером, потім злилась з основним каналом
+  const q = (src[1] || src[0]).pts.map(x => ({ ...x, t: x.t + (Date.now() - (src[1] || src[0]).pts[1].t - 60000) }));
+  T.courseFor({ id: 'mirror/1#0', type: 'fpv', status: 'active', pts: q.slice(0, 1) });
+  T.courseFor({ id: 'main/9#0', mem: ['mirror/1#0', 'main/9#0'], type: 'fpv', status: 'active', pts: q.slice(0, 2) });
+  assert.strictEqual(Object.values(T.courseLive()).reduce((a, o) => a + o.n, 0), n1 + 1, 'прогноз знайдено за старим номером');
+});
+
+test('рух до місця — за тим самим правилом нижньої межі, і на вже навченій мережі', () => {
+  const pl = b => [0, 1, 2].map(() => ({ rk: { n: 100, byStratum: [b, b] } }));
+  const m = b => ({ moveP: [[true, true], [true, true], [true, true]], stat: { places: pl(b) } });
+  assert.strictEqual(C.moveOK(m({ shown: 280, shownHit: 76 }), 1, 0), false, '76% з 280 — межа ~71%');
+  assert.strictEqual(C.moveOK(m({ shown: 20, shownHit: 85 }), 1, 0), false, '85% з 20 — межа ~64%');
+  assert.strictEqual(C.moveOK(m({ shown: 1845, shownHit: 97 }), 1, 1), true, '97% з 1845 — межа ~96%');
+  assert.strictEqual(C.moveOK({ moveP: [[false, false], [false, false], [false, false]], stat: { places: pl({ shown: 1845, shownHit: 97 }) } }, 1, 1), false, 'вимкнений при навчанні — лишається вимкненим');
+  assert.strictEqual(C.moveOK({}, 1, 1), true, 'стара мережа без статистики — як раніше (лише «навпроти»)');
+  const r = C.pctRule({ ...m({ shown: 1845, shownHit: 97 }), trustG: [false, true, false], stat: { places: pl({ shown: 1845, shownHit: 97 }), shownG: [0, 1, 2].map(() => ({ byStratum: [{ n: 60, hit: 80 }, { n: 334, hit: 97 }] })) } });
+  assert.deepStrictEqual(r.pct[1], [false, true]); assert.strictEqual(r.course[1][0], 68); assert.ok(r.move[1][1] >= 95);
 });
