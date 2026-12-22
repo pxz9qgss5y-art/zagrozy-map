@@ -279,6 +279,8 @@ function compile(g) {
     return { kind: 'point', key, town: town || null, name: town ? key + ', ' + town : key, lat, lon, res: [makeRe(key, 2)].filter(Boolean), ...extra }; };
   const points = [
     ...Object.entries({ ...(loc.points || {}), ...(typeof USER !== 'undefined' ? USER.points : {}) }).filter(([, v]) => Array.isArray(v)).map(([raw, v]) => pt(raw, +v[0], +v[1])),
+    // приблизні точки: місце визначене за сусідніми місцями в дописах, а не з мапи — на карті показується як «приблизне місце»
+    ...Object.entries(loc.approxPoints || {}).filter(([raw, v]) => Array.isArray(v) && !(loc.points || {})[raw]).map(([raw, v]) => pt(raw, +v[0], +v[1], { accO: 'приблизно' })),
     ...(typeof LEARN !== 'undefined' ? Object.values(LEARN.auto || {}) : []).map(a => { const tw = GZ.towns && GZ.towns.length ? townAt([a.lat, a.lon]) || a.town : a.town; return pt(a.name + (tw ? ' | ' + tw : ''), a.lat, a.lon, { accO: 'навчено', src: 'навчено' }); }),   // місто — за координатами зараз («…, Нікополь», а не «…, Воля»)
     ...Object.entries(loc.areas || {}).filter(([, v]) => Array.isArray(v) && v.length).map(([raw, v]) =>   // район: центр меж
       pt(raw, v.reduce((a, p) => a + +p[0], 0) / v.length, v.reduce((a, p) => a + +p[1], 0) / v.length, { area: v })),
