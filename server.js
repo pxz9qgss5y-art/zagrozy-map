@@ -2143,7 +2143,7 @@ const CFILE = path.join(DIR, 'course.json'), CMFILE = path.join(DIR, 'course-mod
 let CSMP = {}, cDirty = false, cModel = null, cBusy = false, cTrainedN = -1, cVer = 0, cRecent = [], cRecVer = 0; const cCache = new Map();
 // CBAD — перельоти, які адмін вилучив з навчання (хибно розпізнані); CLOG — живі прогнози та що справдилось; CHIST — версії мережі
 let CBAD = {}, CLOG = [], CHIST = [];
-function courseAdd(o) { let n = 0; for (const [k, v] of Object.entries(o || {})) if (v && v.h && v.y && !CSMP[k] && !CBAD[k] && !CRS.samePost(v)) { CSMP[k] = v; n++; }   // повтори з одного допису не вчать
+function courseAdd(o) { let n = 0; for (const [k, v] of Object.entries(o || {})) if (v && v.h && v.y && !CSMP[k] && !CBAD[k] && !CRS.samePost(v) && !CRS.badPair(v)) { CSMP[k] = v; n++; }   // повтори з одного допису, нові вильоти й неможливо швидкі стрибки не вчать
   const ks = Object.keys(CSMP); if (ks.length > C_MAX) ks.sort((a, b) => CSMP[a].t - CSMP[b].t).slice(0, ks.length - C_MAX).forEach(k => delete CSMP[k]);
   if (n) cDirty = true; return n; }
 // «хвиля»: перельоти за останні 2 год — щохвилини, щоб курс враховував, куди щойно полетіли попередні цілі

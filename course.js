@@ -177,6 +177,9 @@ const SAME_POST_MS = 30000, samePost = s => !!(s && s.y && s.y[2] - s.t < SAME_P
 // і «переліт» швидший, ніж ціль може летіти (FPV понад 120 км/год) — це інша ціль, записана до тієї самої.
 const VMAX = { 0: 300, 1: 120, 2: 250 }, LAUNCH = /від ЛБЗ|над водосховищем/i;
 const isLaunch = p => p && (p.acc === 'водосховище' || LAUNCH.test(String(p.label || '')));
+// те саме для вже готового прикладу (з кешу сервера чи старого файла історії)
+const badPair = s => { if (!s || !s.h || !s.y || !s.h.length) return false; const a = s.h[s.h.length - 1], g = GROUP(s.ty), d = km({ lat: a[0], lon: a[1] }, { lat: s.y[0], lon: s.y[1] }), dt = (s.y[2] - a[2]) / 60000;
+  return (LAUNCH.test(s.lb || '') && !LAUNCH.test(s.la || '')) || d / ((dt + 1) / 60) > VMAX[g]; };
 function samplesFrom(events, o = {}) {
   const out = {};
   for (const e of events) {
@@ -372,8 +375,9 @@ function waveFrom(pool, ty, c, t, ev) {
   return out;
 }
 const sq = (s, pool, self) => { const c = { lat: s.h[s.h.length - 1][0], lon: s.h[s.h.length - 1][1] }; return { ty: s.ty, c, la: s.la || '', pa: s.pa || '', p: null, wave: waveFrom(pool, s.ty, c, s.t, s.ev), self: self ? s : null }; };
-// PLACE_SHOW — запас над 50%: прогнози, що стоять біля самої межі, між донавчаннями то вмикались, то вимикались усі разом
-const PLACE_SHOW = 0.55;
+// PLACE_SHOW — запас над 50%: прогнози біля межі між донавчаннями то вмикались, то вимикались усі разом. На чистих перельотах
+// (без нових вильотів і неможливих стрибків) при 55% частка показаного руху FPV скакала 67–90%, при 65% — 34–39%, справджується 94–96%
+const PLACE_SHOW = 0.65;
 const PLACE_MIN = 0.5;   // рух до наступного місця показуємо, якщо такі прогнози справджувались щонайменше в половині випадків
 // Навчання ранжувальника місць з тією ж чесною перевіркою за часом (70% навчання / 10% налаштування / 20% перевірка),
 // порівняння з лічильником переходів; остаточний ранжувальник — на всіх даних.
@@ -489,10 +493,10 @@ function serialize(m) {
   const nets = !m.net ? [] : (m.net.ens || [m.net]).map(n => n.L.map(l => ({ n: l.n, m: l.m, W: Array.from(l.W, x => +x.toFixed(5)), b: Array.from(l.b, x => +x.toFixed(5)) })));
   const R = m.R ? { H: m.R.H, W1: Array.from(m.R.W1, x => +x.toFixed(5)), b1: Array.from(m.R.b1, x => +x.toFixed(5)), W2: Array.from(m.R.W2, x => +x.toFixed(5)), b2: m.R.b2 } : null;
   const X = m.X ? { T1: m.X.T1, T2: m.X.T2, P: m.X.P, D: m.X.D.map(d => Array.from(d)), tRef: m.X.tRef } : null;
-  return { v: 3, nin: NIN, rin: RIN, nets, trusted: m.trusted, trustG: m.trustG, stat: m.stat, dens: m.dens, box: m.box, T: m.T, alpha: m.alpha, cal: m.cal, vel: m.v, pm: m.pm, at: m.at || Date.now(), R, X, rcal: m.rcal, trustP: m.trustP, moveP: m.moveP || null, lastT: m.lastT || null };
+  return { v: 4, nin: NIN, rin: RIN, nets, trusted: m.trusted, trustG: m.trustG, stat: m.stat, dens: m.dens, box: m.box, T: m.T, alpha: m.alpha, cal: m.cal, vel: m.v, pm: m.pm, at: m.at || Date.now(), R, X, rcal: m.rcal, trustP: m.trustP, moveP: m.moveP || null, lastT: m.lastT || null };
 }
 function deserialize(o) {
-  if (!o || o.v !== 3 || o.nin !== NIN || o.rin !== RIN || !Array.isArray(o.nets)) return null;   // інша будова мережі або старі правила оцінки (v2 рахувала повтори з одного допису) — модель навчиться наново
+  if (!o || o.v !== 4 || o.nin !== NIN || o.rin !== RIN || !Array.isArray(o.nets)) return null;   // інша будова мережі або старі правила оцінки (v2 рахувала повтори з одного допису) — модель навчиться наново
   const ens = o.nets.map(L => ({ L: L.map(l => ({ n: l.n, m: l.m, W: Float64Array.from(l.W), b: Float64Array.from(l.b) })) }));
   const R = o.R ? { H: o.R.H, W1: Float64Array.from(o.R.W1), b1: Float64Array.from(o.R.b1), W2: Float64Array.from(o.R.W2), b2: o.R.b2 } : null;
   const X = o.X ? { T1: o.X.T1, T2: o.X.T2, P: o.X.P, Pl: o.X.P.map(x => Object.values(x)), D: o.X.D.map(d => Float64Array.from(d)), tRef: o.X.tRef } : null;
@@ -595,3 +599,4 @@ function* trainRanker(R, items, o = {}) {   // items: [{cands, y (індекс �
 }
 module.exports.placeCtx = placeCtx; module.exports.candidates = candidates; module.exports.newRanker = newRanker; module.exports.rankWith = rankWith; module.exports.trainRanker = trainRanker;
 module.exports.samePost = samePost; module.exports.SAME_POST_MS = SAME_POST_MS;
+module.exports.badPair = badPair;
