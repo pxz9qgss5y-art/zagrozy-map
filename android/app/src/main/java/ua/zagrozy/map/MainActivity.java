@@ -113,8 +113,10 @@ public class MainActivity extends Activity {
                         if (f.hasProperty("id")) { js("window.APPtap&&APPtap(" + JSONObject.quote(f.getStringProperty("id")) + ")"); return true; }
                     }
                 } catch (Exception e) { }
+                press(p, 0);                 // порожнє місце — сторінка покаже «Що тут?» з кнопкою «＋ Моє місце»
                 return false;
             });
+            m.addOnMapLongClickListener(p -> { press(p, 1); return true; });
             String pend = pendingStyle;
             if (pend != null) applyStyle(pend);
         });
@@ -244,6 +246,10 @@ public class MainActivity extends Activity {
 
     void ui(Runnable r) {
         runOnUiThread(() -> { if (isFinishing() || isDestroyed()) return; try { r.run(); } catch (Throwable t) { } });
+    }
+
+    void press(LatLng p, int lg) {
+        js(String.format(Locale.US, "window.APPpress&&APPpress(%.6f,%.6f,%d)", p.getLongitude(), p.getLatitude(), lg));
     }
 
     void js(String code) {
