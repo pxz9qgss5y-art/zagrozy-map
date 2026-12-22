@@ -2143,10 +2143,10 @@ function predictS(e) {
 // Приклади для навчання — підтверджені каналами перельоти з журналу цілей (EVLOG, 72 год). Журнал старіший за 72 год стирається,
 // тож приклади зберігаються окремо (course.json, як і решта кешу — на диску й у «Збережених» Telegram) і накопичуються тижнями.
 // Ключ прикладу — за змістом, тож повторне читання тих самих дописів після перезапуску нічого не дублює.
-// Модель перенавчається раз на 10 хв, якщо прибули нові перельоти; навчання йде шматками, сервер не зависає.
+// Модель перенавчається після 200 нових перельотів (перевірка щогодини); навчання йде шматками, сервер не зависає.
 const CRS = require('./course');
 const CFILE = path.join(DIR, 'course.json'), CMFILE = path.join(DIR, 'course-model.json'), CBOX = { S, W, N, E }, C_MAX = 90000;
-let CSMP = {}, cDirty = false, cModel = null, cBusy = false, cTrainedN = -1, cVer = 0, cRecent = [], cRecVer = 0; const cCache = new Map();
+let CSMP = {}, cDirty = false, cModel = null, cBusy = false, cVer = 0, cRecent = [], cRecVer = 0; const cCache = new Map();
 // CBAD — перельоти, які адмін вилучив з навчання (хибно розпізнані); CLOG — живі прогнози та що справдилось; CHIST — версії мережі
 let CBAD = {}, CLOG = [], CHIST = [];
 function courseAdd(o) { let n = 0; for (const [k, v] of Object.entries(o || {})) if (v && v.h && v.y && !CSMP[k] && !CBAD[k] && !CRS.samePost(v) && !CRS.badPair(v)) { CSMP[k] = v; n++; }   // повтори з одного допису, нові вильоти й неможливо швидкі стрибки не вчать
@@ -2155,27 +2155,38 @@ function courseAdd(o) { let n = 0; for (const [k, v] of Object.entries(o || {}))
 // «хвиля»: перельоти за останні 2 год — щохвилини, щоб курс враховував, куди щойно полетіли попередні цілі
 function courseCollect() { const n = courseAdd(CRS.samplesFrom(Object.values(EVLOG))), lim = Date.now() - 2 * 3600e3;
   if (n || cRecent.some(s => s.t < lim)) { cRecent = Object.values(CSMP).filter(s => s.t >= lim).sort((a, b) => a.t - b.t); cRecVer++; } return n; }
-// Самонавчання: раз на 10 хв, якщо прибули нові підтверджені перельоти, вчиться нова версія мережі.
-// Вона замінює чинну лише тоді, коли на найновіших перельотах вгадує не гірше (похибка напрямку не більша ніж на 2°);
-// інакше лишається стара, а спроба записується в історію версій (видно в адмін-панелі /nejronka).
+// Самонавчання. Нова версія вчиться, коли з часу чинної прибуло щонайменше 200 нових підтверджених перельотів (перевірка щогодини;
+// раніше — кожні 10 хв навіть після 1–2 нових, що навантажувало сервер і без потреби смикало курс на карті).
+// Чесне порівняння: кандидат учиться лише на тому, що було до чинної версії включно, і обидві версії вгадують ті самі нові
+// перельоти, яких жодна з них не бачила; рахуються звичайні перельоти, без легких «від ЛБЗ навпроти X → X». Чинна версія — завжди
+// найкраща з прийнятих: кандидат замінює її, лише якщо не гірший (похибка напрямку не більша ніж на 1°, наступне місце не менше
+// ніж на 2 пункти, показаний рух до місця не рідше ніж на 3 пункти). Тоді остаточна версія вчиться на всіх перельотах.
+const C_NEW_MIN = 200, C_FORCE_MIN = 50;
 async function courseTrain(force) {
-  const n = Object.keys(CSMP).length; if (cBusy || (n === cTrainedN && !force)) return; cBusy = true;
+  if (cBusy) return;
+  const set = {}; for (const [k, v] of Object.entries(CSMP)) if (!CBAD[k]) set[k] = v;
+  const all = Object.values(set).sort((a, b) => a.t - b.t), n = all.length;
+  const fresh = cModel && cModel.lastT ? all.filter(s => s.t > cModel.lastT).length : n;
+  const rules = cModel && !cModel.thr;   // модель з карти до v.40 (старі правила показу курсу) — замінюємо одразу, без порівняння
+  if (cModel && cModel.lastT && !rules && fresh < (force ? C_FORCE_MIN : C_NEW_MIN)) return;   // замало нових перельотів — чинна версія лишається
+  cBusy = true;
   try {
-    const set = {}; for (const [k, v] of Object.entries(CSMP)) if (!CBAD[k]) set[k] = v;
-    const m = await CRS.trainModelAsync(set, CBOX, { max: 6000 }); cTrainedN = n; m.at = Date.now();
-    m.lastT = Object.values(set).reduce((a, s) => Math.max(a, s.t), 0);
-    const mine = CRS.heldOut(m) || {};
-    // стару версію перевіряємо лише на перельотах, яких вона ще не бачила; якщо таких замало — беремо її власну перевірку
-    // на відкладених даних (обидві цифри тоді «з невідомих перельотів», як і в нової версії)
-    const unseen = cModel && cModel.lastT ? Object.values(set).filter(s => s.t > cModel.lastT).length : 0;
-    const old = !cModel ? null : unseen >= 200 ? CRS.scoreOn(cModel, set, { after: cModel.lastT }) : CRS.heldOut(cModel);
-    // не гірша: похибка напрямку не більша ніж на 2°, частка вгаданих наступних місць не менша ніж на 2 пункти
-    // і показаний рух до місця має справджуватись не рідше, ніж у старої версії (не більше ніж на 3 пункти гірше)
-    const ok = !old || ((old.err == null || mine.err == null || !m.trusted || mine.err <= old.err + 2) && (old.p1 == null || mine.p1 == null || mine.p1 >= old.p1 - 2) && (old.shHit == null || mine.shHit == null || mine.shHit >= old.shHit - 3));
-    CHIST.unshift({ at: m.at, n: Object.keys(set).length, ok: !!ok, trusted: !!m.trusted, trustG: m.trustG, trustP: m.trustP, moveP: m.moveP, err: mine.err, hit: mine.hit, p1: mine.p1, sh: mine.sh, shHit: mine.shHit, oldErr: old && old.err, oldP1: old && old.p1, oldShHit: old && old.shHit, why: m.stat.why || '' });
+    let mine = null, old = null, ok = true, cand = null;
+    if (cModel && cModel.lastT && !rules && fresh >= C_FORCE_MIN) {
+      const sub = all.slice(Math.max(0, n - fresh - 6000)), sObj = Object.fromEntries(sub.map((s, i) => ['s' + i, s]));
+      cand = await CRS.trainModelAsync(sObj, CBOX, { fold: [sub.length - fresh, sub.length], noFinal: true });
+      mine = CRS.scoreOn(cand, set, { after: cModel.lastT }) || {}; old = CRS.scoreOn(cModel, set, { after: cModel.lastT }) || {};
+      const a = mine.hard || mine, b = old.hard || old;
+      ok = (b.err == null || a.err == null || !cand.trusted || a.err <= b.err + 1) && (b.p1 == null || a.p1 == null || a.p1 >= b.p1 - 2) && (old.shHit == null || mine.shHit == null || mine.shHit >= old.shHit - 3);
+    }
+    const m = ok ? await CRS.trainModelAsync(set, CBOX, { max: 6000 }) : cand; m.at = Date.now();
+    m.lastT = all.length ? all[all.length - 1].t : 0;
+    if (!mine) mine = CRS.heldOut(m) || {};
+    CHIST.unshift({ at: m.at, n, fresh, ok: !!ok, trusted: !!m.trusted, trustG: m.trustG, trustP: m.trustP, moveP: m.moveP, err: mine.err, hit: mine.hit, p1: mine.p1, sh: mine.sh, shHit: mine.shHit,
+      hard: mine.hard || null, oldHard: old && old.hard || null, oldErr: old && old.err, oldP1: old && old.p1, oldShHit: old && old.shHit, why: m.stat.why || '' });
     CHIST = CHIST.slice(0, 30);
     if (ok) { cModel = m; cVer++; cCache.clear(); writeCache(CMFILE, { model: CRS.serialize(m), hist: CHIST }); }
-    log('курс: ' + (ok ? 'нова версія мережі' : 'нова версія гірша — лишається попередня') + ' · ' + JSON.stringify({ n: Object.keys(set).length, trusted: m.trusted, trustG: m.trustG, trustP: m.trustP, moveP: m.moveP, err: mine.err, hit: mine.hit, p1: mine.p1, sh: mine.sh, shHit: mine.shHit, unseen, old, why: m.stat.why }));
+    log('курс: ' + (ok ? 'нова версія мережі' : 'нова версія гірша — лишається попередня') + ' · ' + JSON.stringify({ n, fresh, trusted: m.trusted, trustG: m.trustG, moveP: m.moveP, mine, old }));
   } catch (e) { log('курс: навчання', e.message); } finally { cBusy = false; }
 }
 CACHE_GET[CMFILE] = () => ({ model: CRS.serialize(cModel), hist: CHIST });
@@ -2197,11 +2208,58 @@ function courseLog(e, v) {
   }
   if (v && !CPEND.has(e.id)) {
     let top = []; try { top = (v.next || CRS.placesOf(cModel, e.type, e.pts) || []).map((x, i) => ({ lb: x.lb, lat: x.lat, lon: x.lon, p: Math.round((i ? x.raw : x.p) * 100) })); } catch { }
-    CPEND.set(e.id, { id: e.id, ty: e.type, t: last.t, lat: last.lat, lon: last.lon, label: String(last.label || ''), brg: v.brg, conf: v.conf, top, at: Date.now() });
+    CPEND.set(e.id, { id: e.id, ty: e.type, t: last.t, lat: last.lat, lon: last.lon, label: String(last.label || ''), brg: v.brg, conf: v.conf, src: v.src, approx: !!v.approx, easy: /від лбз навпроти|над водосховищем навпроти/.test(CRS.normLabel(last.label)), top, at: Date.now() }); cDirty = true;
   }
   if (CPEND.size > 300) for (const [k, x] of CPEND) if (Date.now() - x.at > 3600e3) CPEND.delete(k);
 }
 // ймовірний курс для активної цілі (шахед або FPV); null — курсу немає (замало даних, низька впевненість, неточне місце)
+// ===================== Мережа часу (time.js): коли ціль долетить =====================
+// Окрема від мережі курсу: свої ваги, свій файл стану (time-model.json), свій вимикач (TIME_NET=off у Render → Environment).
+// Вгадує, за скільки хвилин FPV долетить до місця за 1 / 2,5 / 5 км (швидкість саме цієї цілі) — для руху значка й «до вас ~N хв».
+// Вмикається лише якщо на найновіших перельотах точніша за теперішній розрахунок (FPV 50–60 км/год); для шахедів не краща — їх не чіпає.
+// Самонавчання: після 300 нових перельотів (перевірка раз на 6 год) кандидат і чинна версія вгадують ті самі нові перельоти;
+// кандидат замінює чинну, лише якщо не гірший.
+const TM = require('./time');
+const TFILE = path.join(DIR, 'time-model.json'), T_NEW_MIN = 300, T_MAX = 20000;
+let tModel = null, tBusy = false, TLEG = {}, tDirty = false, TSEED = [], THIST = [];
+const timeOn = () => process.env.TIME_NET !== 'off';
+try { const sf = path.join(__dirname, 'time-seed.json.gz'); if (fs.existsSync(sf)) { TSEED = JSON.parse(zlib.gunzipSync(fs.readFileSync(sf)).toString('utf8')).rows.map(TM.unpackLeg); log('час: з історії каналу', TSEED.length, 'перельотів'); } } catch (e) { log('час: історія', e.message); }
+function timeCollect() { let n = 0;
+  for (const e of Object.values(EVLOG)) { if (e.type !== 'fpv') continue; for (const r of TM.legsOf(e)) { const k = TM.legKey(r); if (!TLEG[k]) { TLEG[k] = TM.packLeg(r); n++; } } }
+  const ks = Object.keys(TLEG); if (ks.length > T_MAX) ks.sort((a, b) => TLEG[a][0] - TLEG[b][0]).slice(0, ks.length - T_MAX).forEach(k => delete TLEG[k]);
+  if (n) tDirty = true; return n; }
+const timeRows = () => { const seen = new Set(TSEED.map(TM.legKey)), live = Object.values(TLEG).map(TM.unpackLeg).filter(r => !seen.has(TM.legKey(r))); return TSEED.concat(live).sort((a, b) => a.t - b.t); };
+async function timeTrain(force) {
+  if (tBusy || !timeOn()) return;
+  const rows = timeRows(), fresh = tModel && tModel.lastT ? rows.filter(r => r.t > tModel.lastT).length : rows.length;
+  if (tModel && tModel.lastT && fresh < (force ? 50 : T_NEW_MIN)) return;
+  tBusy = true;
+  try {
+    let ok = true, cand = null, old = null;
+    if (tModel && tModel.lastT) {   // кандидат вчиться на тому, що бачила чинна, вгадує нові перельоти разом з нею
+      const i0 = rows.findIndex(r => r.t > tModel.lastT);
+      cand = await TM.trainTimeAsync(rows, { fold: [i0, rows.length], noFinal: true, max: 1e9 });
+      old = TM.evalTime(tModel, rows.slice(i0));
+      ok = cand.better && cand.stat.ev.mae <= old.mae + 0.05;
+    }
+    const m = ok ? await TM.trainTimeAsync(rows) : null;
+    THIST.unshift({ at: Date.now(), n: rows.length, fresh, ok: !!ok, ev: (cand || m).stat.ev, old, better: (cand || m).better }); THIST = THIST.slice(0, 20);
+    if (ok && m) { m.at = Date.now(); tModel = m; writeCache(TFILE, { model: TM.serializeTime(m), hist: THIST }); }
+    log('час: ' + (ok ? 'нова версія' : 'нова версія гірша — лишається попередня') + ' · ' + JSON.stringify({ n: rows.length, fresh, ev: (cand || m).stat.ev, old }));
+  } catch (e) { log('час: навчання', e.message); } finally { tBusy = false; }
+}
+// хвилини до відстані d (км) за прогнозом цілі: лінійно між 1 / 2,5 / 5 км; q — «рання» оцінка (насправді не раніше ~у 70%)
+function tvEta(tv, d, early) { const y = early ? tv.q : tv.m, x = tv.d; if (d <= x[0]) return y[0] * d / x[0];
+  for (let i = 1; i < x.length; i++) if (d <= x[i]) return y[i - 1] + (y[i] - y[i - 1]) * (d - x[i - 1]) / (x[i] - x[i - 1]);
+  const n = x.length - 1; return y[n] + (y[n] - y[n - 1]) / (x[n] - x[n - 1]) * (d - x[n]); }
+CACHE_GET[TFILE] = () => ({ model: TM.serializeTime(tModel), hist: THIST, legs: TLEG });
+CACHE_MERGE[TFILE] = o => { if (o && o.model && !tModel) tModel = TM.deserializeTime(o.model); if (o && o.hist && !THIST.length) THIST = o.hist; if (o && o.legs) for (const [k, v] of Object.entries(o.legs)) if (!TLEG[k]) TLEG[k] = v; };
+(async () => { const o = await readCache(TFILE, 120000); CACHE_MERGE[TFILE](o); setTimeout(() => { try { timeCollect(); } catch { } timeTrain(); }, 60000); })().catch(e => log('час: кеш', e.message));
+setInterval(() => { try { timeCollect(); } catch (e) { log('час: перельоти', e.message); } }, 60000);
+setInterval(() => { timeTrain(); if (tDirty) { tDirty = false; writeCache(TFILE, { model: TM.serializeTime(tModel), hist: THIST, legs: TLEG }); } }, 6 * 3600e3);
+const tCache = new Map();
+const timeFor = e => { if (!timeOn() || !tModel) return null; const last = e.pts[e.pts.length - 1], sig = e.pts.length + '|' + last.t + '|' + last.lat + '|' + (tModel.at || 0), c = tCache.get(e.id);
+  if (c && c.sig === sig) return c.v; let v = null; try { v = TM.timeOf(tModel, e); } catch { } if (tCache.size > 500) tCache.clear(); tCache.set(e.id, { sig, v }); return v; };
 // ---------- Транзит за межі району: значок летить до межі великого міста й там зникає ----------
 // Межі — спрощені лінії міських громад з OpenStreetMap (far-cities.json: © учасники OpenStreetMap, ODbL 1.0), до ~0,4 км точності.
 // Міста — ті, що канали називають у транзиті найчастіше: Запоріжжя, Кривий Ріг, Дніпро. Іншого міста чи двозначної назви
@@ -2239,23 +2297,30 @@ function courseFor(e) {
   if (c && c.sig === sig) return c.v;
   const own = new Set(e.pts.map(p => +p.lat.toFixed(5) + '|' + +p.lon.toFixed(5) + '|' + p.t));
   let v = null; try { v = CRS.courseOf(cModel, e.type, e.pts, { recent: cRecent, ev: own }); } catch (x) { log('курс', x.message); }
+  const vm = v;   // прогноз самої мережі — лише він іде в журнал перевірки «наживо»
   // канал сам написав напрямок («курсом на …», «в бік …») після останньої точки — це сильніше за будь-який прогноз
   const tw = e.toward;
   // транзит до міста чи села в районі (є координати) — теж курс туди
   if (tw && tw.lat != null && (!tw.transit || !tw.far) && (!tw.t || tw.t >= last.t - 60000)) { const d = km(last, tw), g = CRS.GROUP(e.type), lim = g === 0 ? 10 : g === 1 ? 2.5 : 4;
     if (d >= 0.3) { const pt = d <= lim ? { lat: tw.lat, lon: tw.lon } : CRS.dest(last, CRS.brg(last, tw), lim);
       v = { src: 'toward', path: [[+last.lat.toFixed(5), +last.lon.toFixed(5)], [+pt.lat.toFixed(5), +pt.lon.toFixed(5)]], conf: null, brg: Math.round(CRS.brg(last, tw)), toward: tw.label, next: v && v.next, at: last.t, ...(v && v.v ? { v: v.v } : {}) }; } }
-  try { courseLog(e, v); } catch { }
+  try { courseLog(e, vm && (vm.src === 'nn' || vm.src === 'place' || vm.src === 'wave') ? vm : null); } catch { }
   if (cCache.size > 500) cCache.clear(); cCache.set(e.id, { sig, v }); return v;
 }
-CACHE_GET[CFILE] = () => ({ v: 1, s: CSMP, bad: CBAD, log: CLOG });
-const courseLoad = o => { if (!o) return 0; if (o.bad) Object.assign(CBAD, o.bad); if (Array.isArray(o.log) && !CLOG.length) CLOG = o.log; return o.s ? courseAdd(o.s) : 0; };
+CACHE_GET[CFILE] = () => ({ v: 1, s: CSMP, bad: CBAD, log: CLOG, pend: [...CPEND.values()] });
+const courseLoad = o => { if (!o) return 0; if (o.bad) Object.assign(CBAD, o.bad); if (Array.isArray(o.log) && !CLOG.length) CLOG = o.log;
+  // очікувані прогнози переживають перезапуск (раніше сервер, що перезапускався з кожним оновленням, стирав їх, і перевірка «наживо» майже не працювала)
+  if (Array.isArray(o.pend)) for (const x of o.pend) if (x && x.id && !CPEND.has(x.id) && Date.now() - (x.at || 0) < 3600e3) CPEND.set(x.id, x);
+  // стара хибна точка «траса на Дніпро» (у Марганці; з 22.12 — траса Р73): перельоти через неї з кешу не вчать
+  if (o.s) for (const [k, v] of Object.entries(o.s)) if (v && [...(v.h || []), v.y].some(p => p && Math.abs(p[0] - 47.6388) < 0.002 && Math.abs(p[1] - 34.6213) < 0.002)) { delete o.s[k]; delete CSMP[k]; }
+  return o.s ? courseAdd(o.s) : 0; };
 CACHE_MERGE[CFILE] = o => { if (courseLoad(o)) courseTrain(); };
 // перельоти з історії каналу з січня 2026 (tools/tg-history.js → tools/replay-history.js → tools/make-seed.js), щоб мережа знала маршрути з першого запуску
 try { const sf = path.join(DIR, 'course-seed.json.gz'); if (fs.existsSync(sf)) { const n = courseAdd(JSON.parse(zlib.gunzipSync(fs.readFileSync(sf)).toString('utf8')).s); log('курс: з історії каналу', n, 'перельотів'); } } catch (e) { log('курс: історія', e.message); }
 (async () => { const o = await readCache(CFILE, 120000); courseLoad(o); setTimeout(() => { try { courseCollect(); } catch { } courseTrain(); }, 20000); })().catch(e => log('курс: кеш', e.message));
 setInterval(() => { try { courseCollect(); } catch (e) { log('курс: приклади', e.message); } }, 60000);
-setInterval(() => { courseTrain(); if (cDirty) { cDirty = false; writeCache(CFILE, { v: 1, s: CSMP, bad: CBAD, log: CLOG }); } }, 10 * 60000);
+setInterval(() => { if (cDirty) { cDirty = false; writeCache(CFILE, { v: 1, s: CSMP, bad: CBAD, log: CLOG, pend: [...CPEND.values()] }); } }, 10 * 60000);
+setInterval(() => courseTrain(), 3600e3);   // перевірка щогодини; вчиться лише після 200 нових перельотів
 const courseStat = () => { const m = cModel, st = m && m.stat;
   if (!st) return 'ще не навчалась · ' + Object.keys(CSMP).length + ' перельотів';
   const NM = ['шахеди', 'FPV', 'інші БпЛА'], f = e => e && e.n ? e.err + '°' : '—';
@@ -2270,7 +2335,8 @@ const adminOK = k => { const a = String(process.env.ADMIN_KEY || ''); if (a.leng
 const CTN = { drone: 'Шахед', fpv: 'FPV' };
 function courseLive(days = 7) {   // точність наживо: прогнози, для яких канал уже назвав наступне місце
   const lim = Date.now() - days * 864e5, out = {};
-  for (const x of CLOG) { if (x.t < lim || x.err == null) continue; const o = out[x.ty] || (out[x.ty] = { n: 0, hit: 0, place: 0, err: 0, bad: 0 });
+  for (const x of CLOG) { if (x.t < lim || x.err == null) continue; const k = x.ty + '|' + (x.easy ? 'легкі' : x.approx ? 'орієнтовно' : x.conf != null ? 'з відсотком' : 'звичайні');
+    const o = out[k] || (out[k] = { n: 0, hit: 0, place: 0, err: 0, bad: 0 });
     o.n++; o.err += x.err; if (x.hit) o.hit++; if (x.place) o.place++; if (CBAD[x.key]) o.bad++; }
   for (const o of Object.values(out)) { o.err = Math.round(o.err / o.n); o.hit = Math.round(o.hit / o.n * 100); o.place = Math.round(o.place / o.n * 100); }
   return out;
@@ -2292,9 +2358,9 @@ async function handleNejronka(req, res, u) {
     const b = await readBody(req);
     if (!adminOK(b.key)) return send(nejPage(u, process.env.ADMIN_KEY ? '❌ Невірний ключ.' : '❌ Ключ адміна не задано: додайте ADMIN_KEY (щонайменше 8 символів) у Render → Environment.'), 403);
     let msg = '';
-    if (b.act === 'bad' && b.k) { const k = String(b.k); CBAD[k] = { at: Date.now(), s: CSMP[k] || null, note: String(b.note || '').slice(0, 200) }; delete CSMP[k]; cDirty = true; msg = '✅ Переліт вилучено з навчання. Мережа перенавчиться протягом 10 хв.'; }
+    if (b.act === 'bad' && b.k) { const k = String(b.k); CBAD[k] = { at: Date.now(), s: CSMP[k] || null, note: String(b.note || '').slice(0, 200) }; delete CSMP[k]; cDirty = true; msg = '✅ Переліт вилучено з навчання. Мережа врахує це під час наступного навчання (після 200 нових перельотів або кнопкою «Перенавчити»).'; }
     else if (b.act === 'unbad' && b.k && CBAD[b.k]) { const x = CBAD[b.k]; delete CBAD[b.k]; if (x.s) CSMP[b.k] = x.s; cDirty = true; msg = '✅ Переліт повернуто в навчання.'; }
-    else if (b.act === 'retrain') { courseTrain(true); msg = '✅ Перенавчання запущено — оновіть сторінку за хвилину.'; }
+    else if (b.act === 'retrain') { courseTrain(true); msg = '✅ Перенавчання запущено (якщо з часу чинної версії прибуло щонайменше 50 нових перельотів) — оновіть сторінку за кілька хвилин.'; }
     return send(nejPage(u, msg));
   }
   send(nejPage(u, ''));
@@ -2304,9 +2370,12 @@ function nejPage(u, msg) {
   const hm2 = t => new Date(t).toLocaleString('uk-UA', { timeZone: TZ, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
   const pct = x => x == null ? '—' : x + '%', deg = x => x == null ? '—' : x + '°';
   const NM = ['Шахеди', 'FPV', 'Інші БпЛА'];
-  const evRows = (st && st.evG || []).map((e, g) => e && e.nn && e.nn.n ? `<tr><td>${NM[g]}</td><td>${m.trustG && m.trustG[g] ? '<b class="ok">показує курс</b>' : '<span class="mu">не показує</span>'}</td><td>${e.nn.n}</td><td>${deg((e.nnK.n ? e.nnK : e.nn).err)} / ${pct(e.nn.hit)}</td><td>${deg(e.kin.err)} / ${pct(e.kin.hit)}</td><td>${deg(e.trans.err)} / ${pct(e.trans.hit)}</td><td>${e.place ? pct(e.place.nn.top1) + ' · ' + pct(e.place.nn.top3) : '—'}</td><td>${e.place ? pct(e.place.trans.top1) + ' · ' + pct(e.place.trans.top3) : '—'}</td></tr>` : '').join('');
-  const liveRows = Object.entries(live).map(([k, o]) => `<tr><td>${CTN[k] || k}</td><td>${o.n}</td><td>${deg(o.err)}</td><td>${pct(o.hit)}</td><td>${pct(o.place)}</td><td>${o.bad}</td></tr>`).join('') || '<tr><td colspan="6" class="mu">ще немає перевірених прогнозів</td></tr>';
-  const histRows = CHIST.map(h => `<tr><td>${hm2(h.at)}</td><td>${h.n}</td><td>${h.ok ? '<b class="ok">прийнято</b>' : '<span class="bad">відхилено</span>'}</td><td>${deg(h.err)}</td><td>${deg(h.oldErr)}</td><td class="mu">${esc(h.why || '')}</td></tr>`).join('') || '<tr><td colspan="6" class="mu">ще не навчалась</td></tr>';
+  const cmp = (a, b) => a && a.n ? `${deg(a.err)} / ${pct(a.hit)} проти ${deg(b.err)} / ${pct(b.hit)} <small class="mu">(${a.n})</small>` : '—';
+  const evRows = (st && (st.evGS || []).length ? st.evGS : []).flatMap((G, g) => (G || []).map((e, k) => { if (!e || !e.nn || !e.nn.n) return '';
+    const sg = st.shownG && st.shownG[g] && st.shownG[g].byStratum ? st.shownG[g].byStratum[k] : null;
+    return `<tr><td>${NM[g]}</td><td>${k ? 'легкі («від ЛБЗ навпроти X → X»)' : '<b>звичайні</b>'}</td><td>${e.nn.n}</td><td>${deg(e.nn.err)} / ${pct(e.nn.hit)}</td><td>${cmp(e.nnK, e.kin)}</td><td>${cmp(e.nnT, e.trans)}</td><td>${sg && sg.of ? (m.trustG && m.trustG[g] ? `${sg.n} з ${sg.of}, справдилось ${pct(sg.hit)}; решта «Орієнтовно» ${pct(sg.approxHit)}` : '<span class="mu">лише «Орієнтовно»</span>') : '—'}</td></tr>`; })).join('');
+  const liveRows = Object.entries(live).map(([k, o]) => `<tr><td>${CTN[k.split('|')[0]] || k.split('|')[0]} · ${esc(k.split('|')[1] || '')}</td><td>${o.n}</td><td>${deg(o.err)}</td><td>${pct(o.hit)}</td><td>${pct(o.place)}</td><td>${o.bad}</td></tr>`).join('') || '<tr><td colspan="6" class="mu">ще немає перевірених прогнозів</td></tr>';
+  const histRows = CHIST.map(h => `<tr><td>${hm2(h.at)}</td><td>${h.n}${h.fresh != null ? ' <small class="mu">(нових ' + h.fresh + ')</small>' : ''}</td><td>${h.ok ? '<b class="ok">прийнято</b>' : '<span class="bad">відхилено</span>'}</td><td>${deg(h.hard ? h.hard.err : h.err)}</td><td>${deg(h.oldHard ? h.oldHard.err : h.oldErr)}</td><td class="mu">${esc(h.why || '')}</td></tr>`).join('') || '<tr><td colspan="6" class="mu">ще не навчалась</td></tr>';
   const form = (act, k, label, cls = '') => `<form method="post" class="inl"><input type="hidden" name="act" value="${act}"><input type="hidden" name="k" value="${esc(k)}"><input type="hidden" name="key" class="kf"><button class="${cls}">${label}</button></form>`;
   const logRows = CLOG.slice(0, 80).map(x => `<tr class="${x.hit ? '' : 'miss'}"><td>${hm2(x.t)}</td><td>${CTN[x.ty] || x.ty}</td><td>${esc(x.label)}</td><td>${dirName(x.brg)} · ${x.conf == null ? 'за каналом' : Math.round(x.conf * 100) + '%'}<br><small class="mu">${(x.top || []).map(t => esc(t.lb) + ' ' + t.p + '%').join(' · ')}</small></td><td>${esc(x.next || '')}</td><td>${deg(x.err)} ${x.hit ? '✓' : '✗'}${x.place ? ' · місце ✓' : ''}</td><td>${CBAD[x.key] ? '<span class="bad">вилучено</span> ' + form('unbad', x.key, 'Повернути') : form('bad', x.key, 'Хибний переліт', 'warn')}</td></tr>`).join('') || '<tr><td colspan="7" class="mu">ще немає — прогнози з’являться, коли канали писатимуть про шахеди й FPV</td></tr>';
   const badRows = Object.entries(CBAD).slice(-50).reverse().map(([k, x]) => `<tr><td>${hm2(x.at)}</td><td>${esc(k.replace(/\|\d+/g, ''))}</td><td>${form('unbad', k, 'Повернути')}</td></tr>`).join('');
@@ -2320,12 +2389,17 @@ function nejPage(u, msg) {
 <div class="card">Ключ адміна (для дій): <input type="password" id="key" autocomplete="off" placeholder="ADMIN_KEY"> ${process.env.ADMIN_KEY ? '' : '<span class="bad">ключ ще не задано в Render → Environment (ADMIN_KEY) — зараз лише перегляд</span>'}</div>
 <h2>Стан</h2><div class="card">${m ? `Версія від ${hm2(m.at || (st && st.at) || Date.now())} · навчальних перельотів ${st ? st.n : 0} · зараз у пам’яті ${Object.keys(CSMP).length}, вилучено ${Object.keys(CBAD).length}${st && st.why ? '<br><span class="mu">' + esc(st.why) + '</span>' : ''}${st && st.shown ? `<br>На найновіших перельотах курс показано в ${st.shown.n} з ${st.shown.of} випадків, обіцяно ${pct(st.shown.promised)}, справдилось ${pct(st.shown.hit)}` : ''}` : 'ще не навчалась · перельотів ' + Object.keys(CSMP).length} ${form('retrain', '', 'Перенавчити зараз')}</div>
 <h2>Перевірка на найновіших перельотах (мережа їх не бачила)</h2><p class="mu">Похибка напрямку / частка влучань (±34°). Місце: чи справжнє наступне місце перше / серед трьох найімовірніших.</p>
-<div class="wrap"><table><tr><th>Тип</th><th>Стан</th><th>Перельотів</th><th>Мережа</th><th>«Далі тим самим курсом»</th><th>Лічильник переходів</th><th>Мережа: місце топ-1 · топ-3</th><th>Лічильник: місце</th></tr>${evRows || '<tr><td colspan="8" class="mu">ще немає</td></tr>'}</table></div>
+<p class="mu">Порівняння — на тих самих перельотах: «мережа проти …» рахується лише там, де є з чим порівняти. «Легкі» — напрямок написаний у самому дописі, вгадувати нічого; чесна цифра — «звичайні». Підпис «Попередній курс · N%» — лише там, де такі прогнози справджувались щонайменше у 80%.</p>
+<div class="wrap"><table><tr><th>Тип</th><th>Перельоти</th><th>Скільки</th><th>Мережа (усі)</th><th>Мережа проти «далі тим самим курсом»</th><th>Мережа проти лічильника</th><th>Показано з відсотком</th></tr>${evRows || '<tr><td colspan="7" class="mu">ще немає</td></tr>'}</table></div>
+<h2>Мережа часу (FPV): коли долетить</h2><div class="card">${(() => { const t = tModel, e = t && t.stat && t.stat.ev; if (!timeOn()) return 'вимкнена (TIME_NET=off)';
+  if (!e) return 'ще не навчалась' + (TSEED.length ? ' · з історії каналу ' + TSEED.length + ' перельотів' : '');
+  return `Найновіші ${e.n} перельотів FPV, яких мережа не бачила: помиляється в середньому на <b>${e.mae} хв</b> (у межах ±1 хв — ${e.w1}%), теперішній розрахунок (50–60 км/год) — на ${e.maeNow} хв (${e.w1Now}%).
+  «До вас ~N хв» бере ранню оцінку: насправді не раніше у ${e.early}% (у теперішнього — ${e.earlyNow}%), і не пізніше, ніж теперішній розрахунок. ${t.better ? '<b class="ok">Увімкнена</b>' : '<span class="mu">Не довела, що краща, — карта рахує як раніше</span>'} · версія від ${hm2(t.at || Date.now())}${THIST[0] ? ' · остання спроба: ' + (THIST[0].ok ? 'прийнято' : 'відхилено') : ''}`; })()}</div>
 <h2>Наживо за 7 днів</h2><table><tr><th>Тип</th><th>Перевірено прогнозів</th><th>Похибка</th><th>Напрямок вгадано</th><th>Місце серед 3</th><th>Позначено хибних</th></tr>${liveRows}</table>
 <h2>Запитати мережу: куди летять звідси</h2><form method="get"><select name="ty"><option value="fpv"${ty === 'fpv' ? ' selected' : ''}>FPV</option><option value="drone"${ty === 'drone' ? ' selected' : ''}>Шахед</option></select> <input name="q" value="${esc(q)}" placeholder="наприклад, Іллінка"> <button>Запитати</button></form>${ask}
 <h2>Останні прогнози</h2><p class="mu">«Хибний переліт» — канал або розпізнавання помилились (переліт не таким був). Такий переліт вилучається з навчання.</p>
 <div class="wrap"><table><tr><th>Коли</th><th>Тип</th><th>Звідки</th><th>Прогноз мережі</th><th>Насправді далі</th><th>Похибка</th><th></th></tr>${logRows}</table></div>
-<h2>Версії мережі (самонавчання)</h2><p class="mu">Нова версія замінює попередню, лише якщо на найновіших перельотах вгадує не гірше.</p><table><tr><th>Коли</th><th>Перельотів</th><th>Рішення</th><th>Похибка нової</th><th>Похибка попередньої</th><th>Примітка</th></tr>${histRows}</table>
+<h2>Версії мережі (самонавчання)</h2><p class="mu">Нова версія вчиться після 200 нових перельотів (перевірка щогодини). Кандидат і чинна версія вгадують ті самі нові перельоти, яких жодна не бачила; кандидат замінює чинну, лише якщо на звичайних перельотах не гірший.</p><table><tr><th>Коли</th><th>Перельотів</th><th>Рішення</th><th>Похибка нової (звичайні)</th><th>Похибка чинної (звичайні)</th><th>Примітка</th></tr>${histRows}</table>
 ${badRows ? `<h2>Вилучені з навчання</h2><table>${badRows}</table>` : ''}
 <script>const K=document.getElementById('key');K.value=sessionStorage.getItem('nk')||'';const f=()=>{sessionStorage.setItem('nk',K.value);document.querySelectorAll('.kf').forEach(i=>i.value=K.value)};K.addEventListener('input',f);f();</script>
 </body></html>`;
@@ -2418,7 +2492,7 @@ function pushCheck(evs) {
           const p = predictS(e); if (!p) continue;
           const dp = km(p.last, pl);
           if (dp <= p.dist * 1.1 && angD(brgOf(p.last, pl), p.brg) <= p.half)
-            once(id + '|' + ek + '|' + pl.n + '|p', () => sendPush(id, { title: '🧭 ' + tn + ' рухається в бік: ' + pl.n, body: 'Ймовірно ~' + Math.max(1, Math.round(dp / p.v * 60)) + ' хв · зараз ' + where, tag: String(ek).slice(0, 60), url: '/?e=' + encodeURIComponent(e.id) }));
+            once(id + '|' + ek + '|' + pl.n + '|p', () => sendPush(id, { title: '🧭 ' + tn + ' рухається в бік: ' + pl.n, body: 'Ймовірно ~' + Math.max(1, Math.round(e.tv ? Math.min(dp / p.v * 60, tvEta(e.tv, dp, true)) : dp / p.v * 60)) + ' хв · зараз ' + where, tag: String(ek).slice(0, 60), url: '/?e=' + encodeURIComponent(e.id) }));
         }
       }
     }
@@ -2653,7 +2727,7 @@ function refreshEvents() {
   }
   try { learnFrom(evs); } catch (e) { log('навчання', e.message); }
   for (const e of evs) if (e.status !== 'ended' && e.pts.length) { const nx = nextFrom(e.pts[e.pts.length - 1].nm); if (nx.length) e.next = nx; }
-  for (const e of evs) if (e.status !== 'ended' && !e.scatter && !e.nopos && !e.video && (e.type === 'drone' || e.type === 'fpv') && e.pts.length) { const c = courseFor(e); if (c) e.course = c; }
+  for (const e of evs) if (e.status !== 'ended' && !e.scatter && !e.nopos && !e.video && (e.type === 'drone' || e.type === 'fpv') && e.pts.length) { const c = courseFor(e); if (c) e.course = c; const tv = e.type === 'fpv' ? timeFor(e) : null; if (tv) e.tv = tv; }
     else if (e.status === 'ended' && !e.scatter && !e.nopos && e.pts.length) { const c = transitCourse(e); if (c) e.course = { ...c, ended: true }; }   // відбій чи «вилетів за межі району» прийшов раніше, ніж дрон долетів би до міста: значок долітає напівпрозорим, але це вже не загроза   // попередній курс від нейромережі
   try { numberEvents(evs); } catch (e) { log('нумерація', e.message); }
   try { pushCheck(evs); } catch (e) { log('push', e.message); }
