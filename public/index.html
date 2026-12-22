@@ -1277,7 +1277,7 @@ function frontNear(p){let b=null;try{for(const l of (FRONTD&&FRONTD.lines)||[])f
  for(let k=0;k<=4;k++){const q={lat:a.lat+(c.lat-a.lat)*k/4,lon:a.lon+(c.lon-a.lon)*k/4},d=km(p,q);if(!b||d<b.d)b={...q,d}}}}catch{}return b}
 function motOf(e){if(REPLAY||!P.est||!e||e.status==='ended'||e.scatter||e.nopos||!e.pts||!e.pts.length)return null;
  const n=e.pts.length,last=e.pts[n-1],of=e._off||{la:0,lo:0},now=Date.now();
- if(now-last.t>EST_MS+120000&&!(e.exp&&now<e.exp))return null;   // ціль у русі, поки загроза актуальна
+ if(e.exp&&now>e.exp)return null;   // ціль у русі весь час, поки загроза активна   // ціль у русі, поки загроза актуальна
  const ty=e.type,P_={lat:last.lat+of.la,lon:last.lon+of.lo},pr=predict(e),c=PRED[ty]||PRED.other,v=Math.max(c.min,Math.min(c.max,speedOf(e)||(e.course&&e.course.v)||(pr?pr.v:c.typ)));   // FPV — 50–60 км/год; без швидкості з точок — типова за підтвердженими перельотами (з сервера)
  const k=TRK.get(e.id);let S=null,ts=last.t,live=false;
  if(k&&k.t0===last.t&&k.S!==undefined){S=k.S;ts=k.ts;live=k.live}                      // те саме повідомлення — лишаємо як було
@@ -1306,19 +1306,19 @@ function motOf(e){if(REPLAY||!P.est||!e||e.status==='ended'||e.scatter||e.nopos|
  let alt=null;if(nn){path=[[P_.lat,P_.lon]].concat(nn.path.slice(1).map(q=>[q[0]+of.la,q[1]+of.lo]));ch=bearing(P_,llp(path[1]));cmax=lenLL(path);
   if(nn.alt&&Array.isArray(nn.alt.path)&&nn.alt.path.length>1)alt={path:[[P_.lat,P_.lon]].concat(nn.alt.path.slice(1).map(q=>[q[0]+of.la,q[1]+of.lo])),conf:nn.alt.conf}}   // друга можлива траєкторія
  TRK.set(e.id,Object.assign(k||{},{t0:last.t,S,ts,live},typeof intro!=='undefined'&&intro?{intro}:{}));const IN=(TRK.get(e.id)||{}).intro;
- return{S,P:P_,ts,legMs,arr:live?arr:ts+legMs,legB,ch,cmax,A:S?d:0,head:ch,v,t0:last.t,moving:ch!=null,lab:shortPl(last.label),pr,exp:e.exp||0,intro:IN&&now-IN.at<INTRO_MS?IN:null,loit:NNT?0:(LOIT[ty]??LOIT.other),path,alt,conf:nn?nn.conf:null,src:nn?nn.src:null}}
+ return{S,P:P_,ts,legMs,arr:live?arr:ts+legMs,legB,ch,cmax,A:S?d:0,head:ch,v,t0:last.t,moving:ch!=null,lab:shortPl(last.label),pr,exp:e.exp||0,intro:IN&&now-IN.at<INTRO_MS?IN:null,loit:LOIT[ty]??LOIT.other,path,alt,conf:nn?nn.conf:null,src:nn?nn.src:null}}
 // де ціль «насправді» в момент t: до прибуття — у названій точці, після — за інерцією (час — від прибуття за часом каналу)
-function motQ(g,t){const tc=Math.max(0,t-(g.S?g.arr:g.ts))/3600e3,mv=g.ch!=null&&g.cmax;let p=g.P,s=0,b=g.ch;
- if(g.path){s=Math.min(g.cmax,g.v*tc);if(s<.005)return{p,s:0,b};const q=alongLL(g.path,s/g.cmax);return{p:{lat:q.lat,lon:q.lon},s,b:q.b}}   // попередній курс: рівний рух до межі, потім стоїть
- if(mv){s=g.cmax*(1-Math.exp(-g.v*tc/g.cmax));if(s>.005)p=dest(g.P,g.ch,s)}
- const rL=g.loit||0;if(rL&&g.v){const u=mv?g.v*tc/g.cmax:99,w=Math.min(1,Math.max(0,(u-2)/1.5));   // інерція майже вичерпана — переходимо в коло
-  if(w>0){const t2=Math.max(0,mv?tc-2*g.cmax/g.v:tc),ang=(g.v*t2/rL)/R,b0=g.ch??0,r=rL*w,c=dest(p,b0+90,r);p=dest(c,b0-90+ang,r);b=(b0+ang)%360;s=Math.max(s,r)}}
- return{p,s,b}}
+function motQ(g,t){const tc=Math.max(0,t-(g.S?g.arr:g.ts))/3600e3;let p=g.P,s=0,b=g.ch,te=0,lo=false;   // te — коли скінчився прямий відрізок, год
+ if(g.path){const L=g.cmax;s=Math.min(L,g.v*tc);if(s>.005){const q=alongLL(g.path,s/L);p={lat:q.lat,lon:q.lon};b=q.b}te=L/g.v}   // попередній курс — рівно, без гальмування
+ else if(g.ch!=null&&g.cmax){s=Math.min(g.cmax,g.v*tc);if(s>.005)p=dest(g.P,g.ch,s);te=g.cmax/g.v}   // інерція — з тією ж швидкістю, а не згасаючи
+ // далі ціль ніколи не зупиняється й не гальмує: кружляє з тією ж швидкістю біля останнього місця (коло проходить через нього — без ривка)
+ const rL=g.loit||LOIT.other;if(g.v&&tc>=te){const t2=tc-te,ang=(g.v*t2/rL)/R,b0=b??g.legB??0,c=dest(p,b0+90,rL);p=dest(c,b0-90+ang,rL);b=(b0+ang)%360;s=Math.max(s,.1);lo=true}
+ return{p,s,b,lo}}
 function motPos(g,now){const m=motPos0(g,now);if(!g.intro)return m;const f=(now-g.intro.at)/INTRO_MS;if(f>=1||f<0)return m;
- const k=1-Math.pow(1-f,3);return{p:{lat:g.intro.f.lat+(m.p.lat-g.intro.f.lat)*k,lon:g.intro.f.lon+(m.p.lon-g.intro.f.lon)*k},passed:false,disp:0,b:bearing(g.intro.f,m.p),coast:false,intro:true}}
+ const k=f;return{p:{lat:g.intro.f.lat+(m.p.lat-g.intro.f.lat)*k,lon:g.intro.f.lon+(m.p.lon-g.intro.f.lon)*k},passed:false,disp:0,b:bearing(g.intro.f,m.p),coast:false,intro:true}}
 function motPos0(g,now){const el=now-g.ts,q=motQ(g,now);
  if(g.S&&el<g.legMs){const f=Math.max(0,el/g.legMs);return{p:{lat:g.S.lat+(q.p.lat-g.S.lat)*f,lon:g.S.lon+(q.p.lon-g.S.lon)*f},passed:false,disp:0,b:g.legB,coast:false}}
- return{p:q.p,passed:true,disp:q.s,b:q.b??g.ch,coast:q.s>.08}}
+ return{p:q.p,passed:true,disp:q.s,b:q.b??g.ch,coast:q.s>.08,loit:q.lo}}
 function motStart(e){const g=motOf(e);if(!g||!g.S)return null;const m=motPos(g,Date.now());return{lat:m.p.lat,lon:m.p.lon,A:g.A}}
 function estPos(g,now){if(g.path)return{d:0};const m=motPos(g,now);return{d:m.passed&&g.moving?Math.max(0,Math.min(EST_KM,g.v*Math.min(now-g.t0,EST_MS)/3600e3)-m.disp):0}}
 function estDrop(id){const g=EST.get(id);if(!g)return;layer.removeLayer(g.lay);if(g.band)layer.removeLayer(g.band);EST.delete(id)}
@@ -1336,12 +1336,12 @@ function estKick(){if(!estOn&&EST.size&&!document.hidden){estOn=true;requestAnim
 const heavyMap=()=>P.d3||P.heat||curBase==='sat';
 function estLoop(t){if(!EST.size||document.hidden){estOn=false;return}
  if(t-estLast<50){requestAnimationFrame(estLoop);return}estLast=t;const now=Date.now();
- for(const [id,g] of [...EST]){if(now-g.t0>EST_MS+120000&&!(g.exp&&now<g.exp)){estDrop(id);continue}
+ for(const [id,g] of [...EST]){if(g.exp&&now>g.exp){estDrop(id);continue}
   const tr=TR[id],m=motPos(g,now),age=(now-g.t0)/1000,old=now-g.t0>EST_MS;{const k=TRK.get(id);if(k){k.D=m.p;k.at=now}}
   if(tr&&tr.mk&&!tr.amv){const q=g._q;if(!q||Math.abs(q[0]-m.p.lat)>3e-6||Math.abs(q[1]-m.p.lon)>3e-6||g._qm!==tr.mk){g._q=[m.p.lat,m.p.lon];g._qm=tr.mk;tr.mk.setLatLng(g._q)}}   // не рухаємо значок, якщо він стоїть
   const el=tr&&tr.mk&&tr.mk.getElement&&tr.mk.getElement();
   if(el){if(el.classList.contains('coast')!==!!m.coast)el.classList.toggle('coast',!!m.coast)
-   if(m.coast){if(!g._lb||!g._lb.isConnected)g._lb=el.querySelector('.lab,.agep');const pk='Попередній курс'+(g.src==='toward'?' · за каналом':g.conf!=null?' · '+Math.round(g.conf*100)+'%':'');if(g._lb&&g._lb.dataset.pk!==pk)g._lb.dataset.pk=pk}   // відсоток — у скількох таких прогнозах напрямок справджувався
+   if(m.coast){if(!g._lb||!g._lb.isConnected)g._lb=el.querySelector('.lab,.agep');const pk=m.loit&&!(g.path&&m.disp<g.cmax-.01)?'Орієнтовно · кружляє':'Попередній курс'+(g.src==='toward'?' · за каналом':g.conf!=null?' · '+Math.round(g.conf*100)+'%':'');if(g._lb&&g._lb.dataset.pk!==pk)g._lb.dataset.pk=pk}   // відсоток — у скількох таких прогнозах напрямок справджувався
    if(g._el!==el){g._el=el;g._co=undefined;g._a=el.querySelector('.agep,.lage');g._ra=el.querySelector('.rim .ra');g._rv=''}   // елементи шукаємо раз, а не 20 разів на секунду
    const a=g._a;if(a){const tx=(a.classList.contains('lage')?' · ':'')+(age<8?'щойно':Math.floor(age/60)+':'+String(Math.floor(age%60)).padStart(2,'0')+' тому');if(a.textContent!==tx)a.textContent=tx}
    const ra=g._ra;if(ra&&g.exp>g.t0){const f=Math.max(0,Math.min(1,(g.exp-now)/(g.exp-g.t0))),C=135.1,v=(C*f).toFixed(1)+' 136';if(v!==g._rv){g._rv=v;ra.setAttribute('stroke-dasharray',v)}}}
