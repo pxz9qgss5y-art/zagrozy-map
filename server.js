@@ -2164,11 +2164,12 @@ async function courseTrain(force) {
     const unseen = cModel && cModel.lastT ? Object.values(set).filter(s => s.t > cModel.lastT).length : 0;
     const old = !cModel ? null : unseen >= 200 ? CRS.scoreOn(cModel, set, { after: cModel.lastT }) : CRS.heldOut(cModel);
     // не гірша: похибка напрямку не більша ніж на 2°, частка вгаданих наступних місць не менша ніж на 2 пункти
-    const ok = !old || ((old.err == null || mine.err == null || !m.trusted || mine.err <= old.err + 2) && (old.p1 == null || mine.p1 == null || mine.p1 >= old.p1 - 2));
-    CHIST.unshift({ at: m.at, n: Object.keys(set).length, ok: !!ok, trusted: !!m.trusted, trustG: m.trustG, trustP: m.trustP, moveP: m.moveP, err: mine.err, hit: mine.hit, p1: mine.p1, oldErr: old && old.err, oldP1: old && old.p1, why: m.stat.why || '' });
+    // і показаний рух до місця має справджуватись не рідше, ніж у старої версії (не більше ніж на 3 пункти гірше)
+    const ok = !old || ((old.err == null || mine.err == null || !m.trusted || mine.err <= old.err + 2) && (old.p1 == null || mine.p1 == null || mine.p1 >= old.p1 - 2) && (old.shHit == null || mine.shHit == null || mine.shHit >= old.shHit - 3));
+    CHIST.unshift({ at: m.at, n: Object.keys(set).length, ok: !!ok, trusted: !!m.trusted, trustG: m.trustG, trustP: m.trustP, moveP: m.moveP, err: mine.err, hit: mine.hit, p1: mine.p1, sh: mine.sh, shHit: mine.shHit, oldErr: old && old.err, oldP1: old && old.p1, oldShHit: old && old.shHit, why: m.stat.why || '' });
     CHIST = CHIST.slice(0, 30);
     if (ok) { cModel = m; cVer++; cCache.clear(); writeCache(CMFILE, { model: CRS.serialize(m), hist: CHIST }); }
-    log('курс: ' + (ok ? 'нова версія мережі' : 'нова версія гірша — лишається попередня') + ' · ' + JSON.stringify({ n: Object.keys(set).length, trusted: m.trusted, trustG: m.trustG, trustP: m.trustP, moveP: m.moveP, err: mine.err, hit: mine.hit, p1: mine.p1, unseen, old, why: m.stat.why }));
+    log('курс: ' + (ok ? 'нова версія мережі' : 'нова версія гірша — лишається попередня') + ' · ' + JSON.stringify({ n: Object.keys(set).length, trusted: m.trusted, trustG: m.trustG, trustP: m.trustP, moveP: m.moveP, err: mine.err, hit: mine.hit, p1: mine.p1, sh: mine.sh, shHit: mine.shHit, unseen, old, why: m.stat.why }));
   } catch (e) { log('курс: навчання', e.message); } finally { cBusy = false; }
 }
 CACHE_GET[CMFILE] = () => ({ model: CRS.serialize(cModel), hist: CHIST });

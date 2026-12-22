@@ -149,7 +149,22 @@ function makeCal(items) {
     blocks.splice(i, 2, { lo: a.lo.concat(b.lo), n: a.n + b.n, w: a.w + b.w, p: (a.p * a.w + b.p * b.w) / (a.w + b.w) }); if (i) i--; } else i++; }
   const out = []; for (const bl of blocks) for (const lo of bl.lo) out.push({ lo, p: +bl.p.toFixed(2), n: bl.n }); return out;
 }
-function calib(cal, raw) { if (!cal || !cal.length) return raw; let p = cal[0].p; for (const b of cal) if (raw >= b.lo) p = b.p; return p; }
+// Плавне калібрування (Platt): p = σ(a·logit(сирої) + b). Кошики давали сходинки: увесь кошик складних випадків
+// перестрибував поріг 50% між донавчаннями, і частка показаного руху FPV скакала з 41% до 65%. Плавна крива зсуває
+// лише ті прогнози, що стоять біля самого порогу. Легке тяжіння до a=1, b=0 — щоб на малій вибірці не вигадувати.
+function makePlatt(items) {
+  const lg = x => { const q = Math.min(0.999, Math.max(0.001, x)); return Math.log(q / (1 - q)); }, X = items.map(x => lg(x.conf)), Y = items.map(x => x.hit ? 1 : 0), lam = 2;
+  let a = 1, b = 0;
+  for (let it = 0; it < 50; it++) {   // Ньютон для логістичної регресії з одним входом
+    let ga = lam * (a - 1), gb = lam * b, haa = lam, hab = 0, hbb = lam;
+    for (let i = 0; i < X.length; i++) { const p = 1 / (1 + Math.exp(-(a * X[i] + b))), w = p * (1 - p), e = p - Y[i]; ga += e * X[i]; gb += e; haa += w * X[i] * X[i]; hab += w * X[i]; hbb += w; }
+    const det = haa * hbb - hab * hab; if (!(det > 1e-12)) break;
+    const da = (hbb * ga - hab * gb) / det, db = (haa * gb - hab * ga) / det; a -= da; b -= db; if (Math.abs(da) + Math.abs(db) < 1e-7) break;
+  }
+  return { a: +a.toFixed(4), b: +b.toFixed(4), n: items.length };
+}
+function calib(cal, raw) { if (cal && cal.a != null) { const q = Math.min(0.999, Math.max(0.001, raw)); return 1 / (1 + Math.exp(-(cal.a * Math.log(q / (1 - q)) + cal.b))); }
+  if (!cal || !cal.length) return raw; let p = cal[0].p; for (const b of cal) if (raw >= b.lo) p = b.p; return p; }
 
 // ---------- Навчальні приклади з журналу цілей ----------
 // Кожен приклад: тип, до 3 точок історії, куди ціль справді полетіла далі (наступна точка з каналу).
@@ -344,6 +359,8 @@ function waveFrom(pool, ty, c, t, ev) {
   return out;
 }
 const sq = (s, pool, self) => { const c = { lat: s.h[s.h.length - 1][0], lon: s.h[s.h.length - 1][1] }; return { ty: s.ty, c, la: s.la || '', pa: s.pa || '', p: null, wave: waveFrom(pool, s.ty, c, s.t, s.ev), self: self ? s : null }; };
+// PLACE_SHOW — запас над 50%: прогнози, що стоять біля самої межі, між донавчаннями то вмикались, то вимикались усі разом
+const PLACE_SHOW = 0.55;
 const PLACE_MIN = 0.5;   // рух до наступного місця показуємо, якщо такі прогнози справджувались щонайменше в половині випадків
 // Навчання ранжувальника місць з тією ж чесною перевіркою за часом (70% навчання / 10% налаштування / 20% перевірка),
 // порівняння з лічильником переходів; остаточний ранжувальник — на всіх даних.
@@ -358,13 +375,13 @@ function* trainPlacesSteps(all, o, stat) {
   // окремо для кожного типу (шахеди поводяться інакше, ніж FPV) і для «від ЛБЗ навпроти»; якщо прикладів типу замало — для нього рух до місця не показуємо
   const ci = [0, 1, 2].map(() => [[], []]); for (const it of items(X0, tu, false)) { const r = rankWith(R0, it.cands); if (r[0]) ci[GROUP(it.s.ty)][stratum(it.s.la)].push({ conf: r[0].p, hit: ok(r[0], it.s) }); }
   const NOCAL = [{ lo: 0, p: 0, n: 0 }];
-  const rcal = ci.map(G => { const all2 = G[0].concat(G[1]); if (all2.length < 15) return [NOCAL, NOCAL]; const pooled = makeCal(all2); return G.map(x => x.length >= 15 ? makeCal(x) : pooled); });
+  const rcal = ci.map(G => { const all2 = G[0].concat(G[1]); if (all2.length < 15) return [NOCAL, NOCAL]; const pooled = makePlatt(all2); return G.map(x => x.length >= 15 ? makePlatt(x) : pooled); });
   const z = () => ({ n: 0, t1: 0, t3: 0, a3: 0, sh: 0, shHit: 0 }), E = [0, 1, 2].map(() => ({ rk: z(), cnt: z() }));
   for (const it of items(X0, va, false)) {
     const s = it.s, g = GROUP(s.ty), r = rankWith(R0, it.cands), cnt = it.cands.filter(c => c.f[0] > 0).sort((a, b) => b.f[0] - a.f[0]);
     const put = (e, l) => { e.n++; if (ok(l[0], s)) e.t1++; if (l.slice(0, 3).some(x => ok(x, s))) e.t3++; if (l[0] && km(l[0], { lat: s.y[0], lon: s.y[1] }) < 3) e.a3++; };
     put(E[g].rk, r); put(E[g].cnt, cnt);
-    if (r[0] && calib(rcal[g][stratum(s.la)], r[0].p) >= PLACE_MIN) { E[g].rk.sh++; if (ok(r[0], s)) E[g].rk.shHit++; }
+    if (r[0] && calib(rcal[g][stratum(s.la)], r[0].p) >= PLACE_SHOW) { E[g].rk.sh++; if (ok(r[0], s)) E[g].rk.shHit++; }
   }
   const pc = e => e.n ? { n: e.n, top1: Math.round(e.t1 / e.n * 100), top3: Math.round(e.t3 / e.n * 100), area3km: Math.round(e.a3 / e.n * 100), shown: e.sh, shownHit: e.sh ? Math.round(e.shHit / e.sh * 100) : null } : { n: 0 };
   const placeEv = E.map(e => ({ rk: pc(e.rk), cnt: pc(e.cnt) }));
@@ -417,7 +434,7 @@ function courseOf(model, ty, pts, o = {}) {
   // 1) наступне місце від ранжувальника: якщо такі прогнози справджувались щонайменше в половині випадків — рух прямо туди
   let pl = null; try { pl = placesOf(model, ty, pts, o); } catch { }
   const g0 = GROUP(ty), L0 = pts[pts.length - 1];
-  if (pl && pl[0] && (!model.moveP || model.moveP[g0]) && pl[0].p >= PLACE_MIN && pl[0].d >= 0.2 && pl[0].d <= HOP[g0][0]) {
+  if (pl && pl[0] && (!model.moveP || model.moveP[g0]) && pl[0].p >= PLACE_SHOW && pl[0].d >= 0.2 && pl[0].d <= HOP[g0][0]) {
     const out = { src: 'place', path: [[+L0.lat.toFixed(5), +L0.lon.toFixed(5)], [pl[0].lat, pl[0].lon]], conf: pl[0].p, brg: Math.round(brg(L0, pl[0])), next: pl, at: L0.t };
     if (model.v && model.v[g0]) out.v = model.v[g0];
     if (pl[1] && pl[1].raw >= 0.2 && angD(brg(L0, pl[1]), out.brg) >= 30) out.alt = { path: [out.path[0], [pl[1].lat, pl[1].lon]], conf: pl[1].raw };
@@ -476,15 +493,21 @@ function scoreOn(m, samples, o = {}) {
   const va = o.after != null ? all.filter(s => s.t > o.after).slice(-3000) : all.slice(Math.max(Math.floor(all.length * 0.8), all.length - 3000));
   if (m.net) { const set = va.map(s => prep(s, m.box, m.T, false, all)).filter(s => !m.trustG || m.trustG[s.g]);
     if (set.length >= 10) { const e = evaluate(m.net, set, m.alpha); Object.assign(out, { err: e.nn.err, hit: e.nn.hit, n: e.nn.n }); } }
-  if (m.R && m.X) { let n = 0, h = 0; for (const s of va) { const r = rankWith(m.R, candidates(m.X, sq(s, all, false))); n++; if (r[0] && (r[0].lb === s.lb || km(r[0], { lat: s.y[0], lon: s.y[1] }) < 1)) h++; }
-    if (n >= 10) out.p1 = Math.round(h / n * 100); }
+  if (m.R && m.X) { let n = 0, h = 0, sh = 0, shh = 0;
+    for (const s of va) { const g = GROUP(s.ty), r = rankWith(m.R, candidates(m.X, sq(s, all, false))), hit = !!r[0] && (r[0].lb === s.lb || km(r[0], { lat: s.y[0], lon: s.y[1] }) < 1); n++; if (hit) h++;
+      // показаний рух до місця: та сама межа, що й на карті
+      if (r[0] && (!m.moveP || m.moveP[g]) && calib(m.rcal && m.rcal[g] && m.rcal[g][stratum(s.la)], r[0].p) >= PLACE_SHOW) { sh++; if (hit) shh++; } }
+    if (n >= 10) { out.p1 = Math.round(h / n * 100); out.sh = Math.round(sh / n * 100); out.shHit = sh >= 15 ? Math.round(shh / sh * 100) : null; } }
   return Object.keys(out).length ? out : null;
 }
 // Підсумок перевірки моделі на відкладених новіших перельотах, яких вона під час перевірки не бачила.
 function heldOut(m) {
   if (!m || !m.stat) return null;
   const ev = m.stat.ev && m.stat.ev.nn, pl = (m.stat.places || []).map(x => x && x.rk).filter(x => x && x.n), pn = pl.reduce((a, x) => a + x.n, 0);
-  return { err: ev && ev.n ? ev.err : null, hit: ev && ev.n ? ev.hit : null, p1: pn ? Math.round(pl.reduce((a, x) => a + x.top1 * x.n, 0) / pn) : null, n: ev ? ev.n : 0 };
+  // показаний рух до місця — лише для типів, де він увімкнений (moveP)
+  const mv = (m.stat.places || []).map((x, g) => x && x.rk && x.rk.n && (!m.moveP || m.moveP[g]) ? x.rk : null).filter(Boolean), mn = mv.reduce((a, x) => a + x.n, 0), ms = mv.reduce((a, x) => a + (x.shown || 0), 0);
+  return { err: ev && ev.n ? ev.err : null, hit: ev && ev.n ? ev.hit : null, p1: pn ? Math.round(pl.reduce((a, x) => a + x.top1 * x.n, 0) / pn) : null, n: ev ? ev.n : 0,
+    sh: mn ? Math.round(ms / mn * 100) : null, shHit: ms >= 15 ? Math.round(mv.reduce((a, x) => a + (x.shown || 0) * (x.shownHit || 0), 0) / ms) : null };
 }
 module.exports.heldOut = heldOut;
 module.exports.placesOf = placesOf; module.exports.serialize = serialize; module.exports.deserialize = deserialize; module.exports.scoreOn = scoreOn;
