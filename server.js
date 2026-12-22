@@ -1,7 +1,14 @@
 'use strict';
 // Карта повітряних загроз — Нікопольщина (один або кілька Telegram-каналів).
 // Node 18+, без залежностей. Поруч мають лежати: channels.json, local.json, public/index.html
-const VERSION = '2026-12-22.39';   // версія файлу — видно в /debug і в налаштуваннях карти
+// Версія — сама з вмісту файлів карти: будь-яка зміна коду чи сторінки дає нову версію, і відкриті сторінки оновлюються самі
+// (раніше номер вписувався вручну й цілий день стояв .39, тож зміни не доходили до людей без ручного перезавантаження).
+// Той самий вміст — та сама версія: звичайний перезапуск сервера нічого не перезавантажує.
+const VERSION = (() => { const base = '2026-12-22'; try { const h = require('crypto').createHash('sha1'), fs0 = require('fs'), p0 = require('path');
+  const files = ['server.js', 'course.js', 'time.js', 'local.json', 'channels.json', 'far-cities.json', 'public/index.html', 'public/merezhi.js', 'public/gl.html']
+    .concat((() => { try { return fs0.readdirSync(p0.join(__dirname, 'nets')).filter(f => /\.(js|json)$/.test(f)).sort().map(f => 'nets/' + f); } catch { return []; } })());
+  for (const f of files) { try { h.update(f + '\n'); h.update(fs0.readFileSync(p0.join(__dirname, f))); } catch { } }
+  return base + '.' + h.digest('hex').slice(0, 7); } catch { return base; } })();   // видно в /debug, у налаштуваннях карти й у відгуках
 const http = require('http'), fs = require('fs'), path = require('path');
 const DIR = __dirname, rd = f => JSON.parse(fs.readFileSync(path.join(DIR, f), 'utf8'));
 const cfg = rd('channels.json'), loc = rd('local.json');
@@ -2151,7 +2158,7 @@ function predictS(e) {
 // Модель перенавчається після 200 нових перельотів (перевірка щогодини); навчання йде шматками, сервер не зависає.
 const CRS = require('./course');
 const CFILE = path.join(DIR, 'course.json'), CMFILE = path.join(DIR, 'course-model.json'), CBOX = { S, W, N, E }, C_MAX = 90000;
-let CSMP = {}, cDirty = false, cModel = null, cBusy = false, cVer = 0, cRecent = [], cRecVer = 0; const cCache = new Map();
+let CSMP = {}, cDirty = false, cModel = null, cBest = null, cBusy = false, cVer = 0, cRecent = [], cRecVer = 0; const cCache = new Map();
 // CBAD — перельоти, які адмін вилучив з навчання (хибно розпізнані); CLOG — живі прогнози та що справдилось; CHIST — версії мережі
 let CBAD = {}, CLOG = [], CHIST = [];
 function courseAdd(o) { let n = 0; for (const [k, v] of Object.entries(o || {})) if (v && v.h && v.y && !CSMP[k] && !CBAD[k] && !CRS.samePost(v) && !CRS.badPair(v)) { CSMP[k] = v; n++; }   // повтори з одного допису, нові вильоти й неможливо швидкі стрибки не вчать
@@ -2176,27 +2183,34 @@ async function courseTrain(force) {
   if (cModel && cModel.lastT && !rules && fresh < (force ? C_FORCE_MIN : C_NEW_MIN)) return;   // замало нових перельотів — чинна версія лишається
   cBusy = true;
   try {
-    let mine = null, old = null, ok = true, cand = null;
+    let mine = null, old = null, best = null, ok = true, cand = null;
     if (cModel && cModel.lastT && !rules && fresh >= C_FORCE_MIN) {
       const sub = all.slice(Math.max(0, n - fresh - 6000)), sObj = Object.fromEntries(sub.map((s, i) => ['s' + i, s]));
       cand = await CRS.trainModelAsync(sObj, CBOX, { fold: [sub.length - fresh, sub.length], noFinal: true });
       mine = CRS.scoreOn(cand, set, { after: cModel.lastT }) || {}; old = CRS.scoreOn(cModel, set, { after: cModel.lastT }) || {};
-      const a = mine.hard || mine, b = old.hard || old;
+      // ще й найкраща з прийнятих версій — на тих самих нових перельотах (жодна з них їх не бачила); мірило — краща з двох
+      best = cBest && cBest !== cModel ? CRS.scoreOn(cBest, set, { after: cModel.lastT }) || {} : null;
+      const ea = x => x && (x.hard || x).err, bestWins = best && ea(best) != null && ea(old) != null && ea(best) < ea(old);
+      const a = mine.hard || mine, b = bestWins ? (best.hard || best) : (old.hard || old);
       ok = (b.err == null || a.err == null || !cand.trusted || a.err <= b.err + 1) && (b.p1 == null || a.p1 == null || a.p1 >= b.p1 - 2) && (old.shHit == null || mine.shHit == null || mine.shHit >= old.shHit - 3);
     }
     const m = ok ? await CRS.trainModelAsync(set, CBOX, { max: 6000 }) : cand; m.at = Date.now();
     m.lastT = all.length ? all[all.length - 1].t : 0;
     if (!mine) mine = CRS.heldOut(m) || {};
     CHIST.unshift({ at: m.at, n, fresh, ok: !!ok, trusted: !!m.trusted, trustG: m.trustG, trustP: m.trustP, moveP: m.moveP, err: mine.err, hit: mine.hit, p1: mine.p1, sh: mine.sh, shHit: mine.shHit,
-      hard: mine.hard || null, oldHard: old && old.hard || null, oldErr: old && old.err, oldP1: old && old.p1, oldShHit: old && old.shHit, why: m.stat.why || '' });
+      hard: mine.hard || null, oldHard: old && old.hard || null, bestHard: best && best.hard || null, oldErr: old && old.err, oldP1: old && old.p1, oldShHit: old && old.shHit, why: m.stat.why || '' });
     CHIST = CHIST.slice(0, 30);
-    if (ok) { cModel = m; cVer++; cCache.clear(); writeCache(CMFILE, { model: CRS.serialize(m), hist: CHIST }); }
+    if (ok) {
+      // найкраща версія: нова, якщо на тих самих нових перельотах не гірша за попередню найкращу
+      const eb = best && (best.hard || best).err, en = (mine.hard || mine).err;
+      if (!cBest || cBest === cModel && !best || eb == null || en == null || en <= eb) cBest = m;
+      cModel = m; cVer++; cCache.clear(); writeCache(CMFILE, CACHE_GET[CMFILE]()); }
     log('курс: ' + (ok ? 'нова версія мережі' : 'нова версія гірша — лишається попередня') + ' · ' + JSON.stringify({ n, fresh, trusted: m.trusted, trustG: m.trustG, moveP: m.moveP, mine, old }));
   } catch (e) { log('курс: навчання', e.message); } finally { cBusy = false; }
 }
-CACHE_GET[CMFILE] = () => ({ model: CRS.serialize(cModel), hist: CHIST });
-CACHE_MERGE[CMFILE] = o => { if (o && o.model && !cModel) { const m = CRS.deserialize(o.model); if (m) { cModel = m; cVer++; cCache.clear(); } } if (o && o.hist && !CHIST.length) CHIST = o.hist; };
-(async () => { const o = await readCache(CMFILE, 120000); if (o && o.model && !cModel) { const m = CRS.deserialize(o.model); if (m) { cModel = m; cVer++; cCache.clear(); log('курс: мережу відновлено з кешу'); } } if (o && o.hist && !CHIST.length) CHIST = o.hist; })().catch(e => log('курс: модель з кешу', e.message));
+CACHE_GET[CMFILE] = () => ({ model: CRS.serialize(cModel), best: cBest && cBest !== cModel ? CRS.serialize(cBest) : null, hist: CHIST });
+CACHE_MERGE[CMFILE] = o => { if (o && o.model && !cModel) { const m = CRS.deserialize(o.model); if (m) { cModel = m; cVer++; cCache.clear(); } } if (o && o.best && !cBest) cBest = CRS.deserialize(o.best); if (o && o.hist && !CHIST.length) CHIST = o.hist; };
+(async () => { const o = await readCache(CMFILE, 120000); if (o && o.model && !cModel) { const m = CRS.deserialize(o.model); if (m) { cModel = m; cVer++; cCache.clear(); log('курс: мережу відновлено з кешу'); } } if (o && o.best && !cBest) cBest = CRS.deserialize(o.best); if (o && o.hist && !CHIST.length) CHIST = o.hist; })().catch(e => log('курс: модель з кешу', e.message));
 // Живий журнал прогнозів: що мережа передбачила від точки з каналу і куди ціль насправді полетіла далі (наступна точка з каналу)
 const CPEND = new Map();
 function courseLog(e, v) {
@@ -2340,7 +2354,8 @@ const adminOK = k => { const a = String(process.env.ADMIN_KEY || ''); if (a.leng
 const CTN = { drone: 'Шахед', fpv: 'FPV' };
 function courseLive(days = 7) {   // точність наживо: прогнози, для яких канал уже назвав наступне місце
   const lim = Date.now() - days * 864e5, out = {};
-  for (const x of CLOG) { if (x.t < lim || x.err == null) continue; const k = x.ty + '|' + (x.easy ? 'легкі' : x.approx ? 'орієнтовно' : x.conf != null ? 'з відсотком' : 'звичайні');
+  for (const x of CLOG) { if (x.t < lim || x.err == null || !x.src) continue;   // записи до 22.12 (без джерела) — за старими правилами, туди потрапляв і напрямок від каналу
+    const k = x.ty + '|' + (x.easy ? 'легкі' : x.approx ? 'орієнтовно' : x.conf != null ? 'з відсотком' : 'звичайні');
     const o = out[k] || (out[k] = { n: 0, hit: 0, place: 0, err: 0, bad: 0 });
     o.n++; o.err += x.err; if (x.hit) o.hit++; if (x.place) o.place++; if (CBAD[x.key]) o.bad++; }
   for (const o of Object.values(out)) { o.err = Math.round(o.err / o.n); o.hit = Math.round(o.hit / o.n * 100); o.place = Math.round(o.place / o.n * 100); }
@@ -2382,7 +2397,7 @@ function nejPage(u, msg) {
   const liveRows = Object.entries(live).map(([k, o]) => `<tr><td>${CTN[k.split('|')[0]] || k.split('|')[0]} · ${esc(k.split('|')[1] || '')}</td><td>${o.n}</td><td>${deg(o.err)}</td><td>${pct(o.hit)}</td><td>${pct(o.place)}</td><td>${o.bad}</td></tr>`).join('') || '<tr><td colspan="6" class="mu">ще немає перевірених прогнозів</td></tr>';
   const histRows = CHIST.map(h => `<tr><td>${hm2(h.at)}</td><td>${h.n}${h.fresh != null ? ' <small class="mu">(нових ' + h.fresh + ')</small>' : ''}</td><td>${h.ok ? '<b class="ok">прийнято</b>' : '<span class="bad">відхилено</span>'}</td><td>${deg(h.hard ? h.hard.err : h.err)}</td><td>${deg(h.oldHard ? h.oldHard.err : h.oldErr)}</td><td class="mu">${esc(h.why || '')}</td></tr>`).join('') || '<tr><td colspan="6" class="mu">ще не навчалась</td></tr>';
   const form = (act, k, label, cls = '') => `<form method="post" class="inl"><input type="hidden" name="act" value="${act}"><input type="hidden" name="k" value="${esc(k)}"><input type="hidden" name="key" class="kf"><button class="${cls}">${label}</button></form>`;
-  const logRows = CLOG.slice(0, 80).map(x => `<tr class="${x.hit ? '' : 'miss'}"><td>${hm2(x.t)}</td><td>${CTN[x.ty] || x.ty}</td><td>${esc(x.label)}</td><td>${dirName(x.brg)} · ${x.conf == null ? 'за каналом' : Math.round(x.conf * 100) + '%'}<br><small class="mu">${(x.top || []).map(t => esc(t.lb) + ' ' + t.p + '%').join(' · ')}</small></td><td>${esc(x.next || '')}</td><td>${deg(x.err)} ${x.hit ? '✓' : '✗'}${x.place ? ' · місце ✓' : ''}</td><td>${CBAD[x.key] ? '<span class="bad">вилучено</span> ' + form('unbad', x.key, 'Повернути') : form('bad', x.key, 'Хибний переліт', 'warn')}</td></tr>`).join('') || '<tr><td colspan="7" class="mu">ще немає — прогнози з’являться, коли канали писатимуть про шахеди й FPV</td></tr>';
+  const logRows = CLOG.slice(0, 80).map(x => `<tr class="${x.hit ? '' : 'miss'}"><td>${hm2(x.t)}</td><td>${CTN[x.ty] || x.ty}</td><td>${esc(x.label)}</td><td>${dirName(x.brg)} · ${!x.src ? (x.conf == null ? 'за каналом' : Math.round(x.conf * 100) + '%') + ' <small class="mu">(запис до 22.12, старі правила)</small>' : x.approx ? 'Орієнтовно' + (x.src === 'wave' ? ' (хвиля)' : '') : x.src === 'place' ? 'до місця · ' + Math.round(x.conf * 100) + '%' : Math.round(x.conf * 100) + '%'}<br><small class="mu">${(x.top || []).map(t => esc(t.lb) + ' ' + t.p + '%').join(' · ')}</small></td><td>${esc(x.next || '')}</td><td>${deg(x.err)} ${x.hit ? '✓' : '✗'}${x.place ? ' · місце ✓' : ''}</td><td>${CBAD[x.key] ? '<span class="bad">вилучено</span> ' + form('unbad', x.key, 'Повернути') : form('bad', x.key, 'Хибний переліт', 'warn')}</td></tr>`).join('') || '<tr><td colspan="7" class="mu">ще немає — прогнози з’являться, коли канали писатимуть про шахеди й FPV</td></tr>';
   const badRows = Object.entries(CBAD).slice(-50).reverse().map(([k, x]) => `<tr><td>${hm2(x.at)}</td><td>${esc(k.replace(/\|\d+/g, ''))}</td><td>${form('unbad', k, 'Повернути')}</td></tr>`).join('');
   let ask = ''; if (q) { const a = courseAsk(ty, q);
     ask = a.err ? `<p class="bad">${esc(a.err)}</p>` : `<p>Від <b>${esc(a.from)}</b> (мережа бачила ${a.seen} перельотів сюди) ${CTN[ty]} найімовірніше летить на <b>${dirName(a.brg)}</b>, впевненість ${a.conf}%.</p>

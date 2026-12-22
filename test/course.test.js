@@ -237,7 +237,7 @@ test('курс з відсотком — лише від порогу 80%; ре�
   const hi = { ...m, thr: m.thr.map(G => G.map(() => ({ raw: 2, p: 0.9, n: 30 }))), moveP: [[false, false], [false, false], [false, false]] }, a = C.courseOf(hi, 'fpv', e.pts.slice(0, 2));
   assert.ok(a && a.approx === true && a.conf == null && !a.alt, JSON.stringify(a));
   let la = 0; for (let i = 1; i < a.path.length; i++) la += C.km({ lat: a.path[i - 1][0], lon: a.path[i - 1][1] }, { lat: a.path[i][0], lon: a.path[i][1] });
-  assert.ok(la <= 1.26, '«Орієнтовно» — не далі половини звичайного шляху: ' + la);
+  assert.ok(la <= 0.51, '«Орієнтовно» — не далі ~0,5 км, далі значок кружляє: ' + la);
 });
 
 test('швидкість шахеда — не більше 180 км/год (між точками каналу вона нефізична)', () => {

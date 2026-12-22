@@ -1,7 +1,7 @@
 {
   "pomylky": "prosto",
   "khvyli": "prosto",
-  "ryzyk": true,
+  "ryzyk": false,
   "chytannia": true,
   "tysha": true
 }

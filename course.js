@@ -340,7 +340,8 @@ function* trainModelSteps(samples, box, o = {}) {
   // (запас на зміну маршрутів: на новіших перельотах це дає близько 80%). Решта цілей рухається тим самим напрямком із підписом «Орієнтовно».
   // Для звичайних перельотів поріг не нижчий за 0,7: на чотирьох відрізках осені 2026 сира впевненість від 0,7 справджувалась у 77–86%
   // (поріг, підібраний лише на налаштувальній частині, на новіших перельотах давав і 68%).
-  const thr = itG.map(G => G.map((it, st) => { const t = thrFor(it); return t && st === 0 && t.raw < THR_FLOOR ? (thrFor(it.filter(x => x.conf >= THR_FLOOR), 0, 25) || null) : t; }));
+  // щонайменше 40 прикладів вище порогу для звичайних (на 28 поріг виходив нестійким), а на найновіших перельотах ще й перевірка «від 80%» (courseOf)
+  const thr = itG.map(G => G.map((it, st) => { const mn0 = st === 0 ? 40 : 25, t = thrFor(it, 0.85, mn0); return t && st === 0 && t.raw < THR_FLOOR ? (thrFor(it.filter(x => x.conf >= THR_FLOOR), 0, mn0) || null) : t; }));
   stat.thr = thr.map(G => G.map(t => t ? { raw: t.raw, p: t.p, n: t.n } : null));
   const pooled = makeCal(items[0].concat(items[1])), cal = items.map(it => it.length >= 15 ? makeCal(it) : pooled);
   stat.alpha = alpha; stat.cal = cal.map(c => c.map(b => b.lo + ':' + Math.round(b.p * 100) + '%/' + b.n).join(' ')).join(' | ');
@@ -475,6 +476,7 @@ function predictOne(model, ty, hist, label, recent, ev) {
   return { cl, brg: h.brg, conf: calib(cl, h.conf) * df, raw: h.conf, near: n, p, k: h.k, df, rf };
 }
 // Шлях попереднього курсу: кілька кроків, кожен наступний — з урахуванням попереднього, доки впевненість достатня і не вийшли за межу.
+const APPROX_KM = { 0: 2, 1: 0.5, 2: 1 };   // «Орієнтовно»: коротко за напрямком, далі кружляння
 const STEP = { 0: 2.5, 1: 0.6, 2: 1.2 }, MAXKM = { 0: 10, 1: 2.5, 2: 4 }, VTYP = { 0: 165, 1: 55, 2: 80 };
 function courseOf(model, ty, pts, o = {}) {
   if (!model || !pts || !pts.length) return null;
@@ -496,8 +498,7 @@ function courseOf(model, ty, pts, o = {}) {
   if (model.trustG && !model.trustG[g]) {   // мережа для цього типу не краща за «далі тим самим курсом» (шахеди): лише «хвиля»
     // куди щойно полетіли інші цілі цього типу поруч — на історії 2026 для шахедів 47–65% проти 29–37% у мережі
     if (!r0.rf || r0.rf.n < 2 || r0.rf.brg == null) return null;
-    const step = STEP[g], maxKm = MAXKM[g] * 0.6, path = [[+last.lat.toFixed(5), +last.lon.toFixed(5)]]; let cur = { lat: last.lat, lon: last.lon };
-    for (let s = step; s <= maxKm + 1e-9; s += step) { cur = dest(cur, r0.rf.brg, step); path.push([+cur.lat.toFixed(5), +cur.lon.toFixed(5)]); }
+    const cur = dest({ lat: last.lat, lon: last.lon }, r0.rf.brg, APPROX_KM[g]), path = [[+last.lat.toFixed(5), +last.lon.toFixed(5)], [+cur.lat.toFixed(5), +cur.lon.toFixed(5)]];
     const out = { src: 'wave', approx: true, path, conf: null, brg: Math.round(r0.rf.brg), wave: r0.rf.n, at: last.t };
     if (model.v && model.v[g]) out.v = model.v[g];
     return out;
@@ -509,7 +510,8 @@ function courseOf(model, ty, pts, o = {}) {
     // на найновіших перельотах такі прогнози справдились рідше ніж у 80% (щонайменше 15 випадків) — відсотка не показуємо, лише «Орієнтовно»
     low = !!(sv && sv.n >= 15 && sv.hit != null && sv.hit < 80),
     sure = t0 ? !low && r0.raw >= t0.raw && r0.near >= 4 : (!model.thr && r0.conf >= CONF_MIN);
-  const step = o.step || STEP[g], maxKm = (o.maxKm || MAXKM[g]) * (sure ? 1 : 0.5), minConf = o.minConf || CONF_MIN;
+  // «Орієнтовно» справджується лише приблизно в половині випадків, тож значок летить недалеко (FPV ~0,5 км), далі кружляє біля точки з каналу
+  const step = sure ? (o.step || STEP[g]) : APPROX_KM[g], maxKm = sure ? (o.maxKm || MAXKM[g]) : APPROX_KM[g];
   // Шлях — пряма в напрямку першого кроку: перевірено саме перший крок, а вигнуте продовження (кожен наступний крок мережі
   // від уже вигаданої точки) на історії 2026 справджувалось рідше — 68% проти 79% на тих самих перельотах.
   const path = [[+last.lat.toFixed(5), +last.lon.toFixed(5)]], first = r0, conf = r0.conf; let cur = { lat: last.lat, lon: last.lon };

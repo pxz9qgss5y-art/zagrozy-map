@@ -1,0 +1,19 @@
+'use strict';
+// Версія карти рахується сама з вмісту файлів: зміна — нова версія (відкриті сторінки оновлюються), той самий вміст — та сама.
+const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), os = require('os'), path = require('path');
+const { load } = require('./harness');
+const root = path.join(__dirname, '..');
+function copy() { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'zagrozy-ver-'));
+  for (const f of ['server.js', 'course.js', 'time.js', 'channels.json', 'local.json', 'far-cities.json']) if (fs.existsSync(path.join(root, f))) fs.copyFileSync(path.join(root, f), path.join(d, f));
+  fs.cpSync(path.join(root, 'public'), path.join(d, 'public'), { recursive: true }); fs.cpSync(path.join(root, 'nets'), path.join(d, 'nets'), { recursive: true }); return d; }
+test('версія: той самий вміст — та сама, змінена сторінка — нова', () => {
+  const a = copy(), b = copy();
+  fs.appendFileSync(path.join(b, 'public', 'index.html'), '\n<!-- зміна -->\n');
+  const va = load(path.join(a, 'server.js')).VERSION, va2 = load(path.join(a, 'server.js')).VERSION, vb = load(path.join(b, 'server.js')).VERSION;
+  assert.match(va, /^\d{4}-\d{2}-\d{2}\.[0-9a-f]{7}$/);
+  assert.strictEqual(va, va2, 'перезапуск без змін нічого не перезавантажує');
+  assert.notStrictEqual(va, vb, 'нова сторінка — нова версія');
+});
+test('мережа ризику прибрана з публічної карти', () => {
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(root, 'nets', 'vymykachi.json'), 'utf8')).ryzyk, false);
+});
