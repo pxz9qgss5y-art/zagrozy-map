@@ -17,6 +17,7 @@ import android.media.AudioAttributes;
 import android.media.RingtoneManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 
@@ -31,6 +32,7 @@ import java.net.URL;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 
 /** Фонова служба: тримає з'єднання з /api/stream і сповіщає про загрози поблизу. */
@@ -49,6 +51,12 @@ public class AlertService extends Service implements LocationListener {
     final HashMap<String, Long> seenAt = new HashMap<>();
     volatile String state = "з'єднуюсь…";
     volatile int active = -1;
+    volatile String lastJson;                                    // останній перелік загроз — переглядаємо, коли змінились місця чи радіус
+    final HashSet<String> gone = new HashSet<>();                // завершені, чиї сповіщення вже прибрано
+    static final long WAIT_LOC = 60000;                          // стільки чекаємо першого визначення місця, перш ніж сповіщати про весь район
+    volatile long locSince;
+    final Handler main = new Handler(Looper.getMainLooper());
+    final Runnable recheck = () -> { final String j = lastJson; new Thread(() -> { try { if (j != null) handle(j); else refreshOngoing(); } catch (Exception e) { } }).start(); };
     String lastOngoing = "";
 
     static void start(Context c) {
@@ -83,8 +91,12 @@ public class AlertService extends Service implements LocationListener {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        if (locSince == 0) locSince = System.currentTimeMillis();
         foreground();
         startLocation();
+        main.removeCallbacks(recheck);
+        main.post(recheck);                                      // змінились місця, радіус або дозвіл
+        if (loc == null) main.postDelayed(recheck, WAIT_LOC + 1000);
         if (th == null || !th.isAlive()) {
             run = true;
             th = new Thread(this::loop, "zagrozy-stream");
@@ -114,15 +126,38 @@ public class AlertService extends Service implements LocationListener {
         return PendingIntent.getActivity(this, req, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
-    Notification ongoing() {
+    /** Де людина зараз; null — геолокації немає або її заборонили. */
+    double[] me() {
+        Location l = loc;
+        return l == null || !hasLoc() ? null : new double[]{l.getLatitude(), l.getLongitude()};
+    }
+
+    boolean waitingLoc() { return hasLoc() && loc == null && System.currentTimeMillis() - locSince < WAIT_LOC; }
+
+    String ongoingText() {
         int r = Prefs.radius(this);
-        String txt = (active >= 0 ? "Активних загроз: " + active + " · " : "") + "радіус " + (r == 0 ? "уся Нікопольщина" : r + " км")
-                + (loc == null && r != 0 ? " · немає геолокації" : "") + " · " + state;
+        List<Near.Place> pl = Prefs.places(this);
+        StringBuilder w = new StringBuilder();
+        if (r == 0) w.append("уся Нікопольщина");
+        else {
+            if (me() != null) w.append("радіус ").append(r).append(" км від вас");
+            if (!pl.isEmpty()) {
+                w.append(w.length() > 0 ? " · " : "").append("місця: ");
+                for (int i = 0; i < pl.size(); i++) w.append(i > 0 ? ", " : "").append(pl.get(i).name);
+            }
+            if (me() == null) w.append(w.length() > 0 ? " · " : "").append(waitingLoc() ? "визначаю, де ви" : pl.isEmpty() ? "немає геолокації, тому вся Нікопольщина" : "без геолокації");
+        }
+        return (active >= 0 ? "Активних загроз: " + active + " · " : "") + w + " · " + state;
+    }
+
+    Notification ongoing() {
+        String txt = ongoingText();
         lastOngoing = txt;
         return new Notification.Builder(this, CH_SRV)
                 .setSmallIcon(R.drawable.ic_stat)
                 .setContentTitle("Стежу за загрозами")
                 .setContentText(txt)
+                .setStyle(new Notification.BigTextStyle().bigText(txt))
                 .setOngoing(true)
                 .setShowWhen(false)
                 .setContentIntent(openApp(null, 0))
@@ -131,10 +166,7 @@ public class AlertService extends Service implements LocationListener {
     }
 
     void refreshOngoing() {
-        int r = Prefs.radius(this);
-        String txt = (active >= 0 ? "Активних загроз: " + active + " · " : "") + "радіус " + (r == 0 ? "уся Нікопольщина" : r + " км")
-                + (loc == null && r != 0 ? " · немає геолокації" : "") + " · " + state;
-        if (!txt.equals(lastOngoing)) nm.notify(ONGOING, ongoing());
+        if (!ongoingText().equals(lastOngoing)) nm.notify(ONGOING, ongoing());
     }
 
     void startLocation() {
@@ -152,7 +184,11 @@ public class AlertService extends Service implements LocationListener {
         } catch (SecurityException | IllegalArgumentException e) { }
     }
 
-    @Override public void onLocationChanged(Location l) { if (loc == null || l.getTime() >= loc.getTime() - 60000) loc = l; }
+    @Override public void onLocationChanged(Location l) {
+        boolean first = loc == null;
+        if (first || l.getTime() >= loc.getTime() - 60000) loc = l;
+        if (first) main.post(recheck);
+    }
     @Override public void onStatusChanged(String p, int s, Bundle b) { }
     @Override public void onProviderEnabled(String p) { }
     @Override public void onProviderDisabled(String p) { }
@@ -192,6 +228,7 @@ public class AlertService extends Service implements LocationListener {
                 }
             } catch (Exception e) {
                 state = "немає зв'язку, повтор…";
+                lastJson = null;                                // застарілий перелік не переглядаємо: після з'єднання сервер надішле свіжий
                 refreshOngoing();
             } finally {
                 if (c != null) try { c.disconnect(); } catch (Exception e) { }
@@ -215,42 +252,37 @@ public class AlertService extends Service implements LocationListener {
 
     synchronized void handle(String json) throws Exception {
         JSONArray a = new JSONArray(json);
+        lastJson = json;
         int radius = Prefs.radius(this);
         boolean loud = Prefs.loud(this);
-        Location me = loc;
+        double[] me = me();
+        List<Near.Place> places = Prefs.places(this);
+        boolean area = me == null && places.isEmpty() && !waitingLoc();      // рахувати нема від чого — краще сповістити про весь район, ніж мовчати
         long now = System.currentTimeMillis();
         int act = 0;
         HashSet<String> ended = new HashSet<>();
         for (int i = 0; i < a.length(); i++) {
-            JSONObject e = a.getJSONObject(i);
+            JSONObject e = a.optJSONObject(i);
+            if (e == null) continue;
             String id = e.optString("id");
             if ("ended".equals(e.optString("status"))) { ended.add(id); continue; }
             act++;
             seenAt.put(id, now);
-            JSONArray pts = e.optJSONArray("pts");
-            if (pts == null || pts.length() == 0) continue;
-            JSONObject last = pts.getJSONObject(pts.length() - 1);
-            double best = Double.MAX_VALUE;
-            if (me != null) {
-                float[] d = new float[1];
-                for (int j = Math.max(0, pts.length() - 3); j < pts.length(); j++) {      // останні три точки маршруту
-                    JSONObject q = pts.getJSONObject(j);
-                    Location.distanceBetween(me.getLatitude(), me.getLongitude(), q.getDouble("lat"), q.getDouble("lon"), d);
-                    best = Math.min(best, d[0]);
-                }
-            }
-            int tier;
-            if (radius == 0) tier = best <= 2000 ? 2 : 1;
-            else if (me == null) continue;
-            else if (best <= Math.min(2000, radius * 1000)) tier = 2;
-            else if (best <= radius * 1000) tier = 1;
-            else continue;
-            Integer old = told.get(id);
-            if (old != null && old >= tier) continue;
-            told.put(id, tier);
-            notifyThreat(e, id, tier, best, last.optString("label"), loud);
+            try {                                                           // збій в одній загрозі не повинен глушити решту
+                JSONArray pts = e.optJSONArray("pts");
+                int n = pts == null ? 0 : pts.length(), from = Math.max(0, n - 3);      // останні три точки маршруту
+                double[][] q = new double[n - from][];
+                for (int j = from; j < n; j++) q[j - from] = new double[]{pts.getJSONObject(j).getDouble("lat"), pts.getJSONObject(j).getDouble("lon")};
+                Near.Hit h = Near.decide(me, places, radius, area, q);
+                if (h == null) continue;
+                Integer old = told.get(id);
+                if (old != null && old >= h.level) continue;
+                notifyThreat(e, id, h, n > 0 ? pts.getJSONObject(n - 1).optString("label") : "місце не назване", loud);
+                told.put(id, h.level);
+            } catch (Exception ex) { }
         }
-        for (String id : ended) if (told.remove(id) != null) nm.cancel(id, 2);      // відбій — прибираємо сповіщення
+        gone.retainAll(ended);
+        for (String id : ended) { told.remove(id); if (gone.add(id)) nm.cancel(id, 2); }      // відбій — прибираємо сповіщення, також показане до перезапуску служби
         for (Iterator<Map.Entry<String, Long>> it = seenAt.entrySet().iterator(); it.hasNext(); ) {
             Map.Entry<String, Long> en = it.next();
             if (now - en.getValue() > 3 * 3600000L) { told.remove(en.getKey()); it.remove(); }
@@ -259,11 +291,11 @@ public class AlertService extends Service implements LocationListener {
         refreshOngoing();
     }
 
-    void notifyThreat(JSONObject e, String id, int tier, double dist, String place, boolean loud) {
+    void notifyThreat(JSONObject e, String id, Near.Hit h, String place, boolean loud) {
         String type = e.optString("type");
-        int cnt = e.optInt("count", 1);
-        String title = typeName(type) + (cnt > 1 ? " ×" + cnt : "") + (tier == 2 ? " — дуже близько!" : " поблизу");
-        String txt = place + (dist < Double.MAX_VALUE ? String.format(" · ~%.1f км від вас", dist / 1000.0) : "");
+        int cnt = e.optInt("count", 1), tier = h.level == Near.VERY ? 2 : 1;
+        String title = typeName(type) + (cnt > 1 ? " ×" + cnt : "") + (h.level == Near.VERY ? " — дуже близько!" : h.level == Near.CLOSE ? " поблизу" : " на Нікопольщині");
+        String txt = place + (h.dist >= 0 ? String.format(" · ~%.1f км від ", h.dist / 1000.0) + (h.place == null ? "вас" : "місця «" + h.place + "»") : "");
         if (e.has("num") && !e.isNull("num")) txt = "№" + e.optInt("num") + " · " + txt;
         Notification.Builder b = new Notification.Builder(this, tier == 2 && loud ? CH_CLOSE : CH_NEAR)
                 .setSmallIcon(R.drawable.ic_stat)
@@ -282,6 +314,7 @@ public class AlertService extends Service implements LocationListener {
     @Override
     public void onDestroy() {
         run = false;
+        main.removeCallbacks(recheck);
         final HttpURLConnection c = conn;
         if (c != null) new Thread(() -> { try { c.disconnect(); } catch (Exception e) { } }).start();
         if (th != null) th.interrupt();

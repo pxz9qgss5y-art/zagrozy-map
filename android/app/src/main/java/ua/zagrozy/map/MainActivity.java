@@ -144,6 +144,9 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new Bridge(), "ZagrozyApp");
         web.setWebViewClient(new WebViewClient() {
             @Override
+            public void onPageFinished(WebView v, String url) { syncPlaces(); }
+
+            @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl();
                 if (HOST.equals(u.getHost())) return false;
@@ -230,8 +233,8 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onStart() { super.onStart(); if (mapView != null) mapView.onStart(); }
-    @Override protected void onResume() { super.onResume(); if (mapView != null) mapView.onResume(); web.onResume(); }
-    @Override protected void onPause() { super.onPause(); web.onPause(); if (mapView != null) mapView.onPause(); }
+    @Override protected void onResume() { super.onResume(); if (mapView != null) mapView.onResume(); web.onResume(); web.removeCallbacks(syncTick); web.postDelayed(syncTick, 3000); }
+    @Override protected void onPause() { super.onPause(); web.removeCallbacks(syncTick); syncPlaces(); web.onPause(); if (mapView != null) mapView.onPause(); }
     @Override protected void onStop() { super.onStop(); if (mapView != null) mapView.onStop(); }
     @Override public void onLowMemory() { super.onLowMemory(); if (mapView != null) mapView.onLowMemory(); }
     @Override protected void onDestroy() { map = null; style = null; if (mapView != null) mapView.onDestroy(); try { web.destroy(); } catch (Exception e) { } super.onDestroy(); }
@@ -246,6 +249,23 @@ public class MainActivity extends Activity {
 
     void ui(Runnable r) {
         runOnUiThread(() -> { if (isFinishing() || isDestroyed()) return; try { r.run(); } catch (Throwable t) { } });
+    }
+
+    // «Мої місця» живуть у сторінці — переносимо їх службі сповіщень. Сторінка помилки чи чужа адреса дає null, і місця лишаються, які були
+    static final String JS_PLACES = "(function(){try{return location.host==='" + HOST + "'?(localStorage.getItem('tm_places')||'[]'):null}catch(e){return null}})()";
+    final Runnable syncTick = new Runnable() {
+        @Override public void run() { syncPlaces(); web.postDelayed(this, 3000); }
+    };
+
+    void syncPlaces() {
+        try {
+            web.evaluateJavascript(JS_PLACES, v -> {
+                try {
+                    Object s = new org.json.JSONTokener(String.valueOf(v)).nextValue();
+                    if (s instanceof String && Prefs.setPlaces(this, (String) s)) AlertService.start(this);      // служба одразу перегляне загрози
+                } catch (Exception e) { }
+            });
+        } catch (Exception e) { }
     }
 
     void press(LatLng p, int lg) {
@@ -334,7 +354,7 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle("Сповіщення про загрози")
                 .setMessage("Додаток у фоні стежить за загрозами і сповіщає, коли щось у радіусі " + Prefs.radius(this)
-                        + " км від вас.\n\nНа Xiaomi, щоб сповіщення не зникали:\n• дозвольте «Автозапуск»;\n"
+                        + " км від вас або біля ваших місць на карті. Якщо немає ні геолокації, ні місць, сповіщає про всю Нікопольщину.\n\nНа Xiaomi, щоб сповіщення не зникали:\n• дозвольте «Автозапуск»;\n"
                         + "• у «Контролі активності» батареї оберіть «Без обмежень».\n\n"
                         + "Налаштування — у сповіщенні «Стежу за загрозами» або довге натискання на іконку додатка.")
                 .setPositiveButton("Налаштувати Xiaomi", (d, w) -> xiaomi())
@@ -348,7 +368,7 @@ public class MainActivity extends Activity {
         int r = Prefs.radius(this);
         String[] items = {
                 "Сповіщення: " + (Prefs.on(this) ? "увімкнено" : "вимкнено"),
-                "Радіус: " + (r == 0 ? "уся Нікопольщина" : r + " км"),
+                "Радіус від вас: " + (r == 0 ? "уся Нікопольщина" : r + " км"),
                 "Гучний сигнал, коли ≤ 2 км: " + (Prefs.loud(this) ? "так" : "ні"),
                 "Геолокація у фоні («Дозволити завжди»)",
                 "Xiaomi: автозапуск і батарея",
