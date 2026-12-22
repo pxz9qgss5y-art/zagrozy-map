@@ -256,3 +256,13 @@ test('самонавчання: без 200 нових перельотів не 
   assert.ok(Array.isArray(saved.pend), 'очікувані прогнози йдуть у кеш');
   for (const x of saved.pend) assert.ok(['nn', 'place', 'wave'].includes(x.src), 'у журнал — лише прогнози самої мережі: ' + x.src);
 });
+
+test('якщо на найновіших перельотах курс з відсотком справдився рідше ніж у 80% — відсотка немає, лише «Орієнтовно»', () => {
+  const m = C.trainModel(C.samplesFrom(world(60)), box), e = fpv(rnd(5), 700);
+  const low = { ...m, moveP: [[false, false], [false, false], [false, false]], thr: m.thr.map(G => G.map(() => ({ raw: 0, p: 0.9, n: 30 }))),
+    stat: { ...m.stat, shownG: [0, 1, 2].map(() => ({ byStratum: [{ n: 37, hit: 76 }, { n: 37, hit: 76 }] })) } };
+  const c = C.courseOf(low, 'fpv', e.pts.slice(0, 2));
+  assert.ok(c && c.approx === true && c.conf == null, JSON.stringify(c && { approx: c.approx, conf: c.conf }));
+  const ok = { ...low, stat: { ...low.stat, shownG: [0, 1, 2].map(() => ({ byStratum: [{ n: 37, hit: 84 }, { n: 37, hit: 84 }] })) } }, c2 = C.courseOf(ok, 'fpv', e.pts.slice(0, 2));
+  assert.ok(c2 && !c2.approx && c2.conf === 0.84, JSON.stringify(c2 && { approx: c2.approx, conf: c2.conf }));
+});

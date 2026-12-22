@@ -505,14 +505,17 @@ function courseOf(model, ty, pts, o = {}) {
   // Підпис «Попередній курс · N%» — лише якщо сира впевненість не нижча за поріг, з якого такі прогнози справджувались від 85%
   // (на новіших перельотах ~80%); інакше той самий напрямок, але «Орієнтовно» і коротший шлях. Так жодна ціль не стоїть.
   if (r0.near < 2) return null;   // поруч жодного навчального перельоту — мережа тут нічого не знає; значок рухається за останніми точками
-  const t0 = model.thr && model.thr[g] && model.thr[g][st0], sure = t0 ? r0.raw >= t0.raw && r0.near >= 4 : (!model.thr && r0.conf >= CONF_MIN);
+  const t0 = model.thr && model.thr[g] && model.thr[g][st0], sv = model.stat && model.stat.shownG && model.stat.shownG[g] && model.stat.shownG[g].byStratum && model.stat.shownG[g].byStratum[st0],
+    // на найновіших перельотах такі прогнози справдились рідше ніж у 80% (щонайменше 15 випадків) — відсотка не показуємо, лише «Орієнтовно»
+    low = !!(sv && sv.n >= 15 && sv.hit != null && sv.hit < 80),
+    sure = t0 ? !low && r0.raw >= t0.raw && r0.near >= 4 : (!model.thr && r0.conf >= CONF_MIN);
   const step = o.step || STEP[g], maxKm = (o.maxKm || MAXKM[g]) * (sure ? 1 : 0.5), minConf = o.minConf || CONF_MIN;
   // Шлях — пряма в напрямку першого кроку: перевірено саме перший крок, а вигнуте продовження (кожен наступний крок мережі
   // від уже вигаданої точки) на історії 2026 справджувалось рідше — 68% проти 79% на тих самих перельотах.
   const path = [[+last.lat.toFixed(5), +last.lon.toFixed(5)]], first = r0, conf = r0.conf; let cur = { lat: last.lat, lon: last.lon };
   for (let s = step; s <= maxKm + 1e-9; s += step) { cur = dest(cur, r0.brg, step); path.push([+cur.lat.toFixed(5), +cur.lon.toFixed(5)]); }
   if (path.length < 2) return null;
-  const shownP = model.stat && model.stat.shownG && model.stat.shownG[g] && model.stat.shownG[g].byStratum && model.stat.shownG[g].byStratum[st0];
+  const shownP = sv;
   const pct = !sure ? null : shownP && shownP.n >= 15 && shownP.hit != null ? Math.min(shownP.hit, Math.round(t0.p * 100)) / 100 : t0 ? t0.p : first.conf;   // відсоток — як часто такі прогнози справджувались на найновіших перельотах
   const out = { next: pl || undefined, wave: first.rf ? first.rf.n : 0, src: 'nn', path, conf: pct == null ? null : +pct.toFixed(2), confEnd: +conf.toFixed(2), brg: Math.round(first.brg), near: first.near, at: last.t };
   if (!sure) out.approx = true;
