@@ -17,3 +17,12 @@ test('версія: той самий вміст — та сама, змінен
 test('мережа ризику прибрана з публічної карти', () => {
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(root, 'nets', 'vymykachi.json'), 'utf8')).ryzyk, false);
 });
+test('сторінка перезавантажується лише коли змінились її власні файли: версія сторінки окремо від версії сервера', () => {
+  const a = copy(), b = copy();
+  const lj = path.join(b, 'local.json'); fs.writeFileSync(lj, fs.readFileSync(lj, 'utf8').replace(/\s*$/, '\n\n'));   // зміна лише на сервері
+  const A = load(path.join(a, 'server.js'), { exports: ['PAGE_VERSION'] }), B = load(path.join(b, 'server.js'), { exports: ['PAGE_VERSION'] });
+  assert.notStrictEqual(A.VERSION, B.VERSION, 'версія сервера змінилась');
+  assert.strictEqual(A.PAGE_VERSION, B.PAGE_VERSION, 'версія сторінки та сама — відкриті карти не перезавантажуються');
+  const html = fs.readFileSync(path.join(root, 'public', 'index.html'), 'utf8');
+  assert.match(html, /v\.textContent=s\.server\|\|s\.version/, 'у налаштуваннях і відгуках — повна версія сервера');
+});

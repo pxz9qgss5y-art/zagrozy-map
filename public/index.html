@@ -1745,7 +1745,7 @@ function drawSettings(){
   <div class="row"><span>Канали</span><small>${(cfg.channels||[]).map(c=>'@'+esc(c)).join(', ')}</small></div></div>
   <div class="note">Карта збирає повідомлення відкритих каналів і показує їх наживо. Влучання, наслідки, роботу ППО та наших сил вона свідомо не показує.
   Можливі помилки й затримка — у разі тривоги дійте за офіційними сигналами й одразу йдіть в укриття.<br><br>Щоб карта була як застосунок: «Поділитися» → «На початковий екран».</div>`;
- fetch('api/status?h').then(r=>r.json()).then(s=>{const v=$('#verS');if(v)v.textContent=s.version||'стара'}).catch(()=>{});
+ fetch('api/status?h').then(r=>r.json()).then(s=>{const v=$('#verS');if(v)v.textContent=s.server||s.version||'стара'}).catch(()=>{});   // повна версія сервера; сторінка оновлюється за версією своїх файлів (version)
  bindSw($('#set'));
  $('#addMe').onclick=()=>{if(me)addPlace(me.lat,me.lon,'Дім');else{tip('Спершу натисніть кнопку «Моє місце» вгорі або виберіть місце на карті');}};
  $('#pickMe').onclick=pickPlace;

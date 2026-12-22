@@ -266,3 +266,23 @@ test('якщо на найновіших перельотах курс з від
   const ok = { ...low, stat: { ...low.stat, shownG: [0, 1, 2].map(() => ({ byStratum: [{ n: 37, hit: 84 }, { n: 37, hit: 84 }] })) } }, c2 = C.courseOf(ok, 'fpv', e.pts.slice(0, 2));
   assert.ok(c2 && !c2.approx && c2.conf === 0.84, JSON.stringify(c2 && { approx: c2.approx, conf: c2.conf }));
 });
+
+test('живий журнал: прогноз перевіряється й тоді, коли наступна точка прийшла разом із кінцем загрози, і після злиття з дзеркалом', () => {
+  const T = require('./harness').load(undefined, { exports: ['courseLive', 'courseCheck', 'CLOG'] }), { simReplay } = require('./sim');
+  T.EVLOG = Object.fromEntries(simReplay(150).map(e => [e.id, e])); T.courseCollect();
+  T.cModel = T.CRS.trainModel(T.CSMP, T.CBOX);
+  const src = simReplay(150).filter(e => e.type === 'fpv' && e.pts.length >= 3), dt0 = Date.now() - src[0].pts[1].t - 60000;
+  const p = src[0].pts.map(q => ({ ...q, t: q.t + dt0 }));
+  T.courseFor({ id: 'a1', type: 'fpv', status: 'active', pts: p.slice(0, 1) });
+  const n0 = Object.values(T.courseLive()).reduce((a, o) => a + o.n, 0);
+  T.courseCheck({ id: 'a1', type: 'fpv', status: 'ended', pts: p.slice(0, 2) });   // «впав» разом із наступною точкою
+  const n1 = Object.values(T.courseLive()).reduce((a, o) => a + o.n, 0);
+  assert.strictEqual(n1, n0 + 1, 'останній відрізок перевірено');
+  T.courseCheck({ id: 'a1', type: 'fpv', status: 'ended', pts: p.slice(0, 2) });
+  assert.strictEqual(Object.values(T.courseLive()).reduce((a, o) => a + o.n, 0), n1, 'той самий відрізок не рахується двічі');
+  // дзеркало: ціль з'явилась під іншим номером, потім злилась з основним каналом
+  const q = (src[1] || src[0]).pts.map(x => ({ ...x, t: x.t + (Date.now() - (src[1] || src[0]).pts[1].t - 60000) }));
+  T.courseFor({ id: 'mirror/1#0', type: 'fpv', status: 'active', pts: q.slice(0, 1) });
+  T.courseFor({ id: 'main/9#0', mem: ['mirror/1#0', 'main/9#0'], type: 'fpv', status: 'active', pts: q.slice(0, 2) });
+  assert.strictEqual(Object.values(T.courseLive()).reduce((a, o) => a + o.n, 0), n1 + 1, 'прогноз знайдено за старим номером');
+});

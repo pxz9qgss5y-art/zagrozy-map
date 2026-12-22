@@ -9,6 +9,11 @@ const VERSION = (() => { const base = '2026-12-22'; try { const h = require('cry
     .concat((() => { try { return fs0.readdirSync(p0.join(__dirname, 'nets')).filter(f => /\.(js|json)$/.test(f)).sort().map(f => 'nets/' + f); } catch { return []; } })());
   for (const f of files) { try { h.update(f + '\n'); h.update(fs0.readFileSync(p0.join(__dirname, f))); } catch { } }
   return base + '.' + h.digest('hex').slice(0, 7); } catch { return base; } })();   // видно в /debug, у налаштуваннях карти й у відгуках
+// Версія самої сторінки (лише її файли): відкриті карти порівнюють саме її й перезавантажуються лише тоді, коли змінилось те,
+// що бачать люди. Зміна лише сервера (мережі, розпізнавання) сторінку не перезавантажує — і не просить знову торкнутися екрана для звуку.
+const PAGE_VERSION = (() => { try { const h = require('crypto').createHash('sha1'), fs0 = require('fs'), p0 = require('path');
+  for (const f of ['public/index.html', 'public/merezhi.js', 'public/gl.html']) { try { h.update(f + '\n'); h.update(fs0.readFileSync(p0.join(__dirname, f))); } catch { } }
+  return 'стор.' + h.digest('hex').slice(0, 7); } catch { return VERSION; } })();
 const http = require('http'), fs = require('fs'), path = require('path');
 const DIR = __dirname, rd = f => JSON.parse(fs.readFileSync(path.join(DIR, f), 'utf8'));
 const cfg = rd('channels.json'), loc = rd('local.json');
@@ -2213,8 +2218,14 @@ CACHE_MERGE[CMFILE] = o => { if (o && o.model && !cModel) { const m = CRS.deseri
 (async () => { const o = await readCache(CMFILE, 120000); if (o && o.model && !cModel) { const m = CRS.deserialize(o.model); if (m) { cModel = m; cVer++; cCache.clear(); log('курс: мережу відновлено з кешу'); } } if (o && o.best && !cBest) cBest = CRS.deserialize(o.best); if (o && o.hist && !CHIST.length) CHIST = o.hist; })().catch(e => log('курс: модель з кешу', e.message));
 // Живий журнал прогнозів: що мережа передбачила від точки з каналу і куди ціль насправді полетіла далі (наступна точка з каналу)
 const CPEND = new Map();
-function courseLog(e, v) {
-  const last = e.pts[e.pts.length - 1], prev = CPEND.get(e.id);
+// Перевірка очікуваного прогнозу, коли канал назвав наступне місце. Працює й для цілі, що вже завершилась (наступна точка
+// прийшла разом із «впав», «відбій», «сигнал зник» — раніше цей останній відрізок губився), і після злиття з каналом-дзеркалом:
+// прогноз шукаємо і за старими номерами цілі (mem). Після перевірки прогноз прибирається, тож той самий відрізок не рахується двічі.
+function pendKey(e) { if (CPEND.has(e.id)) return e.id; for (const k of e.mem || []) if (CPEND.has(k)) return k; return null; }
+function courseCheck(e) {
+  if (!e || !e.pts || !e.pts.length || !CPEND.size) return;
+  const k = pendKey(e); if (!k) return;
+  const last = e.pts[e.pts.length - 1], prev = CPEND.get(k);
   if (prev && prev.t !== last.t) {   // прийшла нова точка — перевіряємо попередній прогноз
     const a = { lat: prev.lat, lon: prev.lon }, d = km(a, last);
     if (d >= 0.3 && (last.t - prev.t) < 30 * 60000 && last.t - prev.t >= CRS.SAME_POST_MS) {
@@ -2223,9 +2234,13 @@ function courseLog(e, v) {
       Object.assign(prev, { real: Math.round(real), err, hit: err <= 34, place, next: lbl, nt: last.t, key: e.type + '|' + prev.label + '|' + Math.round(prev.t / 60000) + '>' + lbl + '|' + Math.round(last.t / 60000) });
       CLOG.unshift(prev); CLOG = CLOG.slice(0, 600); cDirty = true;
     }
-    CPEND.delete(e.id);
+    CPEND.delete(k);
   }
-  if (v && !CPEND.has(e.id)) {
+}
+function courseLog(e, v) {
+  const last = e.pts[e.pts.length - 1];
+  courseCheck(e);
+  if (v && !pendKey(e)) {
     let top = []; try { top = (v.next || CRS.placesOf(cModel, e.type, e.pts) || []).map((x, i) => ({ lb: x.lb, lat: x.lat, lon: x.lon, p: Math.round((i ? x.raw : x.p) * 100) })); } catch { }
     CPEND.set(e.id, { id: e.id, ty: e.type, t: last.t, lat: last.lat, lon: last.lon, label: String(last.label || ''), brg: v.brg, conf: v.conf, src: v.src, approx: !!v.approx, easy: /від лбз навпроти|над водосховищем навпроти/.test(CRS.normLabel(last.label)), top, at: Date.now() }); cDirty = true;
   }
@@ -2310,6 +2325,7 @@ function transitCourse(e, now = Date.now()) {
   return { src: 'transit', transit: true, toward: c.name, path: [[+last.lat.toFixed(5), +last.lon.toFixed(5)], [+edge.lat.toFixed(5), +edge.lon.toFixed(5)]], conf: null, brg: Math.round(CRS.brg(last, edge)), v, at: t0, until, km: +d.toFixed(1) };
 }
 function courseFor(e) {
+  try { courseCheck(e); } catch { }   // спершу — чи справдився попередній прогноз (і для транзиту, і для давно мовчазної цілі)
   { const tc = transitCourse(e); if (tc) return tc; }   // транзит за межі району — не прогноз мережі й не йде в журнал прогнозів
   const last = e.pts[e.pts.length - 1]; if (!last || Date.now() - last.t > 30 * 60000) return null;
   const sig = e.type + '|' + e.pts.length + '|' + last.t + '|' + last.lat + '|' + last.lon + '|' + cVer + '|' + cRecVer + '|' + (e.toward ? e.toward.label + e.toward.t : ''), c = cCache.get(e.id);
@@ -2769,7 +2785,7 @@ function refreshEvents() {
   for (const e of evs) if (e.status !== 'ended' && e.pts.length) { const nx = nextFrom(e.pts[e.pts.length - 1].nm); if (nx.length) e.next = nx; }
   for (const e of evs) if (e.status !== 'ended' && !e.scatter && !e.nopos && !e.video && (e.type === 'drone' || e.type === 'fpv') && e.pts.length) { const c = courseFor(e); if (c) e.course = c; const tv = e.type === 'fpv' ? timeFor(e) : null; if (tv) e.tv = tv; }
     else if (e.scatter && e.type !== 'arty' && e.status !== 'ended' && !e.nopos && !e.video && e.pts.length) { const c = transitCourse(e); if (c) e.course = c; }   // перелік місць, але канал сам назвав, куди летить
-    else if (e.status === 'ended' && e.type !== 'arty' && !e.nopos && e.pts.length) { const c = transitCourse(e); if (c) e.course = { ...c, ended: true }; }   // відбій чи «вилетів за межі району» прийшов раніше, ніж дрон долетів би до міста: значок долітає напівпрозорим, але це вже не загроза   // попередній курс від нейромережі
+    else if (e.status === 'ended' && e.type !== 'arty' && !e.nopos && e.pts.length) { try { courseCheck(e); } catch { } const c = transitCourse(e); if (c) e.course = { ...c, ended: true }; }   // відбій чи «вилетів за межі району» прийшов раніше, ніж дрон долетів би до міста: значок долітає напівпрозорим, але це вже не загроза   // попередній курс від нейромережі
   try { numberEvents(evs); } catch (e) { log('нумерація', e.message); }
   try { pushCheck(evs); } catch (e) { log('push', e.message); }
   if (NETS) try { NETS.annotate(evs, netsUnres); } catch (e) { log('допоміжні мережі', e.message); }   // лише підказки, після всього іншого
@@ -2915,7 +2931,7 @@ const HANDLE = (req, res) => {
       .catch(e => { vtStat.err = e.message; res.writeHead(502); res.end(); });
     return;
   }
-  if (p === '/api/status') { onlineSeen(u.searchParams, ipOf(req), String(req.headers['user-agent'] || '').slice(0, 300)); return json({ version: VERSION, api: { ok: apiOK(), err: TG.err }, now: Date.now(), channels: CHANNELS, chStat, gz: gzInfo, geoQueue: gq.size, health: health(), clients: streams.size, online: onlineN() }); }
+  if (p === '/api/status') { onlineSeen(u.searchParams, ipOf(req), String(req.headers['user-agent'] || '').slice(0, 300)); return json({ version: PAGE_VERSION, server: VERSION, api: { ok: apiOK(), err: TG.err }, now: Date.now(), channels: CHANNELS, chStat, gz: gzInfo, geoQueue: gq.size, health: health(), clients: streams.size, online: onlineN() }); }
   if (p === '/api/unresolved') {
     const c = {}; for (const x of posts.values()) for (const n of x.unres) c[n] = (c[n] || 0) + 1;
     return json(Object.entries(c).sort((a, b) => b[1] - a[1]).map(([name, count]) => ({ name, count })));
@@ -3016,7 +3032,9 @@ process.on('SIGTERM', async () => {   // Render зупиняє/присипля�
   if (flushing) return; flushing = true; log('зупинка: зберігаю кеші');
   TG.gen = -1;   // зупинити цикл звірки
   setTimeout(() => process.exit(0), 11000);   // що б не сталося — звільнити сесію вчасно
-  try { await Promise.race([Promise.allSettled([geoSave(), qSave(), writeCache(LFILE, LEARN), histSave(), rSave(), writeCache(SFILE, SUBS), writeCache(FFILE, FEED)]), new Promise(r => setTimeout(r, 8000))]); } catch { }   // не більше 8 с — новий процес стартує Telegram через 20 с
+  try { await Promise.race([Promise.allSettled([geoSave(), qSave(), writeCache(LFILE, LEARN), histSave(), rSave(), writeCache(SFILE, SUBS), writeCache(FFILE, FEED),
+    // курс (нові перельоти, журнал і очікувані прогнози), мережа часу й допоміжні мережі — раніше перезапуск губив до 10 хв (час — до 6 год)
+    ...(cDirty ? [writeCache(CFILE, CACHE_GET[CFILE]())] : []), ...(tDirty ? [writeCache(TFILE, CACHE_GET[TFILE]())] : []), ...(NETS && NETS.dirty ? [writeCache(NETF, NETS.dump())] : [])]), new Promise(r => setTimeout(r, 8000))]); } catch { }   // не більше 8 с — новий процес стартує Telegram через 20 с
   try { if (TG.client) await Promise.race([TG.client.disconnect(), new Promise(r => setTimeout(r, 2000))]); } catch { }
   process.exit(0);
 });
