@@ -19,7 +19,9 @@ function newMLP(nin, H, seed) { const r = rng(seed), W1 = new Float64Array(nin *
   return { nin, H, W1, b1, W2, b2: 0 }; }
 function fwd(m, x, hid) { let o = m.b2; for (let j = 0; j < m.H; j++) { let z = m.b1[j]; for (let i = 0; i < m.nin; i++) z += m.W1[j * m.nin + i] * x[i]; const h = Math.tanh(z); if (hid) hid[j] = h; o += m.W2[j] * h; } return o; }
 // навчання: Adam, втрати — Губер (δ) для регресії або логістичні для «так/ні»; рання зупинка на налаштувальній частині
-function train(m, tr, tu, o = {}) {
+function train(m, tr, tu, o = {}) { const it = trainG(m, tr, tu, o); let r; do r = it.next(); while (!r.done); return r.value; }
+// те саме кроками: після кожних ~40 пакетів віддає керування, щоб сервер не зависав під час навчання
+function* trainG(m, tr, tu, o = {}) {
   if (o.tau != null) { const tau = o.tau; o = { ...o, _q: true };   // квантиль: «щонайменше так швидко» (для «до вас ~N хв» — не пізніше, ніж насправді)
     o.lossF = (p, y) => { const d = y - p; return Math.max(tau * d, (tau - 1) * d); }; o.gradF = (p, y) => p > y ? 1 - tau : -tau; }
   const loss = o.lossF || (o.logit ? (p, y) => { const q = 1 / (1 + Math.exp(-p)); return -(y * Math.log(q + 1e-9) + (1 - y) * Math.log(1 - q + 1e-9)); } : (p, y) => { const d = Math.abs(p - y), h = o.delta || 0.5; return d <= h ? d * d / 2 : h * (d - h / 2); });
@@ -38,8 +40,9 @@ function train(m, tr, tu, o = {}) {
       step++; const c1 = 1 - b1 ** step, c2 = 1 - b2 ** step;
       for (let k = 0; k < 3; k++) { const a = P[k], g = G[k], mm = M[k], vv = V[k]; for (let i = 0; i < a.length; i++) { const gi = g[i] / n + (k !== 1 ? l2 * a[i] : 0); mm[i] = b1 * mm[i] + (1 - b1) * gi; vv[i] = b2 * vv[i] + (1 - b2) * gi * gi; a[i] -= lr * (mm[i] / c1) / (Math.sqrt(vv[i] / c2) + 1e-8); } }
       const gi = gb / n; mb = b1 * mb + (1 - b1) * gi; vb = b2 * vb + (1 - b2) * gi * gi; m.b2 -= lr * (mb / c1) / (Math.sqrt(vb / c2) + 1e-8);
+      if (step % 40 === 0) yield;
     }
-    if (tu && tu.length) { const l = evalOn(tu); if (l < best - 1e-6) { best = l; bad = 0; bestW = { W1: Float64Array.from(m.W1), b1: Float64Array.from(m.b1), W2: Float64Array.from(m.W2), b2: m.b2, ep }; } else if (++bad >= (o.patience || 6)) break; }
+    yield; if (tu && tu.length) { const l = evalOn(tu); if (l < best - 1e-6) { best = l; bad = 0; bestW = { W1: Float64Array.from(m.W1), b1: Float64Array.from(m.b1), W2: Float64Array.from(m.W2), b2: m.b2, ep }; } else if (++bad >= (o.patience || 6)) break; }
   }
   if (bestW) { m.W1 = bestW.W1; m.b1 = bestW.b1; m.W2 = bestW.W2; m.b2 = bestW.b2; }
   return { ep: bestW ? bestW.ep + 1 : ep, loss: best };
@@ -120,7 +123,7 @@ function* trainTimeSteps(rows, o = {}) {
   if (all.length < 400) return { E: null, Q: null, stat: { ...stat, why: 'замало перельотів: ' + all.length + ' з 400' }, better: false };
   const c2 = o.fold ? o.fold[0] : Math.floor(all.length * 0.8), c1 = Math.floor(c2 * 0.88), va = all.slice(c2, o.fold ? o.fold[1] : all.length);
   const mk = s => s.map(r => ({ x: legX(r), y: Math.log(r.dt + 0.5) }));
-  const eps = [], fit = function* (tr, tu, opt) { const E = []; for (let k = 0; k < K_ENS; k++) { const m = newMLP(NIN, H, 7 + k * 31), r = train(m, mk(tr), tu ? mk(tu) : null, { seed: 3 + k, epochs: opt.epochs || 40, lr: 0.005, ...opt }); if (tu) eps.push(r.ep); E.push(m); yield; } return E; };
+  const eps = [], fit = function* (tr, tu, opt) { const X = {}, E = []; for (let k = 0; k < K_ENS; k++) { const m = newMLP(NIN, H, 7 + k * 31), r = yield* trainG(m, X.tr || (X.tr = mk(tr)), tu ? X.tu || (X.tu = mk(tu)) : null, { seed: 3 + k, epochs: opt.epochs || 40, lr: 0.005, ...opt }); if (tu) eps.push(r.ep); E.push(m); yield; } return E; };
   const E0 = yield* fit(all.slice(0, c1), all.slice(c1, c2), {}), Q0 = yield* fit(all.slice(0, c1), all.slice(c1, c2), { tau: TAU });
   const ev = evalTime({ E: E0, Q: Q0 }, va); Object.assign(stat, { ev, nTrain: c1, nVal: va.length });
   // вмикаємо лише якщо на найновіших перельотах точніша за теперішній розрахунок (і середня похибка, і частка «±1 хв»)
