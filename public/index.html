@@ -1299,7 +1299,8 @@ const isTransit=e=>!!(e&&e.course&&e.course.src==='transit'&&Array.isArray(e.cou
 function motTransit(e){const c=e.course,n=e.pts.length,last=e.pts[n-1],of=e._off||{la:0,lo:0},P_={lat:last.lat+of.la,lon:last.lon+of.lo};
  const path=[[P_.lat,P_.lon]].concat(c.path.slice(1).map(q=>[q[0]+of.la,q[1]+of.lo])),L0=lenLL(path);
  return{S:null,P:P_,ts:c.at,legMs:0,arr:c.at,legB:null,ch:bearing(P_,llp(path[1])),cmax:L0,A:0,head:bearing(P_,llp(path[1])),v:c.v,t0:last.t,moving:true,lab:shortPl(last.label),pr:null,exp:c.until,intro:null,loit:0,noLoit:true,path,alt:null,conf:null,src:'transit',tr:c.toward,ended:!!c.ended}}
-function motOf(e){if(REPLAY||!P.est||!e||e.scatter||e.nopos||!e.pts||!e.pts.length)return null;
+// перелік місць (e.scatter, крім артобстрілу) — маршруту немає, але й така ціль не стоїть: летить транзитом, якщо канал його назвав, або кружляє біля останнього місця
+function motOf(e){if(REPLAY||!P.est||!e||(e.scatter&&e.type==='arty')||e.nopos||!e.pts||!e.pts.length)return null;
  if(isTransit(e))return motTransit(e);
  if(e.status==='ended')return null;
  const n=e.pts.length,last=e.pts[n-1],of=e._off||{la:0,lo:0},now=Date.now();
@@ -1308,7 +1309,7 @@ function motOf(e){if(REPLAY||!P.est||!e||e.scatter||e.nopos||!e.pts||!e.pts.leng
  const k=TRK.get(e.id);let S=null,ts=last.t,live=false;
  if(k&&k.t0===last.t&&k.S!==undefined){S=k.S;ts=k.ts;live=k.live}                      // те саме повідомлення — лишаємо як було
  else if(k&&k.D&&now-k.at<EST_MS+120000){S=k.D;ts=now;live=true}                     // нове повідомлення — летимо від того місця, де значок зараз
- else{let prev=null;for(let i=n-2;i>=0;i--){const q=e.pts[i];if(km(q,last)>.05){prev={lat:q.lat+of.la,lon:q.lon+of.lo};break}}
+ else if(!e.scatter){let prev=null;for(let i=n-2;i>=0;i--){const q=e.pts[i];if(km(q,last)>.05){prev={lat:q.lat+of.la,lon:q.lon+of.lo};break}}
   if(prev){const d=km(prev,P_);S=dest(P_,bearing(P_,prev),Math.min(d,apprOf(ty,last.t)))}
   else{const f=frontNear(P_);if(f&&f.d>.3&&f.d<25)S=dest(P_,bearing(P_,f),Math.min(f.d*.8,apprOf(ty,last.t)))
    // нова ціль, щойно з'явилась: показуємо, як вона вилітає від ЛБЗ (кілька секунд), далі — її розрахункове місце

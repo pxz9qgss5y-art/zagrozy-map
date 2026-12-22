@@ -4,7 +4,7 @@ const test = require('node:test'), assert = require('node:assert');
 const { load } = require('./harness');
 const clock = { t: Date.UTC(2026, 11, 22, 12, 26) };
 class FakeDate extends Date { constructor(...a) { if (a.length) super(...a); else super(clock.t); } static now() { return clock.t; } }
-const T = load(undefined, { Date: FakeDate, exports: ['parsePost', 'compile', 'transitCourse', 'FAR', 'edgeOf', 'courseFor'] });
+const T = load(undefined, { Date: FakeDate, exports: ['parsePost', 'compile', 'transitCourse', 'FAR', 'edgeOf', 'courseFor', 'zigzag'] });
 T.compile({ admins: [], streets: [], pois: [], places: [
   { name: 'Виводове', n: ['Виводове'], lat: 47.7043, lon: 34.9029, r: 3 },
   { name: 'Стрюківка', n: ['Стрюківка'], lat: 47.6679, lon: 34.8882, r: 3 }] });
@@ -63,4 +63,39 @@ test('транзит на Кривий Ріг і Дніпро — так сам�
   const [lat, lon] = ck.path[1];
   assert.ok(ck && lon > 33.2 && lon < 33.6 && lat > 47.6 && lat < 48.1, 'межа Кривого Рогу: ' + lat + ',' + lon);
   assert.ok(ck.km > 80 && ck.km < 120, 'від Виводового до Кривого Рогу ~100 км: ' + ck.km);
+});
+
+// ---------- Жодна ціль не стоїть: прямий політ не «перелік місць» ----------
+const Z = T;
+const sq = (lat, lon, i, label) => ({ lat, lon, t: t0 + i * 60000, label, acc: 'село' });
+test('шахед летить прямо через села — це маршрут, розворот — ні', () => {
+  // 22.12.2026, шахед №105: Вищетарасівка → Біленьке → Лисогірка → транзит на Запоріжжя
+  const straight = [sq(47.56702, 34.88056, 0, 'Вищетарасівка'), sq(47.62575, 35.039414, 2, 'Біленьке'), sq(47.655843, 35.100354, 2, 'Лисогірка')];
+  assert.equal(Z.zigzag(straight), 0);
+  assert.equal(Z.zigzag([...straight, sq(47.58, 34.90, 5, 'Назад')]), 1);
+  assert.equal(Z.zigzag([sq(47.5, 34.3, 0, 'а'), sq(47.6, 34.3, 1, 'б'), sq(47.6, 34.45, 2, 'поворот на 90°')]), 0);
+});
+// рух значка — той самий код, що на сторінці
+const fs = require('fs'), path = require('path'), vm = require('vm');
+function motion() {
+  const H = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8'), cut = (a, b) => { const i = H.indexOf(a), j = H.indexOf(b, i); assert.ok(i > 0 && j > i, a); return H.slice(i, j); };
+  const ctx = vm.createContext({ console, Date: FakeDate, REPLAY: false, P: { est: true }, FRONTD: null, reduce: false, shortPl: s => s, predict: () => null, speedOf: () => null });
+  vm.runInContext(cut('const PRED={', '}};') + '}};\n' + cut('const R=Math.PI/180,km=', 'const fmtKm') + cut('const llp=', 'function animateMove') + cut('const EST=new Map()', 'function motStart(e)'), ctx);
+  return e => { const g = ctx.motOf(e); return g && (sec => { const q = ctx.motPos(g, clock.t + sec * 1000).p; return { lat: q.lat, lon: q.lon }; }); };
+}
+const dist = (a, b) => 111.2 * Math.hypot(a.lat - b.lat, (a.lon - b.lon) * Math.cos(a.lat * Math.PI / 180));
+const STR = [sq(47.56702, 34.88056, 0, 'Вищетарасівка'), sq(47.62575, 35.039414, 2, 'Біленьке'), sq(47.655843, 35.100354, 2, 'Лисогірка')];
+test('шахед №105: одразу після слова «транзит» летить на Запоріжжя, а не стоїть', () => {
+  const mot = motion(), tw = { label: 'Запоріжжя', transit: true, far: 'zp', t: t0 + 3 * 60000 }; clock.t = t0 + 3.5 * 60000;
+  const e = { id: 'd105', type: 'drone', status: 'active', pts: STR, toward: tw, exp: t0 + 90 * 60000 }; e.course = Z.transitCourse(e); assert.ok(e.course);
+  const at = mot(e); assert.ok(at); const a = at(0), b = at(30), end = { lat: e.course.path[1][0], lon: e.course.path[1][1] };
+  assert.ok(dist(a, b) > 0.5, 'за 30 с пролетів ' + dist(a, b)); assert.ok(dist(b, end) < dist(a, end), 'наближається до міста');
+});
+test('жодна ціль не стоїть: шахед без курсу, перелік місць, FPV; артобстріл — зона, вона не рухається', () => {
+  clock.t = t0 + 3 * 60000; const ex = { exp: t0 + 60 * 60000, status: 'active' };
+  for (const [name, e] of [['шахед без курсу', { id: 'a', type: 'drone', pts: STR }], ['перелік місць', { id: 'b', type: 'drone', scatter: true, pts: STR }], ['FPV', { id: 'c', type: 'fpv', pts: STR.slice(0, 1) }], ['шахед, одна точка', { id: 'd', type: 'drone', pts: STR.slice(0, 1) }]]) {
+    const at = motion()({ ...e, ...ex }); assert.ok(at, name + ': рух є');
+    for (const s of [0, 60, 300, 900]) assert.ok(dist(at(s), at(s + 5)) > 0.02, name + ': через ' + s + ' с значок стоїть');
+  }
+  assert.equal(motion()({ id: 'z', type: 'arty', scatter: true, pts: STR, ...ex }), null);
 });

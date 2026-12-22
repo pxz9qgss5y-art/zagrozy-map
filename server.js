@@ -2634,7 +2634,7 @@ function zigzag(pts) {
   for (let i = 1; i < p.length; i++) {
     const d = km(p[i - 1], p[i]); if (d < 4) continue;
     const b = brg(p[i - 1], p[i]);
-    if (prev != null) { const df = Math.abs(((b - prev + 540) % 360) - 180); if (df < 50) rev++; }   // розворот > 130°
+    if (prev != null) { const df = Math.abs(((b - prev + 540) % 360) - 180); if (df > 130) rev++; }   // df: 0 — летить прямо, 180 — назад. Розворот — понад 130°
     prev = b;
   }
   return rev;
@@ -2654,7 +2654,8 @@ function refreshEvents() {
   try { learnFrom(evs); } catch (e) { log('навчання', e.message); }
   for (const e of evs) if (e.status !== 'ended' && e.pts.length) { const nx = nextFrom(e.pts[e.pts.length - 1].nm); if (nx.length) e.next = nx; }
   for (const e of evs) if (e.status !== 'ended' && !e.scatter && !e.nopos && !e.video && (e.type === 'drone' || e.type === 'fpv') && e.pts.length) { const c = courseFor(e); if (c) e.course = c; }
-    else if (e.status === 'ended' && !e.scatter && !e.nopos && e.pts.length) { const c = transitCourse(e); if (c) e.course = { ...c, ended: true }; }   // відбій чи «вилетів за межі району» прийшов раніше, ніж дрон долетів би до міста: значок долітає напівпрозорим, але це вже не загроза   // попередній курс від нейромережі
+    else if (e.scatter && e.type !== 'arty' && e.status !== 'ended' && !e.nopos && !e.video && e.pts.length) { const c = transitCourse(e); if (c) e.course = c; }   // перелік місць, але канал сам назвав, куди летить
+    else if (e.status === 'ended' && e.type !== 'arty' && !e.nopos && e.pts.length) { const c = transitCourse(e); if (c) e.course = { ...c, ended: true }; }   // відбій чи «вилетів за межі району» прийшов раніше, ніж дрон долетів би до міста: значок долітає напівпрозорим, але це вже не загроза   // попередній курс від нейромережі
   try { numberEvents(evs); } catch (e) { log('нумерація', e.message); }
   try { pushCheck(evs); } catch (e) { log('push', e.message); }
   const s = JSON.stringify(evs);
