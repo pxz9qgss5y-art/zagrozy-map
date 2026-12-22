@@ -320,10 +320,10 @@ function* trainModelSteps(samples, box, o = {}) {
   // що побачили б люди: курс показується лише з впевненістю від CONF_MIN; скільки разів показано і як часто справдилось
   { const d0 = {}; for (const s of tr) { const k = cellKey(s.g, s.c.lat, s.c.lon); d0[k] = (d0[k] || 0) + 1; }
     const near = (g, p) => { const la = Math.floor(p.lat / CELL), lo = Math.floor(p.lon / CELL); let n = 0; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) n += d0[g + ':' + (la + i) + ':' + (lo + j)] || 0; return n; };
-    let n = 0, hit = 0, promised = 0;
-    for (const s of va) { const hh = headingOf(mix(forward(net, s.x), s.td, alpha[s.g])), cf = calib(cal[s.st], hh.conf) * Math.min(1, near(s.g, s.c) / 8);
-      if (cf < CONF_MIN) continue; n++; promised += cf; if (angD(hh.brg, s.b) <= 34) hit++; }
-    stat.shown = { n, of: va.length, hit: n ? Math.round(hit / n * 100) : null, promised: n ? Math.round(promised / n * 100) : null }; }
+    const G = [0, 1, 2].map(() => ({ n: 0, of: 0, hit: 0, promised: 0 }));
+    for (const s of va) { const hh = headingOf(mix(forward(net, s.x), s.td, alpha[s.g])), cf = calib(cal[s.st], hh.conf) * Math.min(1, near(s.g, s.c) / 8), q = G[s.g]; q.of++;
+      if (cf < CONF_MIN) continue; q.n++; q.promised += cf; if (angD(hh.brg, s.b) <= 34) q.hit++; }
+    stat.shownG = G.map(q => ({ n: q.n, of: q.of, hit: q.n ? Math.round(q.hit / q.n * 100) : null, promised: q.n ? Math.round(q.promised / q.n * 100) : null })); }
   Object.assign(stat, { nTrain: tr.length, nTune: tu.length, nVal: va.length, ep: res.ep, ev, errNN: ev.nnK.err ?? ev.nn.err, errKin: ev.kin.err ?? 90, hitNN: ev.nn.hit, hitKin: ev.kin.hit ?? 0 });
   // Надійність окремо для кожного типу: мережі можна вірити щодо шахедів, але ще не щодо FPV (і навпаки).
   // Тип надійний, якщо на найновіших перельотах (щонайменше 10) мережа точніша за «далі тим самим курсом» там, де є з чим порівняти,
@@ -338,6 +338,10 @@ function* trainModelSteps(samples, box, o = {}) {
     return e; });
   const trusted = va.length >= MIN_VAL && trustG.some(Boolean);
   stat.trustG = trustG; if (whyG.length) stat.why = whyG.join('; ');
+  // «що побачили б люди» — лише для типів, яким курс за напрямком справді показується (раніше сюди потрапляли й шахеди,
+  // для яких курс вимкнено, і цифра на сторінці /nejronka обіцяла більше, ніж бачили люди)
+  { const sg = (stat.shownG || []).filter((q, g) => trustG[g] && q.n), n = sg.reduce((a, q) => a + q.n, 0);
+    stat.shown = { n, of: va.length, hit: n ? Math.round(sg.reduce((a, q) => a + q.hit * q.n, 0) / n) : null, promised: n ? Math.round(sg.reduce((a, q) => a + q.promised * q.n, 0) / n) : null }; }
   if (va.length < MIN_VAL) stat.why = 'замало перельотів для перевірки: ' + va.length + ' з ' + MIN_VAL;
   let fin = net;
   if (trusted && !o.noFinal) {   // остаточна — на всіх даних
@@ -424,7 +428,8 @@ function predictOne(model, ty, hist, label, recent, ev) {
   const rf = recent ? recentFlow(recent, ty, c, c.t || Date.now(), ev) : null;
   const p = mix(forward(model.net, features(ty, hist, model.box, tp, rf)), la ? transDist(model.T, ty, la, c, null) : null, model.alpha ? model.alpha[g] : 0);
   const h = headingOf(p), n = nearCount(model, ty, c), df = Math.min(1, n / 8);
-  const cl = model.cal && model.cal[0] && Array.isArray(model.cal[0]) ? model.cal[label ? stratum(normLabel(label)) : 0] : model.cal;
+  const perStratum = model.cal && model.cal[0] && (Array.isArray(model.cal[0]) || model.cal[0].a != null);   // [звичайні, «навпроти»] — кошики або плавна крива
+  const cl = perStratum ? model.cal[label ? stratum(normLabel(label)) : 0] : model.cal;
   return { cl, brg: h.brg, conf: calib(cl, h.conf) * df, raw: h.conf, near: n, p, k: h.k, df, rf };
 }
 // Шлях попереднього курсу: кілька кроків, кожен наступний — з урахуванням попереднього, доки впевненість достатня і не вийшли за межу.
