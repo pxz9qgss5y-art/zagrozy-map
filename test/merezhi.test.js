@@ -23,7 +23,8 @@ test('ознаки не підглядають у майбутнє', () => {
   assert.deepStrictEqual(K.features(a, 1, 0, T0), K.features(b, 1, 0, T0)); assert.deepStrictEqual(Z.features(a, 0, T0), Z.features(b, 0, T0)); });
 
 test('помилки: стрибок на 30 км за хвилину — під сумнівом, звичайний політ містом — ні', () => {
-  const m = W('pomylky'), p = pts => M.cal(m.cal, E.score(m, 'fpv', pts)); assert.ok(p([START, OLD, WRONG]) >= m.th, 'стрибок: ' + p([START, OLD, WRONG])); assert.ok(p([START, OLD, NKDC]) < 0.1, 'звичайний: ' + p([START, OLD, NKDC])); });
+  const m = W('pomylky'), p = pts => M.cal(m.cal, E.score(m, 'fpv', pts)); assert.ok(p([START, OLD, WRONG]) >= m.th, 'стрибок: ' + p([START, OLD, WRONG])); assert.ok(p([START, OLD, NKDC]) < 0.1, 'звичайний: ' + p([START, OLD, NKDC]));
+  for (const on of [true, 'prosto']) { const N = create({ hroms: () => HRS, on: { pomylky: on }, seed: false }), a = ev([START, OLD, WRONG], { id: 'a' }), b = ev([START, OLD, NKDC], { id: 'b' }); N.annotate([a, b]); assert.ok(a.sus && a.sus.p >= 50 && a.sus.km > 20, on + ''); assert.ok(!b.sus, on + ''); } });
 test('підказки не чіпають точок, курсу, статусу й тривоги', () => {
   const N = create({ hroms: () => HRS, on: { pomylky: true, chytannia: true } }), list = [ev([START, OLD, WRONG], { course: { src: 'nn', path: [[1, 2], [3, 4]], conf: 0.8 }, exp: 5 }), ev([START, OLD, NKDC], { id: 'b' }), ev([START, OLD, WRONG], { id: 'c', status: 'ended' }), ev([], { id: 'd', nopos: true })];
   const before = JSON.parse(JSON.stringify(list)); N.annotate(list, () => [{ txt: 'Панські кручі', t: T0 + 20 * MIN }]);
@@ -48,10 +49,13 @@ test('журнал після перезапуску: старе збереже�
   const now = Date.now(), th = [200, 100, 30].map(m => ({ type: 'fpv', t0: now - m * MIN, lat: 47.65, lon: 34.63 })), A = create({ hroms: () => HRS, on: {}, seed: false }); A.collect([{ type: 'fpv', t0: now - 80 * H, lat: 47.65, lon: 34.63 }, ...th], [now - 5 * MIN], now); const n = A.log.ev.length;
   A.collect(th, [], now); assert.strictEqual(A.log.ev.length, n, 'ціль, що випала з журналу карти за 72 год, лишається');
   const B = create({ hroms: () => HRS, on: {}, seed: false }); B.collect(th, [], now); B.restore(JSON.parse(JSON.stringify(A.dump()))); B.collect(th, [], now); assert.strictEqual(B.log.ev.length, n); B.restore(JSON.parse(JSON.stringify(A.dump()))); assert.strictEqual(B.log.ev.length, n, 'повторне відновлення нічого не дублює'); assert.ok(B.rows.includes(Math.floor((now - 5 * MIN) / MIN) * MIN)); });
-test('помилки: нову хибну назву мережа запам’ятовує наживо, лише для FPV', () => {
-  const N = create({ hroms: () => HRS, on: { pomylky: true }, seed: false }), bad = i => pt('Нова Хибна Назва', 47.62, 34.47, 3 + i, 'пошук Visicom'), one = i => { const e = ev([START, OLD, bad(i)], { id: 'n' + i }); N.annotate([e]); const s = e.sus; const f = ev([START, OLD, pt('Пляжі, Нікополь', 47.548, 34.402, 6 + i)], { id: 'n' + i }); N.annotate([f]); return s ? s.p : 0; };
-  const first = one(0); for (let i = 1; i < 12; i++) one(i); const later = one(12); assert.ok(later > first && later >= 50, first + ' → ' + later);
-  assert.deepStrictEqual(N.dump().names['нова хибна назва|47.62,34.47'], [13, 13]); const d = ev([START, OLD, WRONG], { type: 'drone', id: 'dr' }); N.annotate([d]); assert.ok(!d.sus, 'шахедів не позначаємо: канал перелічує села, а не місця прольоту'); });
+test('помилки, простий розрахунок: нову хибну назву запам’ятовує наживо, виправлену забуває, лише для FPV', () => {
+  const N = create({ hroms: () => HRS, on: { pomylky: 'prosto' }, seed: false }), bad = i => pt('Нова Хибна Назва', 47.57, 34.42, 3 + i, 'пошук Visicom'), one = i => { const e = ev([START, OLD, bad(i)], { id: 'n' + i }); N.annotate([e]); const s = e.sus, f = ev([START, OLD, pt('Пляжі, Нікополь', 47.548, 34.402, 6 + i)], { id: 'n' + i }); N.annotate([f]); return !!s; };
+  assert.strictEqual(one(0), false, 'перше спростування — ще не доказ'); for (let i = 1; i < 6; i++) one(i); assert.strictEqual(one(6), true);
+  assert.deepStrictEqual(N.dump().names['нова хибна назва|47.57,34.42'], [7, 7]);
+  const M2 = create({ hroms: () => HRS, on: { pomylky: 'prosto' }, seed: false }); M2.restore(JSON.parse(JSON.stringify(N.dump()))); const r = ev([START, OLD, bad(9)], { id: 'r' }); M2.annotate([r]); assert.ok(r.sus, 'після перезапуску пам’ятає');
+  const moved = ev([START, OLD, pt('Нова Хибна Назва', 47.56, 34.39, 20, 'точка')], { id: 'mv' }); N.annotate([moved]); assert.ok(!moved.sus, 'точку назви виправили — погана слава не переходить');
+  const d = ev([START, OLD, WRONG], { type: 'drone', id: 'dr' }); N.annotate([d]); assert.ok(!d.sus, 'шахедів не позначаємо: канал перелічує села, а не місця прольоту'); });
 test('підказка, що справджується помітно рідше, ніж обіцяно, ховається сама', () => { const A = create({ hroms: () => HRS, on: { pomylky: true } }), t = Math.round(Date.now() / MIN), mk = y => ({ v: 1, ev: [], rows: [], live: { pomylky: Array.from({ length: 50 }, (_, i) => [t, 80, i % 10 < y ? 1 : 0]) } }); A.restore(mk(8)); assert.ok(A.honest('pomylky')); const B = create({ hroms: () => HRS, on: { pomylky: true } }); B.restore(mk(3)); assert.ok(!B.honest('pomylky')); const e = ev([START, OLD, WRONG]); B.annotate([e]); assert.ok(!e.sus); });
 
 test('сервер: з мережами й без них ті самі цілі, курс і сповіщення', () => {

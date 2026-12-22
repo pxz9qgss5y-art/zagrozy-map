@@ -25,7 +25,7 @@
   const card0 = card; card = function (e, ...a) { const h = card0(e, ...a); return safe(() => { const s = susOf(e), q = hintOf(e), t = s ? 'Місце під сумнівом' : q ? hintTxt(q) : ''; return t ? h.replace('<span class="cm">', '<span class="nh">' + t + '</span><span class="cm">') : h; }, h); };
   const quick0 = quickCard; quickCard = function (id, upd) { quick0(id, upd); safe(() => { const e = data.find(x => x.id === id), s = susOf(e), q = hintOf(e), el = document.querySelector('#qc .qa'); if (!el || !(s || q)) return; el.insertAdjacentHTML('beforebegin', `<div class="qr"><span class="nh">${s ? susTxt(s) : ''}${s && q ? '<br>' : ''}${q ? hintTxt(q) : ''}</span></div>`); }); };
   const det0 = openDetail; openDetail = function (id, ref) { det0(id, ref); safe(() => { const e = data.find(x => x.id === id), s = susOf(e), q = hintOf(e), el = document.querySelector('#det .facts'); if (!el || !(s || q)) return;
-    el.insertAdjacentHTML('afterend', `<div class="nbox">${s ? `<p><b>${susTxt(s)}</b></p><p>Сама загроза справжня, сумнівне лише місце на карті. Орієнтуйтесь на текст каналу нижче. Такі позначки справджувались у ${s.p}% випадків.</p>` : ''}${q ? `<p>${hintTxt(q)}</p>` : ''}<small>Підказка нейромережі, не факт</small></div>`); }); };
+    el.insertAdjacentHTML('afterend', `<div class="nbox">${s ? `<p><b>${susTxt(s)}</b></p><p>Сама загроза справжня, сумнівне лише місце на карті. Орієнтуйтесь на текст каналу нижче. Такі позначки справджувались у ${s.p}% випадків.</p>` : ''}${q ? `<p>${hintTxt(q)}</p>` : ''}<small>Підказка карти, не факт</small></div>`); }); };
 
   // ---------- блок над списком ----------
   const mine = () => { const r = [me, ...(P.places || [])].filter(Boolean).map(p => hromOf(p)).filter(Boolean); return new Set(r); };
@@ -52,7 +52,7 @@
   // ---------- вимикачі (вкладка «Шари») ----------
   const SW = [['pomylky', 'Місце під сумнівом', 'позначка «?», коли карта могла переплутати місце'], ['khvyli', 'Чи можуть летіти ще', 'після появи цілі у вашій громаді'], ['ryzyk', 'Вища ймовірність, ніж зазвичай', 'громади на найближчу годину, жовтий пунктир'], ['chytannia', 'Невідомі місця', 'у якій громаді місце, якого карта не знає'], ['tysha', 'Незвична тиша', 'коли канали мовчать довше, ніж буває']];
   const lay0 = drawLayers; drawLayers = function () { lay0(); safe(() => { const list = SW.filter(([k]) => !(S && S.on && S.on[k] === false)); if (!list.length) return;
-    const box = document.createElement('div'); box.innerHTML = `<div class="sec">Підказки нейромереж</div><div class="grp">${list.map(([k, a, b]) => `<div class="row"><span>${a}<br><small>${b}</small></span><button class="sw${N[k] !== false ? ' on' : ''}" data-n="${k}" aria-label="${a}"></button></div>`).join('')}</div>`;
+    const box = document.createElement('div'); box.innerHTML = `<div class="sec">Підказки карти</div><div class="grp">${list.map(([k, a, b]) => `<div class="row"><span>${a}<br><small>${b}</small></span><button class="sw${N[k] !== false ? ' on' : ''}" data-n="${k}" aria-label="${a}"></button></div>`).join('')}</div>`;
     const el = $('#lay'), before = [...el.querySelectorAll('.sec')].find(x => /^Вид карти/.test(x.textContent)); el.insertBefore(box, before || null);
     box.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { const k = b.dataset.n; N[k] = N[k] === false; ls.set('nets', N); b.classList.toggle('on', N[k]); drawAll(true); }); }); };
 

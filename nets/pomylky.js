@@ -52,7 +52,13 @@ function features(ty, pts, T, self) {
 function prevOf(ty, pts, T) { const n = pts.length, c = pts[n - 1]; for (let i = n - 2; i >= 0; i--) if (!VAGUE.has(pts[i].acc)) return { d: km(pts[i], c), dt: (c.t - pts[i].t) / 60000 }; const v = pts.find(z => VAGUE.has(z.acc) && z !== c), a = v && T.A[nl(base(v.label))]; return a ? { d: Math.max(0, km(a, c) - 8), dt: 5 } : { d: 0, dt: 5 }; }
 const ruleScore = (ty, pts, T) => prevOf(ty, pts, T).d;
 const speedScore = (ty, pts, T) => { const { d, dt } = prevOf(ty, pts, T); return Math.max(0, d - 2) / ((Math.abs(dt) + 1.5) / 60) / [300, 120, 150][G(ty)]; };
+// Пам'ять про назви: «назва|місце» → [скільки разів, скільки з них наступні рядки спростували] за останні ~30 випадків. Поповнюється й наживо
+const note = (mem, k, y) => { const w = mem[k] ? mem[k].slice() : [0, 0]; w[0]++; w[1] += y ? 1 : 0; if (w[0] > 30) { w[0] /= 2; w[1] /= 2; } mem[k] = w; return w; };
+const notorious = w => !!w && w[0] >= 6 && w[1] / w[0] >= 0.8;
+const RULE = 3;   // у скільки разів швидше, ніж така ціль летить
+// Простий розрахунок цілком: неможливий стрибок або назва, яку канал щоразу виправляв. На нових дописах — не гірший за мережу
+const simple = (ty, pts, T, mem) => speedScore(ty, pts, T) >= RULE || notorious(mem && mem[cell(pts[pts.length - 1])]);
 // Під час навчання половину прикладів показуємо без «пам'яті про назву»: інакше мережа лише завчить кілька відомих хибних назв і не помітить нової
 const blind = x => { const y = Float64Array.from(x); y[24] = y[25] = y[26] = y[27] = 0; return y; };
 const score = (m, ty, pts) => M.forward(m.net, features(ty, pts, m.T))[0];
-module.exports = { km, VAGUE, nl, base, cell, tables, features, ruleScore, speedScore, blind, score, NF, G };
+module.exports = { km, VAGUE, nl, base, cell, prevOf, tables, features, ruleScore, speedScore, note, notorious, simple, RULE, blind, score, NF, G };

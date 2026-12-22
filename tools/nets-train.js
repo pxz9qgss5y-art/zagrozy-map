@@ -80,15 +80,19 @@ if (which === 'chytannia') {
 if (which === 'pomylky') {   // лише FPV: для шахедів канал перелічує села під загрозою, тож «стрибок» там не помилка (перевірено: точність 0–20%)
   const N = require('../nets/pomylky'), S = DATA.snaps.filter(s => s.y != null && s.pts.length > 1 && s.ty === 'fpv').sort((a, b) => a.t - b.t), a = Math.floor(S.length * 0.65), b = Math.floor(S.length * 0.8), te = S.slice(b), lab = s => N.nl(s.pts[s.pts.length - 1].label), r = M.rng(4), fold = new Map();
   for (const s of S) if (!fold.has(lab(s))) fold.set(lab(s), Math.floor(r() * 4));
+  const TA = N.tables(S.slice(0, a));
   const X = (A, T, self) => A.map(s => ({ x: N.features(s.ty, s.pts, T, self ? s : null), y: [s.y], w: s.y ? 3 : 1 })), both = A => A.concat(A.map(e => ({ ...e, x: N.blind(e.x) })));
   const fit = (tr, tu) => { const T = N.tables(tr); return { T, ...fitSig(both(X(tr, T, true)), both(X(tu, T)), N.NF, { ens: 3, epochs: 25, l2: 5e-4 }) }; };
-  const th = +(opt.th || 0.5), rule = +(opt.rule || 3), run = (F, set) => { const p = F.p(X(set, F.T)); return set.map((s, i) => ({ y: s.y, p: p[i], v: N.speedScore(s.ty, s.pts, F.T), l: lab(s) })); };
+  const mem = {}, sv = new Map(); S.forEach((s, i) => { sv.set(s, N.simple(s.ty, s.pts, TA, mem)); N.note(mem, N.cell(s.pts[s.pts.length - 1]), s.y); });   // простий розрахунок іде за часом і знає лише попереднє
+  const th = +(opt.th || 0.5), run = (F, set) => { const p = F.p(X(set, F.T)); return set.map((s, i) => ({ y: s.y, p: p[i], v: N.speedScore(s.ty, s.pts, F.T), m: sv.get(s), l: lab(s) })); };
   const sum = (R, f) => { const all = R.filter(e => e.y).length, x = R.filter(f), h = x.filter(e => e.y).length; return { n: x.length, of: R.length, bad: all, hit: x.length ? pct(h / x.length) : null, found: pct(h / all), names: new Set(x.map(e => e.l)).size }; };
   const F = fit(S.slice(0, a), S.slice(a, b)), A = run(F, te), B = []; if (!opt.fast) for (let k = 0; k < 4; k++) { const un = s => fold.get(lab(s)) === k, G = fit(S.slice(0, a).filter(s => !un(s)), S.slice(a, b).filter(s => !un(s))); B.push(...run(G, te.filter(un))); }
   console.log('Помилки FPV: точок', S.length, 'хибних', S.filter(s => s.y).length, '· перевірка з', day(te[0].t), te.length); const st = {};
-  for (const [nm, R] of [['known', A], ['unknown', B]]) { if (!R.length) continue; st[nm] = { net: sum(R, e => e.p >= th), simple: sum(R, e => e.v >= rule), both: sum(R, e => e.p >= th || e.v >= rule) }; console.log(' ', nm === 'known' ? 'усі назви' : 'назви, яких мережа не бачила', '\n    мережа', JSON.stringify(st[nm].net), '\n    швидкість', JSON.stringify(st[nm].simple), '\n    разом', JSON.stringify(st[nm].both)); }
+  for (const [nm, R] of [['known', A], ['unknown', B]]) { if (!R.length) continue; st[nm] = { net: sum(R, e => e.p >= th), speed: sum(R, e => e.v >= N.RULE), simple: sum(R, e => e.m) }; console.log(' ', nm === 'known' ? 'усі назви' : 'назви, яких мережа не бачила', '\n    мережа', JSON.stringify(st[nm].net), '\n    швидкість', JSON.stringify(st[nm].speed), '\n    швидкість + пам’ять про назви', JSON.stringify(st[nm].simple)); }
   for (const q of [0.4, 0.5, 0.6, 0.7]) console.log('  поріг', q, 'усі', JSON.stringify(sum(A, e => e.p >= q)), 'незнайомі', JSON.stringify(sum(B, e => e.p >= q)));
   const FA = fit(...all85(S)); for (const q of Object.values(FA.T.P)) { q.lat = +q.lat.toFixed(4); q.lon = +q.lon.toFixed(4); } for (const q of Object.values(FA.T.A)) { q.lat = +q.lat.toFixed(4); q.lon = +q.lon.toFixed(4); q.s2 = Math.round(q.s2); }
   for (const [k, v] of Object.entries(FA.T.B)) if (v[0] < 2) delete FA.T.B[k];
-  save('pomylky', { th, rule, types: ['fpv'], stat: { at: Date.now(), n: S.length, bad: S.filter(x => x.y).length, test: te.length, testBad: A.filter(e => e.y).length, from: day(te[0].t), to: day(te[te.length - 1].t), ...st }, cal: FA.cal, T: FA.T, net: M.pack(FA.net) });
+  for (const [k, v] of Object.entries(mem)) if (v[0] < 2) delete mem[k];
+  const pl = S.slice(a).filter(s => sv.get(s)), simpleP = +(pl.filter(s => s.y).length / pl.length).toFixed(2);
+  save('pomylky', { th, simpleP, mem, types: ['fpv'], stat: { at: Date.now(), n: S.length, bad: S.filter(x => x.y).length, test: te.length, testBad: A.filter(e => e.y).length, from: day(te[0].t), to: day(te[te.length - 1].t), ...st }, cal: FA.cal, T: FA.T, net: M.pack(FA.net) });
 }
