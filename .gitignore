@@ -5,6 +5,4 @@
 !channels.json
 !local.json
 !far-cities.json
-# ваги й вимикачі допоміжних мереж — частина коду
-!nets/**/*.json
 node_modules/
