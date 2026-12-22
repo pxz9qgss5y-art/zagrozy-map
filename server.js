@@ -665,7 +665,9 @@ function startOverWater(tr) {
   if (firstReal && p.acc === 'місто') { const w = startPoint(tr.type, p, p.hrom); if (w && km(w, p) < (w.lbz ? 15 : 8)) { const lb = w.lbz ? ' — від ЛБЗ' : ' — над водосховищем'; delete w.lbz; Object.assign(p, w, { label: p.label + lb, acc: 'водосховище' }); } return; }
   if (firstReal) return;   // перше місце далеко від води — звідки дрон з'явився, невідомо, тож не вигадуємо
   const w = startPoint(tr.type, p, p.hrom);
-  if (w) { const lb = w.lbz ? ' — від ЛБЗ' : ' — над водосховищем'; delete w.lbz; Object.assign(p, w, { label: p.label + lb, acc: 'водосховище' }); }
+  // конкретне місце (село, вулиця) — лише якщо вода поруч (як і вище): «с. Виводове» за 17 км від водосховища не стає точкою над водою;
+  // названа лише громада чи місто — як і раніше, старт над водою навпроти неї
+  if (w && (['громада', 'місто', 'центр'].includes(p.acc) || km(w, p) < (w.lbz ? 15 : 8))) { const lb = w.lbz ? ' — від ЛБЗ' : ' — над водосховищем'; delete w.lbz; Object.assign(p, w, { label: p.label + lb, acc: 'водосховище' }); }
 }
 
 // ---------- Пошук місця в рядку ----------
@@ -1185,6 +1187,7 @@ function parsePost(post, postT, text) {
       const LT = tgtTxt ? locate(tgtTxt, true, tm ? ctxAt(li) : ctx, hint) : { locs: [] };
       const g = LT.locs[0];
       cur.toward = { label: (g && inRegion(g) ? g.label : tgtTxt.replace(/^м\.?\s*/i, '')) || 'невідомо', ...(g && inRegion(g) ? { lat: g.lat, lon: g.lon } : {}), transit: /^транзит/.test(nb) || !(g && inRegion(g)), t: at };
+      { const fc = farCity(tgtTxt); if (fc && cur.toward.transit) cur.toward.far = fc; }   // «транзит у бік Запоріжжя» — значок летить до межі міста
       cur.lastT = Math.max(cur.lastT || 0, at);
       dbg.push([raw, 'напрямок руху → ' + cur.toward.label + (cur.toward.transit ? ' (транзит, за межі району)' : '') + ' — не позиція']);
       continue;
@@ -2199,7 +2202,39 @@ function courseLog(e, v) {
   if (CPEND.size > 300) for (const [k, x] of CPEND) if (Date.now() - x.at > 3600e3) CPEND.delete(k);
 }
 // ймовірний курс для активної цілі (шахед або FPV); null — курсу немає (замало даних, низька впевненість, неточне місце)
+// ---------- Транзит за межі району: значок летить до межі великого міста й там зникає ----------
+// Межа — спрощена лінія громади з OpenStreetMap (© учасники OpenStreetMap, ODbL 1.0), до ~0,5 км точності.
+const FAR = {
+  zp: { name: 'Запоріжжя', re: /запоріж/i, lat: 47.8388, lon: 35.1396,
+    poly: [[47.8574,34.9865],[47.8647,34.9951],[47.8751,34.9915],[47.8795,34.9992],[47.8855,34.9924],[47.8855,35.0236],[47.8925,35.067],[47.8983,35.0729],[47.8943,35.0806],[47.8987,35.0856],[47.949,35.0865],[47.9544,35.129],[47.9107,35.1453],[47.9081,35.1882],[47.9135,35.2136],[47.9075,35.2149],[47.8965,35.1878],[47.9065,35.2511],[47.9001,35.2552],[47.8969,35.224],[47.8863,35.2285],[47.8947,35.2583],[47.8893,35.2493],[47.8697,35.2407],[47.861,35.2647],[47.8653,35.2751],[47.8709,35.261],[47.8811,35.2674],[47.8687,35.2814],[47.8763,35.295],[47.8821,35.2886],[47.8831,35.3013],[47.8777,35.3004],[47.8871,35.3248],[47.8751,35.3275],[47.8725,35.3348],[47.8556,35.3357],[47.8608,35.3429],[47.8661,35.3402],[47.8667,35.3524],[47.8556,35.3415],[47.8478,35.3266],[47.8506,35.3687],[47.8368,35.3253],[47.8268,35.3207],[47.8254,35.3085],[47.8174,35.3108],[47.8142,35.285],[47.823,35.271],[47.8184,35.2506],[47.8132,35.2588],[47.7888,35.2629],[47.7874,35.2868],[47.7687,35.328],[47.7527,35.2249],[47.7595,35.2127],[47.7553,35.1715],[47.7936,35.1023],[47.7932,35.091],[47.803,35.0955],[47.8304,35.0498],[47.825,35.048],[47.816,35.0634],[47.8112,35.0498],[47.805,35.0503],[47.8184,34.9978],[47.826,34.9956],[47.837,35.02],[47.8312,35.0222],[47.835,35.0412],[47.8474,35.0218],[47.8456,35.0055],[47.854,35.0046],[47.8574,34.9865]] }
+};
+const farCity = txt => { const t = String(txt || ''); for (const [k, c] of Object.entries(FAR)) if (c.re.test(t)) return k; return null; };
+// перший перетин відрізка a→b з межею міста (найближчий до a); null — якщо a вже в межах міста
+function edgeOf(a, c) {
+  let best = null, bt = 2;
+  const ax = a.lon, ay = a.lat, bx = c.lon, by = c.lat;
+  for (let i = 1; i < c.poly.length; i++) {
+    const [y1, x1] = c.poly[i - 1], [y2, x2] = c.poly[i], d = (bx - ax) * (y2 - y1) - (by - ay) * (x2 - x1); if (Math.abs(d) < 1e-12) continue;
+    const t = ((x1 - ax) * (y2 - y1) - (y1 - ay) * (x2 - x1)) / d, u = ((x1 - ax) * (by - ay) - (y1 - ay) * (bx - ax)) / d;
+    if (t >= 0 && t <= 1 && u >= 0 && u <= 1 && t < bt) { bt = t; best = { lat: ay + (by - ay) * t, lon: ax + (bx - ax) * t }; }
+  }
+  return best;
+}
+const VTRANS = { 0: 165, 1: 55, 2: 80 };   // км/год, коли швидкість типу ще не навчена
+// Курс транзиту: від останньої точки з каналу до межі міста зі звичайною для типу швидкістю. null — якщо після транзиту
+// канал уже назвав нове місце (воно сильніше), або значок мав би вже долетіти.
+function transitCourse(e, now = Date.now()) {
+  const tw = e.toward, last = e.pts && e.pts[e.pts.length - 1]; if (!tw || !tw.transit || !tw.far || !last || !FAR[tw.far]) return null;
+  if (tw.t && last.t > tw.t + 60000) return null;
+  const c = FAR[tw.far], edge = edgeOf(last, c); if (!edge) return null;
+  const g = CRS.GROUP(e.type), d = km(last, edge), v = (cModel && cModel.v && cModel.v[g]) || VTRANS[g], t0 = Math.max(tw.t || last.t, last.t), arrive = t0 + d / v * 3600e3;
+  // після відбою — лише до прильоту на межу; поки загроза активна — до її звичайного кінця (на межі значок уже схований)
+  const until = e.status === 'ended' ? arrive + 60000 : Math.max(arrive + 60000, e.exp || 0);
+  if (now > until) return null;
+  return { src: 'transit', transit: true, toward: c.name, path: [[+last.lat.toFixed(5), +last.lon.toFixed(5)], [+edge.lat.toFixed(5), +edge.lon.toFixed(5)]], conf: null, brg: Math.round(CRS.brg(last, edge)), v, at: t0, until, km: +d.toFixed(1) };
+}
 function courseFor(e) {
+  { const tc = transitCourse(e); if (tc) return tc; }   // транзит за межі району — не прогноз мережі й не йде в журнал прогнозів
   const last = e.pts[e.pts.length - 1]; if (!last || Date.now() - last.t > 30 * 60000) return null;
   const sig = e.type + '|' + e.pts.length + '|' + last.t + '|' + last.lat + '|' + last.lon + '|' + cVer + '|' + cRecVer + '|' + (e.toward ? e.toward.label + e.toward.t : ''), c = cCache.get(e.id);
   if (c && c.sig === sig) return c.v;
@@ -2618,7 +2653,8 @@ function refreshEvents() {
   }
   try { learnFrom(evs); } catch (e) { log('навчання', e.message); }
   for (const e of evs) if (e.status !== 'ended' && e.pts.length) { const nx = nextFrom(e.pts[e.pts.length - 1].nm); if (nx.length) e.next = nx; }
-  for (const e of evs) if (e.status !== 'ended' && !e.scatter && !e.nopos && !e.video && (e.type === 'drone' || e.type === 'fpv') && e.pts.length) { const c = courseFor(e); if (c) e.course = c; }   // попередній курс від нейромережі
+  for (const e of evs) if (e.status !== 'ended' && !e.scatter && !e.nopos && !e.video && (e.type === 'drone' || e.type === 'fpv') && e.pts.length) { const c = courseFor(e); if (c) e.course = c; }
+    else if (e.status === 'ended' && !e.scatter && !e.nopos && e.pts.length) { const c = transitCourse(e); if (c) e.course = { ...c, ended: true }; }   // відбій чи «вилетів за межі району» прийшов раніше, ніж дрон долетів би до міста: значок долітає напівпрозорим, але це вже не загроза   // попередній курс від нейромережі
   try { numberEvents(evs); } catch (e) { log('нумерація', e.message); }
   try { pushCheck(evs); } catch (e) { log('push', e.message); }
   const s = JSON.stringify(evs);

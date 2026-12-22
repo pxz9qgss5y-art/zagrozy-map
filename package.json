@@ -5,7 +5,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test --test-force-exit test/parse.test.js test/learn.test.js test/course.test.js test/online.test.js"
+    "test": "node --test --test-force-exit test/parse.test.js test/learn.test.js test/course.test.js test/online.test.js test/transit.test.js"
   },
   "engines": {
     "node": ">=18"
