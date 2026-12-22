@@ -1,0 +1,18 @@
+'use strict';
+// Сторінка /merezhi: що робить кожна допоміжна мережа, як її перевірено і що справдилось наживо. Лише перегляд.
+const NM = { pomylky: ['Мережа помилок', 'Позначає «?», коли карта, найімовірніше, поставила ціль не в тому місці.'], khvyli: ['Мережа хвиль', 'Чи з’явиться в громаді ще одна ціль за 30 хв.'],
+  ryzyk: ['Мережа ризику', 'Громади, де ціль за наступну годину ймовірніша, ніж зазвичай о цій порі.'], chytannia: ['Мережа читання', 'У якій громаді місце, якого карта не знає.'], tysha: ['Мережа тиші', 'Чи канали мовчать довше, ніж буває о цій порі.'] };
+const esc = s => String(s == null ? '—' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function facts(k, s) {
+  if (!s) return []; const o = [];
+  if (k === 'pomylky') { const t = s.shown || {}; o.push(['Перевірено точок', s.test + ' (хибних ' + s.testBad + ')'], ['Коли мережа ставить «?», місце справді хибне', t.hit + '%'], ['Знаходить хибних місць', t.found + '%'], ['Проста перевірка «задалеко» з тією ж точністю знаходить', s.jumpSame + '%']); }
+  if (k === 'khvyli') { const t = s.shown || {}; o.push(['Перевірено випадків', s.test], ['Підказку показано', t.n + ' разів'], ['Нова ціль справді була', t.hit + '%, обіцяно ' + t.promised + '%'], ['Помилка прогнозу (менше — краще)', 'мережа ' + s.net.brier + ', простий підрахунок ' + s.simple.brier]); }
+  if (k === 'ryzyk') { const t = s.shown || {}; o.push(['Перевірено випадків', s.test], ['Підказку показано', t.n + ' разів'], ['Ціль справді була', t.hit + '%, зазвичай о цій порі ' + t.usual + '%'], ['Помилка прогнозу (менше — краще)', 'мережа ' + s.net.brier + ', простий підрахунок ' + s.simple.brier]); }
+  if (k === 'chytannia') { const t = s.shown || {}; o.push(['Перевірено назв, яких мережа не бачила', s.names + ' (рядків ' + s.test + ')'], ['Громаду вгадано', s.net + '%, за попередньою точкою ' + s.base + '%'], ['Коли підказку показано', 'справджується ' + t.hit + '%, показано у ' + t.share + '% випадків']); }
+  if (k === 'tysha') { const t = (s.th || {})['0.02'] || {}, n = t.net || {}, u = t.usual || {}; o.push(['Перевірено пауз', s.gaps], ['Попереджень на тиждень', n.week + ', за простим підрахунком ' + u.week], ['Помилка прогнозу (менше — краще)', 'мережа ' + s.net.brier + ', простий підрахунок ' + s.usual.brier]); }
+  return o; }
+module.exports = stats => `<!doctype html><html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Допоміжні мережі</title>
+<style>body{font:15px/1.5 system-ui,sans-serif;background:#0b0e15;color:#e8ebf2;margin:0;padding:14px;max-width:760px}h1{font-size:20px}h2{font-size:16px;margin:0 0 4px}.c{background:#121725;border:1px solid #222838;border-radius:14px;padding:12px 14px;margin:10px 0}.ok{color:#3ddc84}.off{color:#ffb020}.mu{color:#8891a5}dl{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;margin:8px 0 0}dt{color:#9aa3b8}dd{margin:0}</style></head><body>
+<h1>Допоміжні мережі карти</h1><p class="mu">Цифри — з найновіших дописів, яких мережа не бачила під час навчання, поруч із простим підрахунком. Підказки не змінюють цілей, курсу, тривог і сповіщень.</p>
+${Object.entries(stats).map(([k, x]) => `<div class="c"><h2>${NM[k][0]} · ${x.on ? (x.honest ? '<span class="ok">працює</span>' : '<span class="off">прихована: наживо справджується рідше, ніж обіцяно</span>') : '<span class="off">вимкнена</span>'}</h2>${NM[k][1]}
+<dl>${facts(k, x.stat).map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}${x.live && x.live.n ? `<dt>Наживо за 21 день</dt><dd>${x.live.n} перевірено · обіцяно ${x.live.promised}%, справдилось ${x.live.hit}%</dd>` : ''}</dl></div>`).join('')}</body></html>`;

@@ -2332,6 +2332,26 @@ ${badRows ? `<h2>Вилучені з навчання</h2><table>${badRows}</tab
 }
 const DIRN = ['північ', 'північний схід', 'схід', 'південний схід', 'південь', 'південний захід', 'захід', 'північний захід'], dirName = b => DIRN[Math.round(((b % 360) + 360) % 360 / 45) % 8];
 
+// ===================== Допоміжні мережі (nets/) =====================
+// Помилки, хвилі, ризик, читання дописів, тиша. Лише додають підказки (e.sus, e.hint, /api/merezhi): точок, курсу, руху, статусів,
+// тривог і сповіщень не змінюють. Вимикачі — nets/vymykachi.json. Будь-яка помилка тут карту не зупиняє.
+const NETF = path.join(DIR, 'merezhi.json');
+let NETS = null; try { NETS = require('./nets')({ hroms: () => HROMS, log }); } catch (e) { log('допоміжні мережі:', e.message); }
+const NDAY = /^[^\p{L}\p{N}]*(\d{1,2})[:.](\d{2})(?!\d)\s*[-–—:]?\s*(.*)$/u;
+const lineTime = (p, l) => { const m = l.match(NDAY); return m && +m[1] < 24 && +m[2] < 60 ? { t: itemTime(p.t, +m[1], +m[2]), txt: m[3].trim() } : null; };
+const UNR = new WeakMap();   // невідомі рядки допису — рахуємо раз
+function netsUnres(e) {
+  let best = null; for (const l of e.links || [e.link]) { const p = posts.get(String(l || '').replace('https://t.me/', '')); if (!p || p.tracks.length > 1) continue;
+    let u = UNR.get(p); if (!u) UNR.set(p, u = p.dbg.filter(([, x]) => /^НЕ ЗНАЙДЕНО|^поза районом/.test(x)).map(([r]) => lineTime(p, r)).filter(x => x && x.t > 0 && x.txt).sort((a, b) => a.t - b.t));
+    if (u.length && (!best || u[u.length - 1].t > best[best.length - 1].t)) best = u; }
+  return best; }
+function netsCollect() { if (!NETS) return; const times = []; for (const p of posts.values()) if (p.tracks.length) for (const l of p.text.split('\n')) { const x = lineTime(p, l); if (x && x.t > 0) times.push(x.t); }
+  NETS.collect(threatChains().list.filter(c => c.pt).map(c => ({ type: c.type, t0: c.t0, lat: c.pt[2], lon: c.pt[3] })), times); }
+CACHE_GET[NETF] = () => NETS && NETS.dump(); CACHE_MERGE[NETF] = o => { if (NETS) NETS.restore(o); };
+(async () => { const o = await readCache(NETF, 120000); if (NETS) NETS.restore(o); })().catch(e => log('допоміжні мережі: кеш', e.message));
+setInterval(() => { try { netsCollect(); } catch (e) { log('допоміжні мережі: журнал', e.message); } }, 60000);
+setInterval(() => { if (NETS && NETS.dirty) { NETS.dirty = false; writeCache(NETF, NETS.dump()); } }, 30 * 60000);
+
 // ===================== Веб-сповіщення (Web Push, без сторонніх бібліотек) =====================
 // Працює на айфоні, якщо карту додано на початковий екран (iOS 16.4+). Ключі VAPID створюються самі й зберігаються в Telegram.
 const crypto = require('crypto');
@@ -2657,6 +2677,7 @@ function refreshEvents() {
     else if (e.status === 'ended' && !e.scatter && !e.nopos && e.pts.length) { const c = transitCourse(e); if (c) e.course = { ...c, ended: true }; }   // відбій чи «вилетів за межі району» прийшов раніше, ніж дрон долетів би до міста: значок долітає напівпрозорим, але це вже не загроза   // попередній курс від нейромережі
   try { numberEvents(evs); } catch (e) { log('нумерація', e.message); }
   try { pushCheck(evs); } catch (e) { log('push', e.message); }
+  if (NETS) try { NETS.annotate(evs, netsUnres); } catch (e) { log('допоміжні мережі', e.message); }   // лише підказки, після всього іншого
   const s = JSON.stringify(evs);
   if (s === evCache) return;
   evCache = s; evVer++;
@@ -2841,6 +2862,8 @@ const HANDLE = (req, res) => {
   if (p === '/unknown.xlsx') { const b = buildXlsx(); res.writeHead(200, { 'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'content-disposition': "attachment; filename*=UTF-8''" + encodeURIComponent('Невідомі місця ' + new Date().toISOString().slice(0, 10) + '.xlsx'), 'cache-control': 'no-store' }); return res.end(b); }
   if (p === '/nejronka') { handleNejronka(req, res, u); return; }
   if (p === '/api/nejronka') return json({ stat: cModel && cModel.stat, trustG: cModel && cModel.trustG, live: courseLive(), hist: CHIST, log: CLOG.slice(0, 100), n: Object.keys(CSMP).length, bad: Object.keys(CBAD).length });
+  if (p === '/api/merezhi') return json(NETS ? { ...NETS.state(), on: NETS.on, ...(u.searchParams.has('stat') ? { stats: NETS.stats() } : {}) } : { off: true });
+  if (p === '/merezhi') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); return res.end(NETS ? require('./nets/storinka')(NETS.stats()) : 'вимкнено'); }
   if (p === '/debug') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); return res.end(debugPage()); }
   if (p === '/healthz') { res.writeHead(200); return res.end('ok'); }
   if (p === '/old') {   // попередня карта на Leaflet — запасна, на час переходу
