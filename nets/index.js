@@ -40,11 +40,22 @@ module.exports = function create(o = {}) {
   const liveOf = k => { const a = (live[k] || []).filter(x => x[0] * MIN > Date.now() - 21 * D); if (!a.length) return { n: 0 }; const s = i => Math.round(a.reduce((q, x) => q + x[i], 0) / a.length * (i === 2 ? 100 : 1)); return { n: a.length, promised: s(1), hit: s(2) }; };
   const honest = k => { const l = liveOf(k); return l.n < 40 || l.hit >= l.promised - 20; };
   const ok = k => !!(on[k] && W[k]);
+  // Пам'ять про назви поповнюється наживо: скільки разів місце з такою назвою лишилось у маршруті, а скільки — ні.
+  // Так мережа помилок звикає до нових хибних назв (і забуває виправлені), не чекаючи нового навчання.
+  // names: «назва|місце» → [скільки разів, скільки з них хибне]; де була назва востаннє підтверджена — [n, широта, довгота] під самою назвою
+  let names = {}; const T0 = W.pomylky ? W.pomylky.T : null, seenP = new Map();
+  if (T0) W.pomylky.T = { ...T0, P: { ...T0.P }, B: { ...T0.B } };
+  const mixName = k => { if (!T0) return; const a = names[k]; if (k.includes('|')) { const b = T0.B[k] || [0, 0], f = 1 / (1 + a[0] / 40); W.pomylky.T.B[k] = [b[0] * f + a[0], b[1] * f + a[1]]; }   // що більше свіжих спостережень, то менше важить старе
+    else if (a[0] >= 2) W.pomylky.T.P[k] = { m: a[0], lat: a[1], lon: a[2] }; };
+  function learnName(e, l) { const E = NET.pomylky, q = seenP.get(e.id); if (q && l.t > q.t + 30000) { const same = e.pts.some(p => (p.label === q.label || Math.abs(p.t - q.t) < 90000) && E.km(p, q) < 1.5), k = E.cell(q), n = E.nl(q.label), a = names[k] || (names[k] = [0, 0]); a[0]++; if (!same) a[1]++; if (a[0] > 200) { a[0] /= 2; a[1] /= 2; } mixName(k);
+      if (same) { const o = names[n]; names[n] = o && E.km({ lat: o[1], lon: o[2] }, q) < 1.5 ? [Math.min(200, o[0] + 1), o[1], o[2]] : [1, q.lat, q.lon]; mixName(n); }
+      dirty = true; const ks = Object.keys(names); for (let i = 0; i < ks.length - 1200; i++) delete names[ks[i]]; seenP.delete(e.id); }
+    if (!E.VAGUE.has(l.acc)) seenP.set(e.id, { t: l.t, label: l.label, lat: l.lat, lon: l.lon }); if (seenP.size > 600) seenP.delete(seenP.keys().next().value); }
 
   // ---------- 1. Помилки й 4. Читання: підказки до окремих цілей ----------
   const memo = new Map();
   function sus(e) {
-    const last = e.pts[e.pts.length - 1]; if (NET.pomylky.VAGUE.has(last.acc)) return null;
+    const last = e.pts[e.pts.length - 1]; if (NET.pomylky.VAGUE.has(last.acc) || !(W.pomylky.types || ['fpv']).includes(e.type)) return null;
     const p = M.cal(W.pomylky.cal, NET.pomylky.score(W.pomylky, e.type, e.pts)), q = e.pts.length > 1 ? e.pts[e.pts.length - 2] : null;
     return p >= W.pomylky.th ? { t: last.t, p: Math.round(p * 100), ...(q ? { km: Math.round(NET.pomylky.km(q, last)), from: NET.pomylky.base(q.label).split(',')[0] } : {}) } : null;
   }
@@ -65,7 +76,7 @@ module.exports = function create(o = {}) {
       if (!c || c.sig !== sig) { c = { sig, sus: null, hint: null };
         if (ok('pomylky') && l && !e.scatter) try { c.sus = sus(e); } catch (x) { log('мережа помилок', x.message); }
         if (ok('chytannia') && un && un.length) try { c.hint = hint(e, un); } catch (x) { log('мережа читання', x.message); }
-        if (l) judge(e, l); if (c.sus) pend.set('s' + e.id, { t: l.t, lat: l.lat, lon: l.lon, label: l.label, p: c.sus.p / 100 });
+        if (l) judge(e, l); if (l && W.pomylky && e.type === 'fpv' && !e.scatter) learnName(e, l); if (c.sus) pend.set('s' + e.id, { t: l.t, lat: l.lat, lon: l.lon, label: l.label, p: c.sus.p / 100 });
         if (memo.size > 600) memo.clear(); memo.set(e.id, c); }
       if (c.sus && honest('pomylky')) e.sus = c.sus; if (c.hint) e.hint = c.hint;
     }
@@ -86,11 +97,11 @@ module.exports = function create(o = {}) {
     if (ok('tysha')) try { const r = NET.tysha.rarity(W.tysha, rows, now); if (r && r.S < NET.tysha.LIM && r.min >= 30) v.quiet = { since: r.s, min: r.min }; } catch (e) { log('мережа тиші', e.message); }
     st = { at: now, v }; return v;
   }
-  const dump = () => ({ v: 1, ev: old.concat(recent).map(e => [Math.round(e[0] / MIN), e[1], e[2]]), rows: rows.map((t, i) => Math.round((i ? t - rows[i - 1] : t) / MIN)), live });
+  const dump = () => ({ v: 1, ev: old.concat(recent).map(e => [Math.round(e[0] / MIN), e[1], e[2]]), rows: rows.map((t, i) => Math.round((i ? t - rows[i - 1] : t) / MIN)), live, names });
   // кеш і стартовий файл можуть перекриватись; дві цілі в одну хвилину в одній громаді — це справді дві, тож беремо більшу з двох кількостей, а не викидаємо «повтори»
-  function restore(s) { if (!s || s.v !== 1) return; const now = Date.now(), lo = recent.length ? recent[0][0] : Infinity, cnt = l => { const m = new Map(); for (const e of l) { const k = Math.round(e[0] / MIN) + ',' + e[1] + ',' + e[2]; m.set(k, (m.get(k) || 0) + 1); } return m; };
+  function restore(s) { if (!s || s.v !== 1 || !Array.isArray(s.ev) || !Array.isArray(s.rows)) return; const now = Date.now(), lo = recent.length ? recent[0][0] : Infinity, cnt = l => { const m = new Map(); for (const e of l) { const k = Math.round(e[0] / MIN) + ',' + e[1] + ',' + e[2]; m.set(k, (m.get(k) || 0) + 1); } return m; };
     const a = cnt(old), b = cnt(s.ev.map(e => [e[0] * MIN, e[1], e[2]]).filter(e => e[0] < lo)); for (const [k, n] of b) if (n > (a.get(k) || 0)) a.set(k, n);
     old = []; for (const [k, n] of a) { const [t, g, h] = k.split(',').map(Number); if (t * MIN > now - KEEP) for (let i = 0; i < n; i++) old.push([t * MIN, g, h]); } old.sort((x, y) => x[0] - y[0]);
-    let t = 0; rows = [...new Set(rows.concat(s.rows.map(d => (t += d) * MIN)))].filter(x => x > now - KEEP).sort((x, y) => x - y); for (const [k, q] of Object.entries(s.live || {})) if (!live[k] || !live[k].length) live[k] = q; rebuild(); }
+    let t = 0; rows = [...new Set(rows.concat(s.rows.map(d => (t += d) * MIN)))].filter(x => x > now - KEEP).sort((x, y) => x - y); for (const [k, q] of Object.entries(s.live || {})) if (!live[k] || !live[k].length) live[k] = q; for (const [k, a] of Object.entries(s.names || {})) if (!names[k]) { names[k] = a; mixName(k); } rebuild(); }
   return { on, collect, annotate, state, dump, restore, get dirty() { return dirty; }, set dirty(x) { dirty = x; }, liveOf, honest, stats: () => Object.fromEntries(Object.keys(NET).map(k => [k, { on: ok(k), stat: W[k] ? W[k].stat : null, live: liveOf(k), honest: honest(k) }])), get log() { return L; }, get rows() { return rows; } };
 };
