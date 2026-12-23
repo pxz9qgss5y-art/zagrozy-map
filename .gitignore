@@ -7,5 +7,6 @@
 !alarm-regions.json
 !public/alarm-geo.json
 !far-cities.json
+!prohannia.json
 node_modules/
 !test/fixtures/*.json
