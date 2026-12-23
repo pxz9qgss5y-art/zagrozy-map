@@ -2202,6 +2202,9 @@ const CFILE = path.join(DIR, 'course.json'), CMFILE = path.join(DIR, 'course-mod
 let CSMP = {}, cDirty = false, cModel = null, cBest = null, cBusy = false, cVer = 0, cRecent = [], cRecVer = 0; const cCache = new Map();
 // CBAD — перельоти, які адмін вилучив з навчання (хибно розпізнані); CLOG — живі прогнози та що справдилось; CHIST — версії мережі
 let CBAD = {}, CLOG = [], CHIST = [];
+// Версія історії каналу в course-seed.json.gz: коли історію перераховано (нові точки місць), перельоти за той самий час, збережені
+// в кеші за старою історією, відкидаються, а мережа одразу вчиться заново. Інакше ті самі польоти лічилися б двічі, на старих і нових точках.
+let CSEED = { sv: '', to: 0 };
 function courseAdd(o) { let n = 0; for (const [k, v] of Object.entries(o || {})) if (v && v.h && v.y && !CSMP[k] && !CBAD[k] && !CRS.samePost(v) && !CRS.badPair(v)) { CSMP[k] = v; n++; }   // повтори з одного допису, нові вильоти й неможливо швидкі стрибки не вчать
   const ks = Object.keys(CSMP); if (ks.length > C_MAX) ks.sort((a, b) => CSMP[a].t - CSMP[b].t).slice(0, ks.length - C_MAX).forEach(k => delete CSMP[k]);
   if (n) cDirty = true; return n; }
@@ -2234,7 +2237,7 @@ async function courseTrain(force) {
   if (!st && CRS.livePrefixes(set).length) { cStartWait++; setTimeout(() => courseTrain(force), 60000); return; }   // до 15 хв чекаємо базу місць, далі — як є   // спершу база місць, потім навчання
   const all = Object.values(set).sort((a, b) => a.t - b.t), n = all.length;
   const fresh = cModel && cModel.lastT ? all.filter(s => s.t > cModel.lastT).length : n;
-  const rules = cModel && (!cModel.thr || (cModel.rules || 1) < CRS.RULES);   // модель за старими правилами навчання — замінюємо одразу, без порівняння
+  const rules = cModel && (!cModel.thr || (cModel.rules || 1) < CRS.RULES || (cModel.sv || '') !== CSEED.sv);   // модель за старими правилами навчання — замінюємо одразу, без порівняння
   if (cModel && cModel.lastT && !rules && fresh < (force ? C_FORCE_MIN : C_NEW_MIN)) return;   // замало нових перельотів — чинна версія лишається
   cBusy = true;
   try {
@@ -2249,7 +2252,7 @@ async function courseTrain(force) {
       const a = mine.hard || mine, b = bestWins ? (best.hard || best) : (old.hard || old);
       ok = (b.err == null || a.err == null || !cand.trusted || a.err <= b.err + 1) && (b.p1 == null || a.p1 == null || a.p1 >= b.p1 - 2) && (old.shHit == null || mine.shHit == null || mine.shHit >= old.shHit - 3);
     }
-    const m = ok ? await CRS.trainModelAsync(set, CBOX, { max: 6000 }) : cand; m.at = Date.now();
+    const m = ok ? await CRS.trainModelAsync(set, CBOX, { max: 6000 }) : cand; m.at = Date.now(); m.sv = CSEED.sv;
     m.lastT = all.length ? all[all.length - 1].t : 0;
     if (!mine) mine = CRS.heldOut(m) || {};
     CHIST.unshift({ at: m.at, n, fresh, ok: !!ok, trusted: !!m.trusted, trustG: m.trustG, trustP: m.trustP, moveP: m.moveP, err: mine.err, hit: mine.hit, p1: mine.p1, sh: mine.sh, shHit: mine.shHit,
@@ -2413,19 +2416,20 @@ function courseFor(e) {
   try { courseLog(e, vm && (vm.src === 'nn' || vm.src === 'place' || vm.src === 'wave') ? vm : null); } catch { }
   if (cCache.size > 500) cCache.clear(); cCache.set(e.id, { sig, v }); return v;
 }
-CACHE_GET[CFILE] = () => ({ v: 1, s: CSMP, bad: CBAD, log: CLOG, pend: [...CPEND.values()] });
+CACHE_GET[CFILE] = () => ({ v: 1, sv: CSEED.sv, s: CSMP, bad: CBAD, log: CLOG, pend: [...CPEND.values()] });
 const courseLoad = o => { if (!o) return 0; if (o.bad) Object.assign(CBAD, o.bad); if (Array.isArray(o.log) && !CLOG.length) CLOG = o.log;
   // очікувані прогнози переживають перезапуск (раніше сервер, що перезапускався з кожним оновленням, стирав їх, і перевірка «наживо» майже не працювала)
   if (Array.isArray(o.pend)) for (const x of o.pend) if (x && x.id && !CPEND.has(x.id) && Date.now() - (x.at || 0) < 3600e3) CPEND.set(x.id, x);
   // стара хибна точка «траса на Дніпро» (у Марганці; з 22.12 — траса Р73): перельоти через неї з кешу не вчать
   if (o.s) for (const [k, v] of Object.entries(o.s)) if (v && [...(v.h || []), v.y].some(p => p && Math.abs(p[0] - 47.6388) < 0.002 && Math.abs(p[1] - 34.6213) < 0.002)) { delete o.s[k]; delete CSMP[k]; }
+  if (o.s && (o.sv || '') !== CSEED.sv) for (const [k, v] of Object.entries(o.s)) if (!v || v.t < CSEED.to) delete o.s[k];   // кеш за попередньою історією: за цей час є перерахована
   return o.s ? courseAdd(o.s) : 0; };
 CACHE_MERGE[CFILE] = o => { if (courseLoad(o)) courseTrain(); };
 // перельоти з історії каналу з січня 2026 (tools/tg-history.js → tools/replay-history.js → tools/make-seed.js), щоб мережа знала маршрути з першого запуску
-try { const sf = path.join(DIR, 'course-seed.json.gz'); if (fs.existsSync(sf)) { const n = courseAdd(JSON.parse(zlib.gunzipSync(fs.readFileSync(sf)).toString('utf8')).s); log('курс: з історії каналу', n, 'перельотів'); } } catch (e) { log('курс: історія', e.message); }
+try { const sf = path.join(DIR, 'course-seed.json.gz'); if (fs.existsSync(sf)) { const o = JSON.parse(zlib.gunzipSync(fs.readFileSync(sf)).toString('utf8')); CSEED = { sv: o.sv || '', to: o.to || 0 }; const n = courseAdd(o.s); log('курс: з історії каналу', n, 'перельотів'); } } catch (e) { log('курс: історія', e.message); }
 (async () => { const o = await readCache(CFILE, 120000); courseLoad(o); setTimeout(() => { try { courseCollect(); } catch { } courseTrain(); }, 20000); })().catch(e => log('курс: кеш', e.message));
 setInterval(() => { try { courseCollect(); } catch (e) { log('курс: приклади', e.message); } }, 60000);
-setInterval(() => { if (cDirty) { cDirty = false; writeCache(CFILE, { v: 1, s: CSMP, bad: CBAD, log: CLOG, pend: [...CPEND.values()] }); } }, 10 * 60000);
+setInterval(() => { if (cDirty) { cDirty = false; writeCache(CFILE, { v: 1, sv: CSEED.sv, s: CSMP, bad: CBAD, log: CLOG, pend: [...CPEND.values()] }); } }, 10 * 60000);
 setInterval(() => courseTrain(), 3600e3);   // перевірка щогодини; вчиться лише після 200 нових перельотів
 const courseStat = () => { const m = cModel, st = m && m.stat;
   if (!st) return 'ще не навчалась · ' + Object.keys(CSMP).length + ' перельотів';

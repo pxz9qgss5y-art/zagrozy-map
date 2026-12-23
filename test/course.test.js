@@ -331,3 +331,14 @@ test('старт «від ЛБЗ навпроти: X» мережа бачить
   assert.deepStrictEqual(C.livePrefixes({ a: s, b: { ...s, la: 'іллінка' } }), ['марганецька мтг']);
   C.setStarts({});
 });
+
+test('перерахована історія: кеш за старою історією за той самий час відкидається, новіші перельоти лишаються', () => {
+  const T = require('./harness').load(undefined, { exports: ['CSEED', 'CFILE', 'CACHE_GET'] });
+  const mk = t => ({ ty: 'fpv', h: [[47.55, 34.40, t]], y: [47.57, 34.42, t + 180000], t, la: 'а', lb: 'б', pa: '', ev: '1' });
+  T.CSEED.sv = 'нова'; T.CSEED.to = 2e12;
+  T.CACHE_MERGE[T.CFILE]({ v: 1, s: { стара: mk(1.9e12), свіжа: mk(2.1e12) } });
+  assert.deepStrictEqual(Object.keys(T.CSMP), ['свіжа']);
+  const saved = T.CACHE_GET[T.CFILE](); assert.strictEqual(saved.sv, 'нова');
+  T.CACHE_MERGE[T.CFILE]({ v: 1, sv: 'нова', s: { своя: mk(1.9e12) } });
+  assert.ok(T.CSMP['своя'], 'кеш за тією самою історією не чіпаємо');
+});
