@@ -61,13 +61,14 @@ module.exports = function create(o = {}) {
     if (e.pts && e.pts.length && e.pts[e.pts.length - 1].t > u.t + 30000) return null;   // після невідомого місця канал уже назвав відоме
     const n = NET.chytannia.clean(u.txt); if (n.length < 2 || n.length > 60) return null;
     const r = NET.chytannia.predict(W.chytannia, { n, g: e.type === 'drone' ? 0 : 1, h1: pr ? hromI(pr) : -1, h2: pc ? hromI(pc) : -1, h0: ps[0] ? hromI(ps[0]) : -1, dt: pr ? (u.t - pr.t) / MIN : 0, lat: pr ? pr.lat : null, lon: pr ? pr.lon : null });
+    if (u.far) return { txt: u.txt.slice(0, 60), t: u.t, far: 1 };   // місце відоме, але далеко: громаду не вгадуємо
     return { txt: u.txt.slice(0, 60), t: u.t, ...(r.p >= W.chytannia.th ? { h: P.HR[r.h], p: Math.round(r.p * 100) } : {}) };
   }
   // Додає e.sus / e.hint; points, course, status тощо не чіпає. unresOf(e) → невідомі рядки цілі
   function annotate(evs, unresOf) {
     for (const e of evs) {
       if (e.status === 'ended' || e.video || e.type === 'arty') continue;
-      const un = unresOf ? unresOf(e) : null, l = e.pts && e.pts[e.pts.length - 1], sig = (e.pts || []).length + '|' + (l ? l.t + '|' + l.lat + '|' + l.lon + '|' + l.label : '') + '|' + (e.scatter ? 1 : 0) + '|' + (un ? un.map(u => u.txt + u.t).join() : '');
+      const un = unresOf ? unresOf(e) : null, l = e.pts && e.pts[e.pts.length - 1], sig = (e.pts || []).length + '|' + (l ? l.t + '|' + l.lat + '|' + l.lon + '|' + l.label : '') + '|' + (e.scatter ? 1 : 0) + '|' + (un ? un.map(u => u.txt + u.t + (u.far || '')).join() : '');
       let c = memo.get(e.id);
       if (!c || c.sig !== sig) { c = { sig, sus: null, hint: null };
         if (ok('pomylky') && l && !e.scatter) try { c.sus = sus(e); } catch (x) { log('мережа помилок', x.message); }

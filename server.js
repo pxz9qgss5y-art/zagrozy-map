@@ -5,7 +5,7 @@
 // (раніше номер вписувався вручну й цілий день стояв .39, тож зміни не доходили до людей без ручного перезавантаження).
 // Той самий вміст — та сама версія: звичайний перезапуск сервера нічого не перезавантажує.
 const VERSION = (() => { const base = '2026-12-22'; try { const h = require('crypto').createHash('sha1'), fs0 = require('fs'), p0 = require('path');
-  const files = ['server.js', 'course.js', 'time.js', 'alarms.js', 'prohannia.js', 'prohannia.json', 'local.json', 'channels.json', 'far-cities.json', 'alarm-regions.json', 'public/index.html', 'public/merezhi.js', 'public/vidguk.js', 'public/gl.html', 'public/alarm-geo.json']
+  const files = ['server.js', 'perevirka.js', 'course.js', 'time.js', 'alarms.js', 'prohannia.js', 'prohannia.json', 'local.json', 'channels.json', 'far-cities.json', 'alarm-regions.json', 'public/index.html', 'public/merezhi.js', 'public/vidguk.js', 'public/gl.html', 'public/alarm-geo.json']
     .concat((() => { try { return fs0.readdirSync(p0.join(__dirname, 'nets')).filter(f => /\.(js|json)$/.test(f)).sort().map(f => 'nets/' + f); } catch { return []; } })());
   for (const f of files) { try { h.update(f + '\n'); h.update(fs0.readFileSync(p0.join(__dirname, f))); } catch { } }
   return base + '.' + h.digest('hex').slice(0, 7); } catch { return base; } })();   // видно в /debug, у налаштуваннях карти й у відгуках
@@ -1314,7 +1314,7 @@ const thType = h => { const r = (h.route || []).find(x => x.type); if (r) return
 const thEnd = /впав|сигнал зник|відбій|збит|знищ|завершен/i;
 const thEndL = x => thEnd.test(x) && !CONT.test(norm(x));
 // рядок нитки — місце для підсумку, а не кінець чи напрямок: «Знешкоджено», «Вилетів за межі», «Транзит…» (23.12: «Знешкоджено» було третім у «Найчастіше згадуваних місцях»)
-const isThPlace = x => !!x && !thEnd.test(x) && !END.test(norm(x)) && !/^(транзит|уражен|дорозвід|загроза)/i.test(x);   // «1 збит, 1 продовжує рух» — нитка не завершена
+const isThPlace = x => !!x && !thEnd.test(x) && !END.test(norm(x)) && !/^(транзит|напрямок|уражен|дорозвід|загроза)/i.test(x);   // «1 збит, 1 продовжує рух» — нитка не завершена
 // як саме ціль зникла — для анімації на карті: «down» (знешкоджено — лише перекреслення, без вибуху), «water» (упала у воду — сплеск), «lost» (сигнал зник / відбій)
 const END_DOWN = nre(/збит|сбит|збил|сбил|знищ|уничтож|знешкодж|обезвред|нейтраліз|нейтрализ|подавлен|придушен|заглушен|приземл/);
 const END_WATER = nre(/акватор|водосхов|(?:^| )(?:у|в) вод|(?:^| )(?:у|в) (?:дніпр|днепр|річк|реку|затон|лиман)|кахов/);
@@ -1330,7 +1330,7 @@ function threadEnded(out, now) {
   const th = threatChains(); if (!th.list.length) return;
   const by = new Map();
   for (const o of out) {
-    if (o.status === 'ended' || o.video) continue;
+    if (o.status === 'ended' || o.video || o.led) continue;   // led — основний канал просто зараз тримає про неї окремий допис: вона не завершена й не копія іншої
     const c = th.postMap.get(String(o.id).split('#')[0]); if (!c || !c.id || c.type !== tn(o.type)) continue;
     if (c.end && c.t1 >= o.t - 60000) { o.status = 'ended'; o.closedBy = 'thread'; o.endK = o.endK || c.endK; continue; }
     const key = c.id + '|' + (String(o.id).split('#')[1] || '0');      // окремі цілі в одній нитці (#0, #1…) — не копії одна одної
@@ -2368,7 +2368,8 @@ function transitCourse(e, now = Date.now()) {
   const tw = e.toward, last = e.pts && e.pts[e.pts.length - 1]; if (!tw || !tw.transit || !last || !((tw.far && FAR[tw.far]) || (tw.obl && FARO[tw.obl]))) return null;
   if (tw.t && last.t > tw.t + 60000) return null;
   const c = tw.far && FAR[tw.far] ? FAR[tw.far] : FARO[tw.obl], edge = tw.far && FAR[tw.far] ? edgeOf(last, c) : oblEdge(last, c); if (!edge || km(last, edge) < 0.5) return null;
-  const g = CRS.GROUP(e.type), d = km(last, edge), v = (cModel && cModel.v && cModel.v[g]) || VTRANS[g], t0 = Math.max(tw.t || last.t, last.t), arrive = t0 + d / v * 3600e3;
+  // шахед не швидше 180 км/год, як і на сторінці після останньої точки (середня швидкість «між дописами» завищена: 244)
+  const g = CRS.GROUP(e.type), d = km(last, edge), v = Math.min((cModel && cModel.v && cModel.v[g]) || VTRANS[g], g === 0 ? 180 : Infinity), t0 = Math.max(tw.t || last.t, last.t), arrive = t0 + d / v * 3600e3;
   // після відбою — лише до прильоту на межу; поки загроза активна — до її звичайного кінця (на межі значок уже схований)
   const until = e.status === 'ended' ? arrive + 60000 : Math.max(arrive + 60000, e.exp || 0);
   if (now > until) return null;
@@ -2503,10 +2504,15 @@ let NETS = null; try { NETS = require('./nets')({ hroms: () => HROMS, log }); } 
 const NDAY = /^[^\p{L}\p{N}]*(\d{1,2})[:.](\d{2})(?!\d)\s*[-–—:]?\s*(.*)$/u;
 const lineTime = (p, l) => { const m = l.match(NDAY); return m && +m[1] < 24 && +m[2] < 60 ? { t: itemTime(p.t, +m[1], +m[2]), txt: m[3].trim() } : null; };
 const UNR = new WeakMap();   // невідомі рядки допису — рахуємо раз
+// Невідомі рядки цілі — щоб карта сказала про них, а не мовчала. Сюди ж — місце, яке карта знає, але не показала: туди від попереднього
+// місця не долетіти (часто це інше село з такою ж назвою, «с. Вільне», 23.12). Раніше про такі рядки карта мовчала.
+const dbgLabel = x => x.slice(2).replace(/\s*\([^()]*(\([^()]*\))?[^()]*\)\s*$/, '');
 function netsUnres(e) {
   let best = null; for (const l of e.links || [e.link]) { const p = posts.get(String(l || '').replace('https://t.me/', '')); if (!p || p.tracks.length > 1) continue;
-    let u = UNR.get(p); if (!u) UNR.set(p, u = p.dbg.filter(([, x]) => /^НЕ ЗНАЙДЕНО|^поза районом/.test(x)).map(([r]) => lineTime(p, r)).filter(x => x && x.t > 0 && x.txt).sort((a, b) => a.t - b.t));
-    if (u.length && (!best || u[u.length - 1].t > best[best.length - 1].t)) best = u; }
+    let u = UNR.get(p); if (!u) { const off = new Set(p.dbg.filter(([, x]) => /^(прибрано|сумнівно):/.test(x)).map(([r]) => r));
+      UNR.set(p, u = p.dbg.slice().reverse().map(([r, x]) => /^НЕ ЗНАЙДЕНО|^поза районом/.test(x) ? lineTime(p, r) : /^→ /.test(x) && off.has(dbgLabel(x)) ? { ...lineTime(p, r), far: dbgLabel(x) } : null).filter(x => x && x.t > 0 && x.txt).sort((a, b) => a.t - b.t)); }
+    const v = u.some(x => x.far) ? u.filter(x => !x.far || !(e.pts || []).concat(e.doubt || []).some(q => q.label === x.far)) : u;
+    if (v.length && (!best || v[v.length - 1].t > best[best.length - 1].t)) best = v; }
   return best; }
 function netsCollect() { if (!NETS) return; const times = []; for (const p of posts.values()) if (p.tracks.length) for (const l of p.text.split('\n')) { const x = lineTime(p, l); if (x && x.t > 0) times.push(x.t); }
   NETS.collect(threatChains().list.filter(c => c.pt).map(c => ({ type: c.type, t0: c.t0, lat: c.pt[2], lon: c.pt[3] })), times); }
@@ -2704,6 +2710,8 @@ function videoEvents() {
 const GENERIC_T = new Set(['uav', 'other']);
 const baseL = l => String(l).split(' — ')[0].replace(/ \(або .*$/, '').replace(/ \(громада\)$/, '');
 const sameKind = (a, b) => a === b || GENERIC_T.has(a) || GENERIC_T.has(b);
+const PEREV = (() => { try { return require('./perevirka'); } catch (e) { log('перевіряльник вимкнено:', e.message); return null; } })();
+function channelThreads(now = Date.now()) { if (!PEREV) return null; try { return PEREV.threads([...posts.entries()], now, null, HIST); } catch (e) { return null; } }
 // Кожен допис каналу — окрема загроза (канали пишуть новий допис на кожен дрон, а оновлення — правками того ж допису).
 // Дописи різних каналів зливаються, лише якщо це явно той самий дрон: сумісний тип, час перетинається (±6 хв),
 // є спільне місце, і жодна з загроз не завершилась раніше, ніж почалась інша. Від кожного каналу — максимум один допис у загрозі.
@@ -2711,6 +2719,8 @@ const MAX_ACTIVE = { arty: 30, fpv: 20, mavic: 45, molniya: 40, lancet: 40, orla
 const NTXT = new WeakMap();   // нормалізований текст допису — рахуємо раз, а не щосекунди
 function eventsMerge() {
   const now = Date.now(), W6 = 6 * 60000;
+  // цілі основного каналу: два дописи, що обидва стоять, — дві цілі; їх не зливаємо ніколи, хоч би як були схожі місця й час
+  const TH = channelThreads(now), thr = id => TH ? TH.of.get(String(id).split('#')[0]) : undefined;
   const ev0 = [...posts.values()].flatMap(p => { let nt = NTXT.get(p); if (nt === undefined) NTXT.set(p, nt = norm(p.text || '')); return p.tracks.map(tr => (tr._txt = nt, tr._seen = p.seen || 0, tr)); }).filter(tr => now - tr.t < TTL);
   // пам'ять на один виклик: ті самі підписи й хвилини перераховуються тисячі разів при порівнянні дописів
   const mem = f => { const c = new Map(); return x => { let v = c.get(x); if (v === undefined) { v = f(x); c.set(x, v); } return v; }; };
@@ -2732,7 +2742,7 @@ function eventsMerge() {
   // після появи нового — канал залишив обидва, тобто це дві FPV (23.12: дві FPV з Марганецької МТГ о 15:25 і 15:30; 20–23.12 — ще 16 пар
   // з однаковим стартом, що закінчились по-різному). Зайва ціль на хвилину краща за загублену.
   const GRACE = 90000, fresh = (...xs) => now - Math.max(...xs.map(x => x._seen || 0)) < GRACE;
-  const ev = ev0.filter(a => { if (a.nopos) return true; const b = ev0.find(b => b.src === a.src && b !== a && !b.nopos && pid(b) > pid(a) && sameKind(a.type, b.type) && !endedBefore(a, b) && fresh(a, b) && covered(a, b)); if (b) { uni(a.id, b.id); return false; } return true; });
+  const ev = ev0.filter(a => { if (a.nopos) return true; const b = ev0.find(b => b.src === a.src && b !== a && !b.nopos && pid(b) > pid(a) && sameKind(a.type, b.type) && !endedBefore(a, b) && fresh(a, b) && (thr(a.id) && thr(b.id) ? thr(a.id) === thr(b.id) : covered(a, b))); if (b) { uni(a.id, b.id); return false; } return true; });
   const byRoot = new Map(); for (const t of ev0) { const r = fnd(t.id); if (!byRoot.has(r)) byRoot.set(r, []); byRoot.get(r).push(t.id); }
   const lineage = ids => [...new Set(ids.flatMap(x => byRoot.get(fnd(x)) || [x]))];
   const first = x => x.pts.length ? x.pts[0].t : x.t;
@@ -2754,18 +2764,21 @@ function eventsMerge() {
       const oReal = o.pts.filter(q => !vagueP(q));
       return real.every(p => o.pts.some(q => same(p, q))) || (oReal.length >= 2 && oReal.every(q => e.pts.some(p => same(p, q))));
     })();
-    const cands = out.filter(o => !o.nopos && (fits(o, e) || dupOf(o)) && o.pts.some(p => e.pts.some(q => BL(p.label) === BL(q.label) || km(p, q) < 1.5)));
+    const te = thr(e.id), other = o => te && o._thr && o._thr !== te;
+    const cands = out.filter(o => !o.nopos && !other(o) && (fits(o, e) || dupOf(o)) && o.pts.some(p => e.pts.some(q => BL(p.label) === BL(q.label) || km(p, q) < 1.5)));
     // дзеркальний допис іншого каналу (той самий старт у ту саму хвилину) — до своєї цілі, а не до сусідньої FPV з тих самих місць:
     // канали-дзеркала інколи лишають допис, який основний канал видалив, і тоді наступні дописи «з'їжджали» на ціль раніше (23.12, Покровська СТГ)
     const e0 = e.pts[0], twin = o => { const o0 = o.pts[0]; return o0 && BL(o0.label) === BL(e0.label) && Math.abs(o0.t - e0.t) < 120000; };
     const same = o => o._txts && o._txts.includes(e._txt);   // точна копія тексту — найпевніша ознака дзеркала
-    const score = o => (same(o) ? -2000 : twin(o) ? 0 : 1000) + km(o.pts[o.pts.length - 1], lastE) + Math.abs(o.t - e.t) / 60000;
+    const score = o => (te && o._thr === te ? -4000 : same(o) ? -2000 : twin(o) ? 0 : 1000) + km(o.pts[o.pts.length - 1], lastE) + Math.abs(o.t - e.t) / 60000;
     const m = cands.sort((a, b) => score(a) - score(b))[0];
-    if (!m) { out.push({ ...e, srcs: [e.src], links: [e.link], mem: [e.id], _txts: [e._txt] }); continue; }
-    m.mem.push(e.id); m._txts.push(e._txt); m._seen = Math.max(m._seen || 0, e._seen || 0);
+    if (!m) { out.push({ ...e, srcs: [e.src], links: [e.link], mem: [e.id], _txts: [e._txt], _thr: te }); continue; }
+    m._thr = m._thr || te; m.mem.push(e.id); m._txts.push(e._txt); m._seen = Math.max(m._seen || 0, e._seen || 0);
     if (!m.srcs.includes(e.src)) { m.srcs.push(e.src); m.links.push(e.link); }
     if (GENERIC_T.has(m.type) && !GENERIC_T.has(e.type)) m.type = e.type;          // конкретний тип важливіший
     m.count = Math.max(m.count, e.count);
+    // новіший текст тієї самої цілі каналу з усіма відомими точками — беремо його маршрут цілком, а не добираємо по точці
+    if (te && m._thr === te && e.t >= m.t && e.pts.length > m.pts.length && m.pts.every(p => e.pts.some(q => BL(p.label) === BL(q.label) && Math.abs(p.t - q.t) < 120000))) m.pts = e.pts.slice();
     const lastM = m.pts[m.pts.length - 1];
     const vague = p => ['місто', 'громада', 'водосховище'].includes(p.acc);
     const newer = e.pts.filter(p => p.t > lastM.t && km(p, lastM) > 0.2 && !(vague(p) && m.pts.some(q => km(q, p) < 10)));
@@ -2789,11 +2802,11 @@ function eventsMerge() {
     if (e.t > m.t) { m.t = e.t; m.status = e.status; m.endK = e.endK; } else if (Math.abs(e.t - m.t) < 60000 && e.status === 'ended') { m.status = 'ended'; m.endK = m.endK || e.endK; }
   }
   for (const e of ev.filter(e => e.nopos)) {   // «без точки»: приєднується, лише якщо є рівно одна схожа загроза
-    const c = out.filter(o => fits(o, e));
+    const te = thr(e.id), c = out.filter(o => fits(o, e) && !(te && o._thr && o._thr !== te));   // друга ціль каналу з невідомим місцем не ховається в першій
     if (c.length === 1) { c[0].srcs.push(e.src); c[0].links.push(e.link); continue; }
     out.push({ ...e, srcs: [e.src], links: [e.link] });
   }
-  for (const o of out) { delete o._txt; delete o._txts; delete o._seen; }   // службові поля — не віддаємо в браузер
+  for (const o of out) { delete o._txt; delete o._txts; delete o._seen; if (o._thr) { if (TH.live.has(o._thr)) o.led = TH.live.get(o._thr); delete o._thr; } }   // службові поля — не віддаємо в браузер
   // після склеювання каналів — та сама чистка маршруту, що й для одного допису
   for (const o of out) if (!o.nopos && o.pts.length) {
     let ps = o.pts.slice();
@@ -2824,9 +2837,9 @@ function events() {
   for (const p of posts.values()) { let id = POID.get(p); if (!id) POID.set(p, id = ++poidN); sig += ',' + id; }
   if (sig !== evMemo.sig) evMemo = { sig, out: eventsMerge() };
   const out = evMemo.out.map(o => ({ ...o }));
-  for (const o of out) if (o.status !== 'ended' && now - o.t > (MAX_ACTIVE[o.type] || 30) * 60000) { o.status = 'ended'; o.stale = true; }
+  for (const o of out) if (o.status !== 'ended' && now - Math.max(o.t, o.led || 0) > (MAX_ACTIVE[o.type] || 30) * 60000) { o.status = 'ended'; o.stale = true; }
   try { threadEnded(out, now); } catch (e) { }
-  for (const o of out) if (o.status !== 'ended') o.exp = o.t + (MAX_ACTIVE[o.type] || 30) * 60000;   // коли зникне, якщо канал не напише нового — для картки цілі
+  for (const o of out) { if (o.status !== 'ended') o.exp = Math.max(o.t, o.led || 0) + (MAX_ACTIVE[o.type] || 30) * 60000;   delete o.led; } // коли зникне, якщо канал не напише нового — для картки цілі
   return out.sort((a, b) => b.t - a.t);
 }
 // Миттєві оновлення: сторінки підписуються на потік (Server-Sent Events) і отримують дані одразу, як вони змінились.
@@ -2890,13 +2903,32 @@ function refreshEvents() {
   for (const e of evs) if (e.status !== 'ended' && !e.scatter && !e.nopos && !e.video && (e.type === 'drone' || e.type === 'fpv') && e.pts.length) { const c = courseFor(e); if (c) e.course = c; const tv = e.type === 'fpv' ? timeFor(e) : null; if (tv) e.tv = tv; }
     else if (e.scatter && e.type !== 'arty' && e.status !== 'ended' && !e.nopos && !e.video && e.pts.length) { const c = transitCourse(e); if (c) e.course = c; }   // перелік місць, але канал сам назвав, куди летить
     else if (e.status === 'ended' && e.type !== 'arty' && !e.nopos && e.pts.length) { try { courseCheck(e); } catch { } const c = transitCourse(e); if (c) e.course = { ...c, ended: true }; }   // відбій чи «вилетів за межі району» прийшов раніше, ніж дрон долетів би до міста: значок долітає напівпрозорим, але це вже не загроза   // попередній курс від нейромережі
+  const memOf = new Map(evs.map(e => [e, e.mem]));   // які дописи в якій цілі — для перевіряльника (numberEvents це прибирає)
   try { numberEvents(evs); } catch (e) { log('нумерація', e.message); }
   try { pushCheck(evs); } catch (e) { log('push', e.message); }
   if (NETS) try { NETS.annotate(evs, netsUnres); } catch (e) { log('допоміжні мережі', e.message); }   // лише підказки, після всього іншого
   const s = JSON.stringify(evs);
+  try { kontrol(evs, memOf, s !== evCache); } catch (e) { log('перевіряльник', e.message); }
   if (s === evCache) return;
   evCache = s; evVer++;
   for (const res of streams) sseWrite(res, `event: events\ndata: ${s}\n\n`);
+}
+// ---------- Перевіряльник: готову карту звіряє з сирим текстом каналу. Нічого не малює й не ховає, лише записує розбіжності (/debug, /api/perevirka) ----------
+let KON = null, konJ = null, konAt = 0, konMs = 0;
+function kontrol(evs, memOf, changed, now = Date.now()) {
+  if (!PEREV || KON === false || now - konAt < (changed ? 1000 : 5000)) return; konAt = now;
+  if (!KON) { let html = ''; try { html = fs.readFileSync(path.join(DIR, 'public/index.html'), 'utf8'); } catch { } KON = PEREV.create({ html, alias: { ...(loc.aliases || {}), ...(USER.aliases || {}) }, log }); konJ = PEREV.journal(); }
+  const t0 = process.hrtime.bigint(), near = [...posts.entries()].filter(([, p]) => now - p.t < 3 * 3600e3).map(([key, p]) => ({ key, ch: p.ch, id: +key.split('/')[1] || 0, t: p.t, seen: p.seen || p.t, text: p.text, dbg: p.dbg }));
+  const th = threatChains(), names = new Set(); for (const c of th.list) if (now - c.t1 < 3 * 3600e3) for (const x of c.lines) { const n = x.replace(/^\d{1,2}:\d\d\s*/, ''); if (isThPlace(n)) names.add(n); }   // що потрапляє в «Найчастіше згадувані місця»
+  konJ.note(KON.check({ now, evs: evs.map(e => ({ ...e, mem: memOf.get(e) })), posts: near, rowTime: (hm, t) => itemTime(t, +hm.slice(0, 2), +hm.slice(3, 5)), main: th.prim || undefined, names,
+    pending: (p, x) => (p.dbg || []).some(d => d[0].includes(x) && /^шукаю/.test(d[1])) }), now);   // назву ще шукають у базі
+  konMs = Number(process.hrtime.bigint() - t0) / 1e6;
+}
+const konState = () => konJ ? { ...konJ.state(), ms: +konMs.toFixed(1) } : { off: true };
+function konHtml() {
+  const s = konState(); if (s.off) return '<p>Перевіряльник: ще не запускався</p>'; const T = PEREV.TITLE, hm = t => new Date(t).toLocaleTimeString('uk-UA', { timeZone: TZ, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const row = x => `<div class="l"><span>${hm(x.t0)} · ${esc(T[x.code] || x.code)}${x.num ? ' · №' + x.num : ''}</span><span>${esc(x.why)} · тривало ${Math.round((x.t1 - x.t0) / 1000)} с</span></div>`;
+  return `<div class="p" id="perevirka"><b>Перевіряльник</b>: карта ${s.now.length ? '<span class="bad">розходиться з каналом: ' + s.now.length + '</span>' : '<span style="color:#3ddc84">збігається з каналом</span>'} · перевірок ${s.runs}, остання о ${hm(s.last)} (${s.ms} мс)${s.log.length ? '<br>Від запуску: ' + Object.entries(s.n).map(([k, v]) => esc(T[k] || k) + ' ' + v).join(', ') + s.log.slice(0, 25).map(row).join('') : '<br>Від запуску помилок не знайдено.'}</div>`;
 }
 bump = refreshEvents;
 setInterval(refreshEvents, 1000);
@@ -2964,6 +2996,7 @@ function debugPage() {
 <p>Додаткові бази: GeoNames ${xInfo.geonames ? xInfo.geonames.places + ' н.п., ' + xInfo.geonames.pois + " об'єктів" : '—'}${xInfo.err.geonames ? ' <span class="bad">(' + esc(xInfo.err.geonames) + ')</span>' : ''} · Wikidata ${xInfo.wikidata ? xInfo.wikidata.places + ' н.п., ' + xInfo.wikidata.pois + " об'єктів" : '—'}${xInfo.err.wikidata ? ' <span class="bad">(' + esc(xInfo.err.wikidata) + ')</span>' : ''}</p>
 <p>Навчання: ${Object.keys(LEARN.names).length} підтверджених назв · ${Object.values(LEARN.trans).reduce((a, t) => a + Object.keys(t).length, 0)} переходів · ${Object.keys(LEARN.auto || {}).length} автоточок</p>
 <p>Нейромережа курсу: ${esc(courseStat())}</p>
+${konHtml()}
 <p>Сповіщення: ${Object.keys(SUBS).length} підписок, надіслано ${pushStat.sent}${pushStat.err ? ' · <span class="bad">' + esc(pushStat.err) + '</span>' : ''}</p>
 <p>Карта Visicom: ${!VKEY ? 'ключ не додано (VISICOM_KEY)' : vtStat.ok === false ? '<span class="bad">ключ не має доступу до «Visicom Tiles» (' + esc(vtStat.err) + ')</span>' : vtStat.n ? 'працює, тайлів ' + vtStat.n : 'ще не завантажувалась'}${vtStat.err && vtStat.ok !== false ? ' · ' + esc(vtStat.err) : ''}</p>
 <p>Офіційні тривоги: ${ALM.ok() ? esc(ALM.stat()) : '<span class="bad">' + esc(ALM.stat()) + '</span>'}</p>
@@ -3082,6 +3115,7 @@ const HANDLE = (req, res) => {
   if (p === '/unknown.xlsx') { const b = buildXlsx(); res.writeHead(200, { 'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'content-disposition': "attachment; filename*=UTF-8''" + encodeURIComponent('Невідомі місця ' + new Date().toISOString().slice(0, 10) + '.xlsx'), 'cache-control': 'no-store' }); return res.end(b); }
   if (p === '/nejronka') { handleNejronka(req, res, u); return; }
   if (p === '/api/nejronka') return json({ stat: cModel && cModel.stat, trustG: cModel && cModel.trustG, lo: CRS.pctRule(cModel), live: courseLive(), hist: CHIST, log: CLOG.slice(0, 100), n: Object.keys(CSMP).length, bad: Object.keys(CBAD).length });
+  if (p === '/api/perevirka') return json(konState());
   if (p === '/api/merezhi') return json(NETS ? { ...NETS.state(), on: NETS.on, ...(u.searchParams.has('stat') ? { stats: NETS.stats() } : {}) } : { off: true });
   if (p === '/merezhi') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); return res.end(NETS ? require('./nets/storinka')(NETS.stats()) : 'вимкнено'); }
   if (p === '/debug') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); return res.end(debugPage()); }
