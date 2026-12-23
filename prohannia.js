@@ -1,0 +1,52 @@
+'use strict';
+// Прохання оцінити карту (налаштування — prohannia.json). Воно ніколи не важливіше за загрозу:
+//  · поки біля людини є активна ціль або щойно була, прохання чекає; де людина — не знаємо, тож без її місць чекаємо тиші в усьому районі;
+//  · так само чекаємо під час повітряної тривоги в районі та коли канали не читаються (тоді ми не знаємо, чи є загрози);
+//  · сповіщення — лише вдень, без звуку там, де система це дозволяє, одне на людину за весь час прохання.
+const HOUR = 3600e3, NEAR_KM = 15, CALM = 2 * 60000;
+const TEXT = { title: 'Не тривога: як вам карта загроз?', body: 'Оцініть анонімно, чи зрозуміло вона показує загрози. Це займе хвилину.' };
+const R = Math.PI / 180, km = (a, b) => 6371 * Math.hypot((b.lon - a.lon) * R * Math.cos((a.lat + b.lat) / 2 * R), (b.lat - a.lat) * R);
+
+// чи тихо біля цих місць; місць немає — чи тихо в усьому районі
+function calm(evs, places, now) {
+  for (const e of evs) {
+    if (e.status === 'ended' && now - e.t > CALM) continue;
+    const pts = e.pts || [], last = pts[pts.length - 1];
+    if (!last || e.nopos || !places || !places.length) return false;   // де ця загроза чи де людина — невідомо
+    if (places.some(p => km(last, p) <= Math.max(NEAR_KM, 2 * (p.r || 0)))) return false;
+  }
+  return true;
+}
+const inQuiet = (q, h) => !!(q && q.on) && (q.from > q.to ? h >= q.from || h < q.to : h >= q.from && h < q.to);
+
+// deps: conf — prohannia.json; events(), subs(), send(id, msg), healthy(), airAlert(), hour() — година в Києві; load(), save(st) — кому вже надіслано
+function create({ conf, events, subs, send, healthy, airAlert, hour, load, save, log = () => { } }) {
+  const c = conf || {}, from = Date.parse(c.from), until = from + (+c.hours || 48) * HOUR;
+  const live = now => c.on === true && !!c.id && now >= from && now < until;   // без дати from порівняння завжди хибне — прохання не почнеться
+  let st = null, busy = false;
+  const hold = () => !healthy() || airAlert();
+  return {
+    live, stat: () => ({ on: c.on === true, sent: st ? Object.keys(st.done).length : 0 }),
+    // те, що бачить сторінка: null — просити не час
+    view: (now = Date.now()) => live(now) && !hold() ? { id: String(c.id), until, push: c.push === true, ...TEXT } : null,
+    async tick(now = Date.now()) {
+      if (busy || !live(now) || c.push !== true || hold()) return 0;
+      const h = hour(now); if (h < 10 || h >= 20) return 0;
+      busy = true; let n = 0;
+      try {
+        if (!st) { const o = await load(); if (o === undefined) return 0;   // ще не знаємо, кому вже надсилали, — краще зачекати, ніж надіслати двічі
+          st = o && o.id === c.id && o.done ? o : { id: c.id, done: {} }; }
+        for (const [id, s] of Object.entries(subs())) {
+          const p = s.prefs || {};
+          if (st.done[id] || (s.at0 || 0) > from || inQuiet(p.quiet, h)) continue;
+          if (hold() || !calm(events(), p.all ? null : p.places, Date.now() > now ? Date.now() : now)) continue;   // перевіряємо перед кожним: поки надсилаємо, загроза могла з'явитися
+          st.done[id] = 1; n++;   // позначаємо до надсилання: збій не дасть другого сповіщення
+          await send(id, { ...TEXT, tag: 'prohannia-' + c.id, url: '/?vidguk=1', quiet: true });
+        }
+        if (n) { log('прохання оцінити карту: надіслано ' + n); await save(st); }
+      } finally { busy = false; }
+      return n;
+    },
+  };
+}
+module.exports = { create, calm, inQuiet, TEXT };

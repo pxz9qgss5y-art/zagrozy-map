@@ -257,7 +257,7 @@ body.lab-s .lab{font-size:10px!important}body.lab-l .lab{font-size:14px!importan
 #tlR{width:100%;accent-color:#ffb020;height:34px}
 body.replay.sh-peek #sheet{transform:translateY(100%)!important}   /* на таймлайні згорнутий список ховаємо — його місце займає таймлайн */
 body.replay:not(.sh-peek) #tl{display:none!important}   /* відкрили список у минулому — таймлайн повернеться, коли згорнете список */
-body.replay #pushCard{display:none!important}body.replay .mk .rim,body.replay .mk .agep,body.replay .lage{display:none}
+body.replay #pushCard,body.replay #askCard{display:none!important}body.replay .mk .rim,body.replay .mk .agep,body.replay .lage{display:none}
 .mdl{position:fixed;inset:0;z-index:1006;display:none;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.45)}.mdl.show{display:flex}
 .mdl>div{width:100%;max-width:520px;max-height:82vh;overflow:auto;background:#12151e;border:1px solid var(--line2);border-radius:20px 20px 0 0;padding:16px 16px calc(var(--bot) + 16px);color:#fff}
 .mdl h3{margin:0 0 6px;font-size:19px}.mdl .x{float:right;border:0;background:rgba(255,255,255,.1);color:#fff;width:32px;height:32px;border-radius:50%}
@@ -585,7 +585,7 @@ a.lnk{color:#aab6ff;text-decoration:none}
 .me::after{content:"";position:absolute;inset:-10px;border-radius:50%;background:rgba(61,139,255,.25);animation:ring 2.2s infinite;z-index:-1}
 
 /* ---------- Сповіщення ---------- */
-#toast{position:fixed;left:10px;right:10px;top:calc(var(--top) + 8px);z-index:3000;border-radius:20px;padding:12px 14px;display:flex;gap:12px;align-items:center;
+#toast{position:fixed;left:10px;right:10px;top:calc(var(--top) + 8px);z-index:4100;border-radius:20px;padding:12px 14px;display:flex;gap:12px;align-items:center;
  transform:translateY(-170%) scale(.96);transition:transform .65s var(--spring);background:var(--p2);-webkit-backdrop-filter:blur(26px);backdrop-filter:blur(26px);
  border:1px solid var(--line2);box-shadow:0 14px 44px rgba(0,0,0,.55)}
 #toast.show{transform:none}
@@ -595,15 +595,18 @@ a.lnk{color:#aab6ff;text-decoration:none}
 .fbh{display:flex;align-items:center;justify-content:space-between}.fbh b{font-size:17px}
 .fbc{width:32px;height:32px;border-radius:16px;background:rgba(255,255,255,.08)}
 .fbk{align-self:stretch}.fbk button{flex:1;padding:8px 4px}
-#fbT,#fbC{width:100%;border-radius:14px;border:1px solid var(--line2);background:rgba(255,255,255,.05);color:var(--tx);font:inherit;font-size:16px;padding:11px 12px;user-select:text;-webkit-user-select:text}
+#fbT{width:100%;border-radius:14px;border:1px solid var(--line2);background:rgba(255,255,255,.05);color:var(--tx);font:inherit;font-size:16px;padding:11px 12px;user-select:text;-webkit-user-select:text}
 #fbT{min-height:130px;resize:vertical}
 .fbs{height:48px;border-radius:14px;background:#6d7bff;color:#fff;font-weight:750}
 .fbs:disabled{opacity:.5}
+.fbm{display:none;gap:8px}.fbm button{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 4px;border-radius:14px;border:1px solid var(--line2);background:rgba(255,255,255,.05);color:var(--tx);font:inherit;font-size:13px;font-weight:650}.fbm i{font-style:normal;font-size:28px;line-height:1}
+.fbm button.on{border-color:#6d7bff;background:rgba(109,123,255,.28)}.fbq{display:none;font-size:15px}#fb.ask .fbm{display:flex}#fb.ask .fbq{display:block}#fb.ask .fbk{display:none}#fb.ask #fbT{min-height:84px}
 .fbx small{color:var(--mu);font-size:11.5px;text-align:center}
 .fbb{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:12px;margin:6px 0 4px;border-radius:16px;border:1px dashed var(--line2);color:#aab6ff;font-weight:650;font-size:14px}
 .pcard{position:relative;margin:2px 12px 8px;padding:11px 44px 11px 13px;border-radius:16px;background:rgba(125,92,255,.12);border:1px solid rgba(125,92,255,.35);font-size:13px;color:#cfd2e0;line-height:1.4}
 .pcard b{color:#fff}.pcard>b:first-child{display:block;font-size:14px;margin-bottom:2px}
 .pcard .pcOn{display:block;margin-top:8px;padding:8px 12px;border-radius:11px;background:#7d5cff;color:#fff;font-weight:700;font-size:13.5px}
+#askCard:not(:empty)+#pushCard{display:none!important}.askb{display:flex;gap:8px;align-items:center}.askb .askN{margin-top:8px;padding:8px 12px;border-radius:11px;background:rgba(255,255,255,.08);color:#cfd2e0;font:inherit;font-size:13.5px}
 .pcard .pcX{position:absolute;right:8px;top:8px;width:28px;height:28px;border-radius:14px;background:rgba(255,255,255,.08);color:#cfd2e0}
 #toast>span:nth-child(2){flex:1;min-width:0}
 #toast .tx{flex:none;width:34px;height:34px;border-radius:17px;display:grid;place-items:center;background:rgba(255,255,255,.08);color:#cfd2e0;font-size:15px;margin-left:2px}
@@ -676,6 +679,7 @@ body.night{--night:1}
   <div class="view" id="vList">
    <div class="head"><div class="big"><span class="n num" id="cnt">0</span><span class="t" id="cntT">загроз зараз</span></div>
     <div class="tabs" id="tabs"><span class="ind"></span><button data-t="now" class="on">Зараз</button><button data-t="log">Хроніка</button><button data-t="sum">Огляд</button></div></div>
+   <div id="askCard"></div>
    <div id="pushCard"></div>
    <div class="scroll" id="list"><div class="skel"></div><div class="skel" style="opacity:.6"></div><div class="skel" style="opacity:.3"></div></div>
   </div>
@@ -711,12 +715,13 @@ body.night{--night:1}
 <button id="northBtn" aria-label="На північ"><svg viewBox="0 0 24 24"><path d="M12 3l4 9h-8z" fill="#ff5a5f"/><path d="M12 21l-4-9h8z" fill="#c9cfdb"/></svg></button>
 <div id="qc" role="dialog" aria-label="Ціль"></div>
 <div id="fb" aria-hidden="true"><div class="fbx glass">
- <div class="fbh"><b>Відгук або пропозиція</b><button class="fbc" aria-label="Закрити">✕</button></div>
+ <div class="fbh"><b id="fbH">Відгук або пропозиція</b><button class="fbc" aria-label="Закрити">✕</button></div>
  <div class="seg fbk"><button data-k="bug">🐞 Помилка</button><button data-k="idea" class="on">💡 Пропозиція</button><button data-k="other">💬 Інше</button></div>
- <textarea id="fbT" maxlength="2000" placeholder="Що не так або що покращити? Якщо помилка — що ви робили і що побачили."></textarea>
- <input id="fbC" maxlength="120" placeholder="Як з вами зв'язатись (необов'язково): @телеграм">
+ <div class="fbq">Чи зрозуміло карта показує загрози?</div>
+ <div class="fbm"><button data-m="3" aria-pressed="false"><i>🙂</i>Зрозуміло</button><button data-m="2" aria-pressed="false"><i>😐</i>Не завжди</button><button data-m="1" aria-pressed="false"><i>🙁</i>Незрозуміло</button></div>
+ <textarea id="fbT" maxlength="2000"></textarea>
  <button class="fbs" id="fbS">Надіслати</button>
- <small>Ваше місцезнаходження не надсилається. Додається лише версія карти й тип телефона.</small>
+ <small>Анонімно: ім’я, місце й адреса в інтернеті до відгуку не додаються. Ми бачимо лише ваші слова, час, версію карти й тип пристрою. Не пишіть імен, позицій і номерів.</small>
 </div></div>
 
 <script>
@@ -1530,17 +1535,22 @@ function card(e,i,isNew){
 let listHtml='',listTab='';
 function setList(list,h){if(h===listHtml&&P.tab===listTab)return false;list.classList.toggle('calm',P.tab===listTab&&listHtml!=='');listHtml=h;listTab=P.tab;list.innerHTML=h;return true}
 const FBB='<button class="fbb fbOpen">💬 Бета-тест: залишити відгук чи пропозицію</button>';
-function bindFb(){document.querySelectorAll('.fbOpen').forEach(b=>b.onclick=openFb)}
-let fbKind='idea';
-function openFb(){const f=$('#fb');f.classList.add('show');f.setAttribute('aria-hidden','false');setTimeout(()=>$('#fbT').focus(),250)}
+function bindFb(){document.querySelectorAll('.fbOpen').forEach(b=>b.onclick=()=>openFb())}
+let fbKind='idea',fbMark=0;
+const fbMarkSet=m=>{fbMark=m;document.querySelectorAll('#fb .fbm button').forEach(b=>{const on=+b.dataset.m===m;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)})};
+// ask===true — коротка форма прохання «Як вам карта?» (оцінка, слова необов'язкові); інакше — звичайний відгук
+function openFb(ask){const f=$('#fb');ask=ask===true;f.classList.toggle('ask',ask);fbMarkSet(0);$('#fbH').textContent=ask?'Як вам карта?':'Відгук або пропозиція';
+ $('#fbT').placeholder=ask?'Що покращити у відображенні? (необов’язково)':'Що не так або що покращити? Якщо помилка — що ви робили і що побачили.';
+ f.classList.add('show');f.setAttribute('aria-hidden','false');if(!ask)setTimeout(()=>$('#fbT').focus(),250)}
 function closeFb(){const f=$('#fb');f.classList.remove('show');f.setAttribute('aria-hidden','true')}
 (function(){const f=$('#fb');f.onclick=e=>{if(e.target===f)closeFb()};$('#fb .fbc').onclick=closeFb;
  f.querySelectorAll('.fbk button').forEach(b=>b.onclick=()=>{fbKind=b.dataset.k;f.querySelectorAll('.fbk button').forEach(x=>x.classList.toggle('on',x===b))});
- $('#fbS').onclick=async()=>{const t=$('#fbT').value.trim(),btn=$('#fbS');if(t.length<3){tip('Напишіть хоча б кілька слів');return}
+ f.querySelectorAll('.fbm button').forEach(b=>b.onclick=()=>fbMarkSet(+b.dataset.m));
+ $('#fbS').onclick=async()=>{const ask=f.classList.contains('ask'),t=$('#fbT').value.trim(),btn=$('#fbS');if(ask?!fbMark:t.length<3){tip(ask?'Виберіть одну з трьох оцінок':'Напишіть хоча б кілька слів');return}
   btn.disabled=true;btn.textContent='Надсилаю…';
-  try{const ua=navigator.userAgent,dev=(/iPhone|iPad/.test(ua)?'iPhone':/Android/.test(ua)?'Android':'комп’ютер')+(standalone()?' · з початкового екрана':'');
-   const r=await(await fetch('api/feedback',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({text:t,kind:fbKind,contact:$('#fbC').value.trim(),ver:$('#verS')?$('#verS').textContent:'',dev})})).json();
-   if(r.ok){$('#fbT').value='';closeFb();tip('Дякуємо! Відгук №'+r.n+' надіслано')}else tip(r.err||'Не вдалося надіслати')}
+  try{const ua=navigator.userAgent,dev=/iPhone|iPad/.test(ua)?'iPhone':/Android/.test(ua)?'Android':'комп’ютер';
+   const r=await(await fetch('api/feedback',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({text:t,...(ask?{mark:fbMark}:{kind:fbKind}),ver:$('#verS')?$('#verS').textContent:'',dev})})).json();
+   if(r.ok){$('#fbT').value='';closeFb();tip('Дякуємо! Відгук надіслано анонімно');if(ask)try{askDone()}catch{}}else tip(r.err||'Не вдалося надіслати')}
   catch{tip('Немає зв’язку — спробуйте ще раз')}
   btn.disabled=false;btn.textContent='Надіслати'}})();
 function drawList(){
@@ -1872,7 +1882,7 @@ function alerts(src,live){src=src||data;
  if(seen)for(const e of src){if(e.status==='ended'||P.on[e.type]===false)continue;
   const prevN=seen.get(e.id),last=e.pts[e.pts.length-1],isNew=prevN==null,moved=prevN!=null&&e.pts.length>prevN;
   const close=!!last&&((me&&km(me,last)<=3)||P.places.some(pl=>km(pl,last)<=(pl.r||3)));
-  if(isNew||(moved&&close)){toast(e,(isNew?'Нова загроза':'Рух')+(live?' · наживо':''));if(P.sound)beep(close?3:1);if(P.vib)try{navigator.vibrate&&navigator.vibrate(close?[300,120,300,120,300]:[220,110,220])}catch{};break}}
+  if(isNew||(moved&&close)){try{askHide()}catch{}if(close)closeFb();toast(e,(isNew?'Нова загроза':'Рух')+(live?' · наживо':''));if(P.sound)beep(close?3:1);if(P.vib)try{navigator.vibrate&&navigator.vibrate(close?[300,120,300,120,300]:[220,110,220])}catch{};break}}
  seen=cur;
 }
 
@@ -2498,5 +2508,5 @@ loadAreas();loadPlaces();setInterval(loadPlaces,30*60000);
 chips();setSheet('peek',false);drawPlaces();setTimeout(pushSync,4000);
 connect();status();setInterval(status,15000);setTimeout(pushCard,1500);document.addEventListener('visibilitychange',()=>{if(!document.hidden)pushCard()});setTimeout(()=>{if(!lastOk){hideSplash();banner('Сервер прокидається (до хвилини)…',true)}},6000);setInterval(()=>{drawAll();if(view==='det'&&sel)openDetail(sel,true)},30000);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
-</script><script src="merezhi.js" defer></script><script>['#views','#sheet'].forEach(q=>{const el=document.querySelector(q);if(el)el.addEventListener('scroll',()=>{if(el.scrollLeft)el.scrollLeft=0},{passive:true})})</script>
+</script><script src="merezhi.js" defer></script><script src="vidguk.js" defer></script><script>['#views','#sheet'].forEach(q=>{const el=document.querySelector(q);if(el)el.addEventListener('scroll',()=>{if(el.scrollLeft)el.scrollLeft=0},{passive:true})})</script>
 </body></html>
