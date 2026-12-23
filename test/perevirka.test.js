@@ -8,7 +8,7 @@ class FakeDate extends Date { constructor(...a) { if (a.length) super(...a); els
 const GZ = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'gz-margantsi.json'), 'utf8'));
 const HTML = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
 const K = (h, m, s = 0) => Date.UTC(2026, 11, 23, h - 2, m, s);
-const mk = () => { const T = load(undefined, { Date: FakeDate, exports: ['ingest', 'compile', 'events', 'refreshEvents', 'posts', 'transitCourse', 'konState', 'isThPlace', 'netsUnres'] }); T.compile({ admins: [], ...GZ }); return T; };
+const mk = () => { const T = load(undefined, { Date: FakeDate, exports: ['ingest', 'compile', 'events', 'refreshEvents', 'posts', 'transitCourse', 'konState', 'isThPlace', 'netsUnres', 'konTell', 'FEED'] }); T.compile({ admins: [], ...GZ }); return T; };
 const S = (T, id, h, m, s, text, ch = 'ShoKudaNik') => { clock.t = K(h, m, s) + 2000; T.ingest(ch, id, K(h, m, s), text, 'api'); };
 const act = T => T.events().filter(e => e.status !== 'ended' && ['fpv', 'drone'].includes(e.type));
 const has = (e, id) => (e.mem || []).some(x => x.startsWith('ShoKudaNik/' + id + '#'));
@@ -117,4 +117,11 @@ test('на сервері: перевіряльник працює після к
   for (let i = 1; i < 12; i++) { clock.t = K(12, 5) + 2000 + i * 6000; T.refreshEvents(); }
   const s = T.konState(); assert.ok(s.runs >= 10); assert.deepStrictEqual([...s.log].map(x => x.code + ' ' + x.why), []);
   const c = T.transitCourse({ type: 'drone', status: 'active', pts: [Q('Мирове', 47.62, 34.70, 12, 5)], toward: { transit: true, far: 'zp', label: 'Запоріжжя', t: K(12, 6) } }, K(12, 7)); if (c) assert.ok(c.v <= 180);
+});
+
+test('повідомлення власнику: вимкнені, поки він не вибрав; увімкнені — один вид помилки не частіше разу на годину', () => {
+  const T = mk(), x = { code: 'zlyto', sev: 3, id: 'ShoKudaNik/1#0', why: 'дві загрози каналу злито в одну ціль', t0: K(12, 0) };
+  T.konTell([x], K(12, 1)); assert.strictEqual(T.FEED.queue.length, 0);
+  T.konTell([x], K(12, 1), true); T.konTell([x], K(12, 30), true); assert.strictEqual(T.FEED.queue.length, 1); T.konTell([x], K(13, 2), true); assert.strictEqual(T.FEED.queue.length, 2);
+  T.konTell([{ ...x, code: 'zlyto0', sev: 1 }], K(13, 3), true); assert.strictEqual(T.FEED.queue.length, 2); assert.ok(/t\.me\/ShoKudaNik\/1$/.test(T.FEED.queue[0].msg));
 });

@@ -5,7 +5,7 @@
 // (раніше номер вписувався вручну й цілий день стояв .39, тож зміни не доходили до людей без ручного перезавантаження).
 // Той самий вміст — та сама версія: звичайний перезапуск сервера нічого не перезавантажує.
 const VERSION = (() => { const base = '2026-12-22'; try { const h = require('crypto').createHash('sha1'), fs0 = require('fs'), p0 = require('path');
-  const files = ['server.js', 'perevirka.js', 'course.js', 'time.js', 'alarms.js', 'prohannia.js', 'prohannia.json', 'local.json', 'channels.json', 'far-cities.json', 'alarm-regions.json', 'public/index.html', 'public/merezhi.js', 'public/vidguk.js', 'public/gl.html', 'public/alarm-geo.json']
+  const files = ['server.js', 'perevirka.js', 'perevirka.json', 'course.js', 'time.js', 'alarms.js', 'prohannia.js', 'prohannia.json', 'local.json', 'channels.json', 'far-cities.json', 'alarm-regions.json', 'public/index.html', 'public/merezhi.js', 'public/vidguk.js', 'public/gl.html', 'public/alarm-geo.json']
     .concat((() => { try { return fs0.readdirSync(p0.join(__dirname, 'nets')).filter(f => /\.(js|json)$/.test(f)).sort().map(f => 'nets/' + f); } catch { return []; } })());
   for (const f of files) { try { h.update(f + '\n'); h.update(fs0.readFileSync(p0.join(__dirname, f))); } catch { } }
   return base + '.' + h.digest('hex').slice(0, 7); } catch { return base; } })();   // видно в /debug, у налаштуваннях карти й у відгуках
@@ -2920,9 +2920,17 @@ function kontrol(evs, memOf, changed, now = Date.now()) {
   if (!KON) { let html = ''; try { html = fs.readFileSync(path.join(DIR, 'public/index.html'), 'utf8'); } catch { } KON = PEREV.create({ html, alias: { ...(loc.aliases || {}), ...(USER.aliases || {}) }, log }); konJ = PEREV.journal(); }
   const t0 = process.hrtime.bigint(), near = [...posts.entries()].filter(([, p]) => now - p.t < 3 * 3600e3).map(([key, p]) => ({ key, ch: p.ch, id: +key.split('/')[1] || 0, t: p.t, seen: p.seen || p.t, text: p.text, dbg: p.dbg }));
   const th = threatChains(), names = new Set(); for (const c of th.list) if (now - c.t1 < 3 * 3600e3) for (const x of c.lines) { const n = x.replace(/^\d{1,2}:\d\d\s*/, ''); if (isThPlace(n)) names.add(n); }   // що потрапляє в «Найчастіше згадувані місця»
-  konJ.note(KON.check({ now, evs: evs.map(e => ({ ...e, mem: memOf.get(e) })), posts: near, rowTime: (hm, t) => itemTime(t, +hm.slice(0, 2), +hm.slice(3, 5)), main: th.prim || undefined, names,
+  const fresh = konJ.note(KON.check({ now, evs: evs.map(e => ({ ...e, mem: memOf.get(e) })), posts: near, rowTime: (hm, t) => itemTime(t, +hm.slice(0, 2), +hm.slice(3, 5)), main: th.prim || undefined, names,
     pending: (p, x) => (p.dbg || []).some(d => d[0].includes(x) && /^шукаю/.test(d[1])) }), now);   // назву ще шукають у базі
+  konTell(fresh, now);
   konMs = Number(process.hrtime.bigint() - t0) / 1e6;
+}
+// Повідомити власника в його «Збережені» (лише йому, лише якщо в perevirka.json telegram: true): один вид помилки — не частіше разу на годину, до 8 на добу
+const KON_TG = (() => { try { return require('./perevirka.json').telegram === true; } catch { return false; } })(), konSent = [];
+function konTell(list, now, on = KON_TG) {
+  if (!on) return; while (konSent.length && now - konSent[0].t > 24 * 3600e3) konSent.shift();
+  for (const x of list) { if (x.sev < 2 || konSent.length >= 8 || konSent.some(s => s.code === x.code && now - s.t < 3600e3)) continue; konSent.push({ code: x.code, t: now });
+    FEED.queue.push({ msg: `#перевірка_карти · ${PEREV.TITLE[x.code] || x.code}${x.num ? ' · №' + x.num : ''}\n${new Date(x.t0).toLocaleString('uk-UA', { timeZone: TZ })}\n\n${x.why}\n${String(x.id || '').includes('/') ? 'Допис: t.me/' + String(x.id).split('#')[0] : ''}`.trim() }); feedDirty = true; }
 }
 const konState = () => konJ ? { ...konJ.state(), ms: +konMs.toFixed(1) } : { off: true };
 function konHtml() {
