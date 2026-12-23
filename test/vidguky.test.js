@@ -56,6 +56,14 @@ test('одне сповіщення на людину, і після перез�
   const b = ask({ st: saved[0] }); await b.A.tick(T0 + 3 * MIN); assert.strictEqual(b.sent.length, 0);
   const c = ask({ st: undefined }); c.d.st = undefined; await c.A.tick(T0 + MIN); assert.strictEqual(c.sent.length, 0, 'невідомо, кому вже надсилали, — чекаємо');
 });
+test('повторне надсилання: ще раз кожному, раз, і тим, хто підписався між надсиланнями; картка та сама', async () => {
+  const again = new Date(T0 + 60 * MIN).toISOString(), subs = { a: { at0: 1, prefs: { places: [HOME] } }, b: { at0: T0 + 30 * MIN, prefs: { places: [HOME] } }, c: { at0: T0 + 61 * MIN, prefs: { places: [HOME] } } };
+  const x = ask({ conf: { ...CONF, again }, subs, st: { id: 'x', done: { a: 1 } } });
+  await x.A.tick(T0 + 59 * MIN); assert.strictEqual(x.sent.length, 0, 'ще не час');
+  await x.A.tick(T0 + 62 * MIN); await x.A.tick(T0 + 63 * MIN); assert.deepStrictEqual(x.sent.map(s => s[0]), ['a', 'b']); assert.strictEqual(x.A.stat().wait.later, 1);
+  assert.strictEqual(x.A.view(T0 + 62 * MIN).id, 'x', 'хто вже відповів на картку, не бачить її вдруге');
+  const y = ask({ conf: { ...CONF, again }, subs, st: x.saved[0] }); await y.A.tick(T0 + 64 * MIN); assert.strictEqual(y.sent.length, 0, 'після перезапуску не втретє');
+});
 test('загроза поруч, тривога, мовчазні канали, ніч — прохання чекає', async () => {
   for (const [why, o] of Object.entries({
     'ціль поруч': { evs: [ev(NEAR)] }, 'щойно завершена': { evs: [ev(NEAR, { status: 'ended' })] }, 'місце невідоме': { evs: [ev(null, { nopos: true })] },
