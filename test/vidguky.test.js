@@ -52,18 +52,21 @@ test('вимкнене прохання мовчить; увімкнене в р
 });
 test('одне сповіщення на людину, і після перезапуску не вдруге', async () => {
   const { A, sent, saved } = ask(); await A.tick(T0 + MIN); await A.tick(T0 + 2 * MIN); assert.strictEqual(sent.length, 1);
-  assert.match(sent[0][1].title, /^Не тривога/); assert.ok(sent[0][1].quiet && !sent[0][1].urgent);
+  assert.doesNotMatch(sent[0][1].title + sent[0][1].body, /тривог|відбій|безпечн/i, 'під час тривоги не схоже на відбій'); assert.ok(sent[0][1].quiet && !sent[0][1].urgent);
   const b = ask({ st: saved[0] }); await b.A.tick(T0 + 3 * MIN); assert.strictEqual(b.sent.length, 0);
   const c = ask({ st: undefined }); c.d.st = undefined; await c.A.tick(T0 + MIN); assert.strictEqual(c.sent.length, 0, 'невідомо, кому вже надсилали, — чекаємо');
 });
 test('загроза поруч, тривога, мовчазні канали, ніч — прохання чекає', async () => {
   for (const [why, o] of Object.entries({
     'ціль поруч': { evs: [ev(NEAR)] }, 'щойно завершена': { evs: [ev(NEAR, { status: 'ended' })] }, 'місце невідоме': { evs: [ev(null, { nopos: true })] },
-    'людина без місць': { evs: [ev(FAR)], subs: { a: { at0: 1, prefs: { all: true, places: [HOME] } } } }, 'тривога в районі': { air: true }, 'канали не читаються': { ok: false },
+    'людина без місць': { evs: [ev(FAR)], subs: { a: { at0: 1, prefs: { all: true, places: [] } } } }, 'тривога в районі': { air: true }, 'канали не читаються': { ok: false },
     'ніч': { h: 22 }, 'ранок': { h: 8 }, 'тихі години людини': { subs: { a: { at0: 1, prefs: { places: [HOME], quiet: { on: true, from: 12, to: 14 } } } } }, 'підписалась уже після прохання': { subs: { a: { at0: T0 + 1, prefs: { places: [HOME] } } } } })) {
     const { A, sent } = ask(o); await A.tick(T0 + MIN); assert.strictEqual(sent.length, 0, why);
   }
   for (const o of [{ evs: [ev(FAR)] }, { evs: [ev(NEAR, { status: 'ended', t: T0 - 5 * MIN })] }]) { const { A, sent } = ask(o); await A.tick(T0 + MIN); assert.strictEqual(sent.length, 1, 'далека або давно завершена — можна'); }
+  const n = ask({ evs: [ev(FAR)], subs: { a: { at0: 1, prefs: { all: true } } } }); await n.A.tick(T0 + 4 * MIN); assert.strictEqual(n.sent.length, 1, 'без місць: 3 хв без нових точок');
+  const v = ask({ air: true, conf: { ...CONF, tryvoha: true } }); assert.ok(v.A.view(T0 + MIN)); await v.A.tick(T0 + MIN); assert.strictEqual(v.sent.length, 1, 'власник дозволив просити під час тривоги');
+  const w = ask({ evs: [ev(NEAR)], air: true, conf: { ...CONF, tryvoha: true } }); await w.A.tick(T0 + MIN); assert.strictEqual(w.sent.length, 0, 'але ціль поруч — чекаємо');
   const a = ask({ air: true }); assert.strictEqual(a.A.view(T0 + MIN), null, 'і картки на сторінці під час тривоги немає'); a.d.air = false; assert.ok(a.A.view(T0 + MIN)); assert.strictEqual(a.A.view(T0 + 49 * 60 * MIN), null, 'після 48 год');
 });
 test('тривога: свіжа в районі стримує прохання, постійна (понад добу) — ні', () => {

@@ -1,10 +1,12 @@
 'use strict';
 // Прохання оцінити карту (налаштування — prohannia.json). Воно ніколи не важливіше за загрозу:
 //  · поки біля людини є активна ціль або щойно була, прохання чекає; де людина — не знаємо, тож без її місць чекаємо тиші в усьому районі;
-//  · так само чекаємо під час повітряної тривоги в районі та коли канали не читаються (тоді ми не знаємо, чи є загрози);
+//  · так само чекаємо, коли канали не читаються (тоді ми не знаємо, чи є загрози), і під час повітряної тривоги в районі —
+//    якщо власник не дозволив просити й тоді (tryvoha: true в prohannia.json);
 //  · сповіщення — лише вдень, без звуку там, де система це дозволяє, одне на людину за весь час прохання.
 const HOUR = 3600e3, NEAR_KM = 15, CALM = 2 * 60000;
-const TEXT = { title: 'Не тривога: як вам карта загроз?', body: 'Оцініть анонімно, чи зрозуміло вона показує загрози. Це займе хвилину.' };
+// жодних слів на кшталт «не тривога»: під час справжньої тривоги їх можуть прийняти за відбій
+const TEXT = { title: 'Як вам карта загроз?', body: 'Оцініть анонімно, чи зрозуміло вона показує загрози. Це займе хвилину.' };
 const R = Math.PI / 180, km = (a, b) => 6371 * Math.hypot((b.lon - a.lon) * R * Math.cos((a.lat + b.lat) / 2 * R), (b.lat - a.lat) * R);
 
 // чи тихо біля цих місць; місць немає — чи тихо в усьому районі
@@ -20,6 +22,8 @@ function calm(evs, places, now) {
 // повітряна тривога в районі. У Покровській і Червоногригорівській громадах вона не вимикається місяцями: така, що триває понад добу,
 // нічого не каже про цю хвилину (цілі поруч ми й так бачимо), а прохання через неї не пішло б ніколи
 const airNow = (list, ids, now) => list.some(x => ids.has(String(x.id)) && x.al.some(a => a.k === 'AIR' && !(a.s && now - a.s > 24 * HOUR)));
+// кому надсилати: людині з місцями — коли біля них немає цілей; без місць — коли по району 3 хв немає нових точок (повна тиша в районі буває рідко)
+const free = (evs, places, now) => places && places.length ? calm(evs, places, now) : !evs.some(e => e.status !== 'ended' && now - e.t < 3 * 60000);
 const inQuiet = (q, h) => !!(q && q.on) && (q.from > q.to ? h >= q.from || h < q.to : h >= q.from && h < q.to);
 
 // deps: conf — prohannia.json; events(), subs(), send(id, msg), healthy(), airAlert(), hour() — година в Києві; load(), save(st) — кому вже надіслано
@@ -27,7 +31,7 @@ function create({ conf, events, subs, send, healthy, airAlert, hour, load, save,
   const c = conf || {}, from = Date.parse(c.from), until = from + (+c.hours || 48) * HOUR;
   const live = now => c.on === true && !!c.id && now >= from && now < until;   // без дати from порівняння завжди хибне — прохання не почнеться
   let st = null, busy = false;
-  const hold = () => !healthy() || airAlert();
+  const hold = () => !healthy() || (c.tryvoha !== true && airAlert());
   return {
     live, stat: () => ({ on: c.on === true, sent: st ? Object.keys(st.done).length : 0 }),
     // те, що бачить сторінка: null — просити не час
@@ -42,7 +46,7 @@ function create({ conf, events, subs, send, healthy, airAlert, hour, load, save,
         for (const [id, s] of Object.entries(subs())) {
           const p = s.prefs || {};
           if (st.done[id] || (s.at0 || 0) > from || inQuiet(p.quiet, h)) continue;
-          if (hold() || !calm(events(), p.all ? null : p.places, Date.now() > now ? Date.now() : now)) continue;   // перевіряємо перед кожним: поки надсилаємо, загроза могла з'явитися
+          if (hold() || !free(events(), p.places, now)) continue;   // перевіряємо перед кожним: поки надсилаємо, загроза могла з'явитися
           st.done[id] = 1; n++;   // позначаємо до надсилання: збій не дасть другого сповіщення
           await send(id, { ...TEXT, tag: 'prohannia-' + c.id, url: '/?vidguk=1', quiet: true });
         }
