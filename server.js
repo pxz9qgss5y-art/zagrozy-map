@@ -2642,8 +2642,8 @@ async function handlePush(req, res, p) {
 const AFILE = path.join(DIR, 'prohannia-stan.json');
 const AIR_IDS = (() => { try { const p = require('./alarm-regions.json').p; return new Set(['9', '47', ...Object.keys(p).filter(k => p[k] === '47')]); } catch { return new Set(); } })();   // область, Нікопольський район і його громади
 let ASK = { view: () => null, tick: async () => 0, stat: () => ({ on: false, sent: 0 }) };
-try { ASK = require('./prohannia').create({ conf: require('./prohannia.json'), log, send: sendPush, subs: () => VAPID && SUBS_READY && CACHE_STATE[SFILE] !== 'unknown' ? SUBS : {},
-  events: () => JSON.parse(evCache), healthy: () => evVer > 0 && health().ok, airAlert: () => ALM.view().list.some(x => AIR_IDS.has(String(x.id)) && x.al.some(a => a.k === 'AIR')),
+try { const PROH = require('./prohannia'); ASK = PROH.create({ conf: require('./prohannia.json'), log, send: sendPush, subs: () => VAPID && SUBS_READY && CACHE_STATE[SFILE] !== 'unknown' ? SUBS : {},
+  events: () => JSON.parse(evCache), healthy: () => evVer > 0 && health().ok, airAlert: () => PROH.airNow(ALM.view().list, AIR_IDS, Date.now()),
   hour: t => +new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', hourCycle: 'h23' }).format(t), load: () => readCache(AFILE), save: o => writeCache(AFILE, o) }); }
 catch (e) { log('прохання оцінити карту: не запустилось —', e.message); }   // решта карти працює й без нього
 setInterval(() => ASK.tick().catch(e => log('прохання', e.message)), 60000);

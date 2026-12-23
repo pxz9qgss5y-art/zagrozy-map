@@ -17,6 +17,9 @@ function calm(evs, places, now) {
   }
   return true;
 }
+// повітряна тривога в районі. У Покровській і Червоногригорівській громадах вона не вимикається місяцями: така, що триває понад добу,
+// нічого не каже про цю хвилину (цілі поруч ми й так бачимо), а прохання через неї не пішло б ніколи
+const airNow = (list, ids, now) => list.some(x => ids.has(String(x.id)) && x.al.some(a => a.k === 'AIR' && !(a.s && now - a.s > 24 * HOUR)));
 const inQuiet = (q, h) => !!(q && q.on) && (q.from > q.to ? h >= q.from || h < q.to : h >= q.from && h < q.to);
 
 // deps: conf — prohannia.json; events(), subs(), send(id, msg), healthy(), airAlert(), hour() — година в Києві; load(), save(st) — кому вже надіслано
@@ -49,4 +52,4 @@ function create({ conf, events, subs, send, healthy, airAlert, hour, load, save,
     },
   };
 }
-module.exports = { create, calm, inQuiet, TEXT };
+module.exports = { create, calm, airNow, inQuiet, TEXT };

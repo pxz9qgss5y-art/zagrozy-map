@@ -66,6 +66,12 @@ test('загроза поруч, тривога, мовчазні канали, 
   for (const o of [{ evs: [ev(FAR)] }, { evs: [ev(NEAR, { status: 'ended', t: T0 - 5 * MIN })] }]) { const { A, sent } = ask(o); await A.tick(T0 + MIN); assert.strictEqual(sent.length, 1, 'далека або давно завершена — можна'); }
   const a = ask({ air: true }); assert.strictEqual(a.A.view(T0 + MIN), null, 'і картки на сторінці під час тривоги немає'); a.d.air = false; assert.ok(a.A.view(T0 + MIN)); assert.strictEqual(a.A.view(T0 + 49 * 60 * MIN), null, 'після 48 год');
 });
+test('тривога: свіжа в районі стримує прохання, постійна (понад добу) — ні', () => {
+  const ids = new Set(['9', '47', '351', '353', '356']), al = (id, k, lv, min) => ({ id, al: [{ k, lv, s: T0 - min * MIN, w: '' }] });
+  const always = [al('349', 'ARTILLERY', 2, 72301), al('353', 'AIR', 1, 139774), al('356', 'AIR', 1, 139773)];   // справжній стан 23.12.2026, 13:40
+  assert.strictEqual(PR.airNow(always, ids, T0), false); assert.strictEqual(PR.airNow([...always, al('351', 'AIR', 2, 48)], ids, T0), true); assert.strictEqual(PR.airNow([...always, al('47', 'AIR', 1, 67)], ids, T0), true);
+  assert.strictEqual(PR.airNow([al('146', 'AIR', 2, 5)], ids, T0), false, 'інший район'); assert.strictEqual(PR.airNow([{ id: '47', al: [{ k: 'AIR', lv: 2, s: 0 }] }], ids, T0), true, 'початок невідомий — чекаємо');
+});
 test('загроза з\'явилась, поки надсилаємо, — решті не надсилаємо', async () => {
   const X = ask({ subs: Object.fromEntries('abc'.split('').map(k => [k, { at0: 1, prefs: { places: [HOME] } }])) }), s = X.sent.push.bind(X.sent);
   X.sent.push = x => { X.d.evs = [ev(NEAR)]; return s(x); }; await X.A.tick(T0 + MIN); assert.strictEqual(X.sent.length, 1);
