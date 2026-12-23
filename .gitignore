@@ -8,3 +8,4 @@
 !public/alarm-geo.json
 !far-cities.json
 node_modules/
+!test/fixtures/*.json
