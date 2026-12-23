@@ -57,3 +57,19 @@ test('дописи дзеркала йдуть до своєї цілі, нав�
   const ev = fpv(T).map(ids).sort();
   assert.strictEqual(JSON.stringify(ev), JSON.stringify(['ShoKudaNik/220674,warningNK/203106', 'warningNK/203096']));
 });
+
+test('підсумок: «Знешкоджено», «Вилетів за межі району», «Транзит…» — не місця', () => {
+  const T = load(undefined, { exports: ['isThPlace'] });
+  for (const x of ['Знешкоджено', 'Вилетів за межі району', 'Впав в акваторії', 'Сигнал зник', 'Транзит в напрямку м. Дніпро', 'Уражено']) assert.strictEqual(T.isThPlace(x), false, x);
+  for (const x of ['Нікополь', 'Грушівка (Іллінка)', 'меморіал «Гармата»', 'Вищетарасівка']) assert.strictEqual(T.isThPlace(x), true, x);
+});
+
+test('меморіал «Гармата» — за координатами власника, вивчена приблизна точка його не перекриває', () => {
+  const T = load(undefined, { exports: ['compile', 'parsePost'] });
+  T.LEARN.auto = { 'мемориал гармата': { name: 'меморіал «Гармата»', town: 'Нікополь', lat: 47.56391, lon: 34.40032, n: 4 } };
+  T.compile({ admins: [], streets: [], pois: [], places: [{ name: 'Нікополь', n: ['Нікополь'], lat: 47.567, lon: 34.396, r: 4 }] });
+  const r = T.parsePost('ShoKudaNik/220827', Date.UTC(2026, 11, 23, 13, 6), '🟢 Загроза FPV\n◻️ 15:06 Знешкоджено\n◻️ 14:56 меморіал «Гармата»\n◻️ 14:56 Нікополь');
+  const p = r.tracks[0].pts.find(q => /Гармата/.test(q.label) && q.acc !== 'водосховище');
+  assert.ok(p, JSON.stringify(r.tracks[0].pts));
+  assert.strictEqual(p.acc, 'точка'); assert.ok(Math.abs(p.lat - 47.55428) < 1e-4 && Math.abs(p.lon - 34.40828) < 1e-4);
+});

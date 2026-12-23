@@ -294,7 +294,8 @@ function compile(g) {
     // приблизні точки: місце визначене за сусідніми місцями в дописах, а не з мапи — на карті показується як «приблизне місце»
     // «wholeLine»: коротка назва, яка береться лише як весь рядок («Північний», «р-н Північний»), а не «Північний ринок» чи «Північна вулиця»
     ...Object.entries(loc.approxPoints || {}).filter(([raw, v]) => Array.isArray(v) && !(loc.points || {})[raw]).map(([raw, v]) => pt(raw, +v[0], +v[1], { accO: 'приблизно', whole: (loc.wholeLine || []).includes(raw) || undefined })),
-    ...(typeof LEARN !== 'undefined' ? Object.values(LEARN.auto || {}) : []).map(a => { const tw = GZ.towns && GZ.towns.length ? townAt([a.lat, a.lon]) || a.town : a.town; return pt(a.name + (tw ? ' | ' + tw : ''), a.lat, a.lon, { accO: 'навчено', src: 'навчено' }); }),   // місто — за координатами зараз («…, Нікополь», а не «…, Воля»)
+    // вивчена точка не перекриває місце, яке вже задано вручну (23.12: меморіал «Гармата» за координатами власника)
+    ...(typeof LEARN !== 'undefined' ? Object.values(LEARN.auto || {}) : []).filter(a => !Object.keys({ ...(loc.points || {}), ...(loc.approxPoints || {}), ...(typeof USER !== 'undefined' ? USER.points : {}) }).some(k => norm(k.split('|')[0]) === norm(a.name))).map(a => { const tw = GZ.towns && GZ.towns.length ? townAt([a.lat, a.lon]) || a.town : a.town; return pt(a.name + (tw ? ' | ' + tw : ''), a.lat, a.lon, { accO: 'навчено', src: 'навчено' }); }),   // місто — за координатами зараз («…, Нікополь», а не «…, Воля»)
     ...Object.entries(loc.areas || {}).filter(([, v]) => Array.isArray(v) && v.length).map(([raw, v]) =>   // район: центр меж
       pt(raw, v.reduce((a, p) => a + +p[0], 0) / v.length, v.reduce((a, p) => a + +p[1], 0) / v.length, { area: v })),
     ...Object.entries(loc.routes || {}).filter(([, v]) => Array.isArray(v) && v.length === 2).map(([raw, v]) =>  // траса: відрізок
@@ -1311,7 +1312,9 @@ const thLine = l => l.replace(/^[^0-9A-Za-zА-Яа-яЄєІіЇїҐґ]*/, '').re
 const thType = h => { const r = (h.route || []).find(x => x.type); if (r) return r.type === 'mavic' ? 'fpv' : r.type;
   const hd = (h.text || '').split('\n')[0]; return /fpv|фпв/i.test(hd) ? 'fpv' : /шахед|бпла|мопед/i.test(hd) ? 'drone' : /артобстр|обстріл/i.test(hd) ? 'arty' : /ракет/i.test(hd) ? 'missile' : /каб/i.test(hd) ? 'kab' : null; };
 const thEnd = /впав|сигнал зник|відбій|збит|знищ|завершен/i;
-const thEndL = x => thEnd.test(x) && !CONT.test(norm(x));   // «1 збит, 1 продовжує рух» — нитка не завершена
+const thEndL = x => thEnd.test(x) && !CONT.test(norm(x));
+// рядок нитки — місце для підсумку, а не кінець чи напрямок: «Знешкоджено», «Вилетів за межі», «Транзит…» (23.12: «Знешкоджено» було третім у «Найчастіше згадуваних місцях»)
+const isThPlace = x => !!x && !thEnd.test(x) && !END.test(norm(x)) && !/^(транзит|уражен|дорозвід|загроза)/i.test(x);   // «1 збит, 1 продовжує рух» — нитка не завершена
 // як саме ціль зникла — для анімації на карті: «down» (знешкоджено — лише перекреслення, без вибуху), «water» (упала у воду — сплеск), «lost» (сигнал зник / відбій)
 const END_DOWN = nre(/збит|сбит|збил|сбил|знищ|уничтож|знешкодж|обезвред|нейтраліз|нейтрализ|подавлен|придушен|заглушен|приземл/);
 const END_WATER = nre(/акватор|водосхов|(?:^| )(?:у|в) вод|(?:^| )(?:у|в) (?:дніпр|днепр|річк|реку|затон|лиман)|кахов/);
@@ -3007,7 +3010,7 @@ const HANDLE = (req, res) => {
   if (p === '/api/threats') {   // справжні загрози (нитки каналу) за h годин — для підсумку
     const h = Math.max(1, Math.min(72, +(u.searchParams.get('h')) || 24)), lim = Date.now() - h * 3600e3, th = threatChains();
     return json({ src: th.prim || '', list: th.list.filter(c => c.t1 >= lim).map(c => ({ type: c.type, t0: c.t0, t1: c.t1, num: c.num, end: c.end, lat: c.pt ? c.pt[2] : null, lon: c.pt ? c.pt[3] : null,
-      places: [...c.lines].map(x => x.replace(/^\d{1,2}:\d\d\s*/, '').replace(/^(с|сел|смт|м)\.\s*/, '')).filter(x => x && !thEnd.test(x)).slice(0, 30) })) });
+      places: [...c.lines].map(x => x.replace(/^\d{1,2}:\d\d\s*/, '').replace(/^(с|сел|смт|м)\.\s*/, '')).filter(isThPlace).slice(0, 30) })) });
   }
   if (p === '/api/days') {   // календар активності: до 60 днів
     const d = Math.max(1, Math.min(60, +(u.searchParams.get('d')) || 35));
