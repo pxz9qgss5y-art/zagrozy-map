@@ -2601,19 +2601,6 @@ async function sendPush(id, msg) {   // msg.quiet — не загроза (пр�
     pushStat.sent++; return true;
   } catch (e) { pushStat.fail++; pushStat.err = e.message; log('push', e.message); return false; }
 }
-// Друга точка для сповіщень (local.json, alertAlso): ціль названо в цьому місці — відстань до людини рахуємо до ближчої з двох точок.
-// На карті ціль стоїть там само, де й стояла; сповіщення одне, бо ключ «загроза|місце|рівень» той самий.
-const ALSO = new Map(Object.entries(loc.alertAlso || {}).filter(([, v]) => Array.isArray(v) && isFinite(v[0]) && isFinite(v[1])));
-function markAlso(evs) {
-  for (const e of evs) { if (e.status === 'ended' || !e.pts || !e.pts.length) continue;
-    const last = e.pts[e.pts.length - 1], q = ALSO.get(String(last.label || '').replace(/’/g, "'")), r = q && MIS.labels.get(last.label);
-    if (r && km(r, last) < 0.3) e.pts = e.pts.slice(0, -1).concat({ ...last, also: q }); }
-}
-const kmA = (p, x) => p.also ? Math.min(km(p, x), km({ lat: p.also[0], lon: p.also[1] }, x)) : km(p, x);
-// Додаток Android сам рахує відстань до найближчої з трьох останніх точок і про also не знає, тож його фоновій службі
-// другу точку даємо окремою, перед останньою; карта в додатку бере дані звідси ж, але як звичайна сторінка.
-const isAppBg = ua => /^ZagrozyApp\//.test(String(ua || ''));
-const forApp = evs => JSON.stringify(evs.map(e => { const l = e.pts && e.pts[e.pts.length - 1]; return l && l.also ? { ...e, pts: e.pts.slice(0, -1).concat({ ...l, also: undefined, lat: l.also[0], lon: l.also[1] }, l) } : e; }));
 const pushed = new Map();   // що вже надсилали: id підписки|загроза|місце|рівень → час
 const TN = { arty: 'Артобстріл', fpv: 'FPV', molniya: 'Молнія', lancet: 'Ланцет', drone: 'Шахед', orlan: 'Орлан', zala: 'ZALA', supercam: 'Supercam', mavic: 'Мавік/скиди', uav: 'БпЛА', recon: 'Розвідник', missile: 'Ракета', kab: 'КАБ', other: 'Загроза' };
 const BOOT = Date.now();
@@ -2637,9 +2624,9 @@ function pushCheck(evs) {
       if (pr.all && !quiet) once(id + '|' + ek + '|new', () => sendPush(id, { title: '⚠️ ' + tn + (e.count > 1 ? ' ×' + e.count : ''), body: where, tag: String(ek).slice(0, 60), url: '/?e=' + encodeURIComponent(e.id) }));
       if (!last) continue;
       for (const pl of pr.places || []) {
-        const d = kmA(last, pl), r = pl.r || 3, far = d < km(last, pl) - 0.05 ? ' · до точки на карті ' : ' · ', dt = km(last, pl).toFixed(1).replace('.', ',') + ' км';   // від другої точки: пишемо чесну відстань до цілі на карті
-        if (d <= r / 2) once(id + '|' + ek + '|' + pl.n + '|2', () => sendPush(id, { title: '🚨 ' + tn + ' дуже близько: ' + pl.n, body: where + far + dt, tag: String(ek).slice(0, 60), url: '/?e=' + encodeURIComponent(e.id), urgent: true }));
-        else if (d <= r && !quiet) once(id + '|' + ek + '|' + pl.n + '|1', () => sendPush(id, { title: '⚠️ ' + tn + ' поруч: ' + pl.n, body: where + far + dt, tag: String(ek).slice(0, 60), url: '/?e=' + encodeURIComponent(e.id) }));
+        const d = km(last, pl), r = pl.r || 3;
+        if (d <= r / 2) once(id + '|' + ek + '|' + pl.n + '|2', () => sendPush(id, { title: '🚨 ' + tn + ' дуже близько: ' + pl.n, body: where + ' · ' + d.toFixed(1).replace('.', ',') + ' км', tag: String(ek).slice(0, 60), url: '/?e=' + encodeURIComponent(e.id), urgent: true }));
+        else if (d <= r && !quiet) once(id + '|' + ek + '|' + pl.n + '|1', () => sendPush(id, { title: '⚠️ ' + tn + ' поруч: ' + pl.n, body: where + ' · ' + d.toFixed(1).replace('.', ',') + ' км', tag: String(ek).slice(0, 60), url: '/?e=' + encodeURIComponent(e.id) }));
         else if (pr.pred && !quiet) {
           const p = predictS(e); if (!p) continue;
           const dp = km(p.last, pl);
@@ -2880,7 +2867,7 @@ function events() {
   return out.sort((a, b) => b.t - a.t);
 }
 // Миттєві оновлення: сторінки підписуються на потік (Server-Sent Events) і отримують дані одразу, як вони змінились.
-let evCache = '[]', evApp = '[]', evVer = 0; const streams = new Set();
+let evCache = '[]', evVer = 0; const streams = new Set();
 // Маршрут, що кидається туди-назад на десятки км (кілька шахедів в одному дописі або просто перелік сіл під загрозою),
 // не можна малювати однією лінією — показуємо точки окремо, без лінії і без прогнозу.
 function brg(a, b) { const R = Math.PI / 180, y = Math.sin((b.lon - a.lon) * R) * Math.cos(b.lat * R),
@@ -2942,14 +2929,13 @@ function refreshEvents() {
     else if (e.status === 'ended' && e.type !== 'arty' && !e.nopos && e.pts.length) { try { courseCheck(e); } catch { } const c = transitCourse(e); if (c) e.course = { ...c, ended: true }; }   // відбій чи «вилетів за межі району» прийшов раніше, ніж дрон долетів би до міста: значок долітає напівпрозорим, але це вже не загроза   // попередній курс від нейромережі
   const memOf = new Map(evs.map(e => [e, e.mem]));   // які дописи в якій цілі — для перевіряльника (numberEvents це прибирає)
   try { numberEvents(evs); } catch (e) { log('нумерація', e.message); }
-  try { markAlso(evs); } catch (e) { log('друга точка', e.message); }
   try { pushCheck(evs); } catch (e) { log('push', e.message); }
   if (NETS) try { NETS.annotate(evs, netsUnres); } catch (e) { log('допоміжні мережі', e.message); }   // лише підказки, після всього іншого
   const s = JSON.stringify(evs);
   try { kontrol(evs, memOf, s !== evCache); } catch (e) { log('перевіряльник', e.message); }
   if (s === evCache) return;
-  evCache = s; evApp = evs.some(e => e.pts && e.pts.length && e.pts[e.pts.length - 1].also) ? forApp(evs) : s; evVer++;
-  for (const res of streams) sseWrite(res, `event: events\ndata: ${res.appBg ? evApp : s}\n\n`);
+  evCache = s; evVer++;
+  for (const res of streams) sseWrite(res, `event: events\ndata: ${s}\n\n`);
 }
 // ---------- Перевіряльник: готову карту звіряє з сирим текстом каналу. Нічого не малює й не ховає, лише записує розбіжності (/debug, /api/perevirka) ----------
 let KON = null, konJ = null, konAt = 0, konMs = 0;
@@ -3065,8 +3051,7 @@ const HANDLE = (req, res) => {
   if (p === '/api/events') { res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); return res.end(evCache); }
   if (p === '/api/stream') {
     res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store', connection: 'keep-alive', 'x-accel-buffering': 'no' });
-    res.appBg = isAppBg(req.headers['user-agent']);
-    res.write(`retry: 3000\nevent: events\ndata: ${res.appBg ? evApp : evCache}\n\n`); streams.add(res);
+    res.write(`retry: 3000\nevent: events\ndata: ${evCache}\n\n`); streams.add(res);
     req.on('close', () => streams.delete(res)); return;
   }
   if (p === '/manifest.webmanifest') { res.writeHead(200, { 'content-type': 'application/manifest+json' }); return res.end(MANIFEST); }
