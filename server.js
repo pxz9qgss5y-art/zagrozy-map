@@ -5,14 +5,14 @@
 // (раніше номер вписувався вручну й цілий день стояв .39, тож зміни не доходили до людей без ручного перезавантаження).
 // Той самий вміст — та сама версія: звичайний перезапуск сервера нічого не перезавантажує.
 const VERSION = (() => { const base = '2026-12-22'; try { const h = require('crypto').createHash('sha1'), fs0 = require('fs'), p0 = require('path');
-  const files = ['server.js', 'perevirka.js', 'perevirka.json', 'course.js', 'time.js', 'alarms.js', 'ukryttia.js', 'ukryttia.csv', 'mistsia.js', 'mistsia.csv', 'prohannia.js', 'prohannia.json', 'local.json', 'channels.json', 'far-cities.json', 'alarm-regions.json', 'public/index.html', 'public/merezhi.js', 'public/vidguk.js', 'public/gl.html', 'public/alarm-geo.json']
+  const files = ['server.js', 'perevirka.js', 'perevirka.json', 'course.js', 'time.js', 'alarms.js', 'ukryttia.js', 'ukryttia.csv', 'mistsia.js', 'mistsia.csv', 'prohannia.js', 'prohannia.json', 'peremyrya.js', 'peremyrya.json', 'local.json', 'channels.json', 'far-cities.json', 'alarm-regions.json', 'public/index.html', 'public/merezhi.js', 'public/vidguk.js', 'public/peremyrya.js', 'public/gl.html', 'public/alarm-geo.json']
     .concat((() => { try { return fs0.readdirSync(p0.join(__dirname, 'nets')).filter(f => /\.(js|json)$/.test(f)).sort().map(f => 'nets/' + f); } catch { return []; } })());
   for (const f of files) { try { h.update(f + '\n'); h.update(fs0.readFileSync(p0.join(__dirname, f))); } catch { } }
   return base + '.' + h.digest('hex').slice(0, 7); } catch { return base; } })();   // видно в /debug, у налаштуваннях карти й у відгуках
 // Версія самої сторінки (лише її файли): відкриті карти порівнюють саме її й перезавантажуються лише тоді, коли змінилось те,
 // що бачать люди. Зміна лише сервера (мережі, розпізнавання) сторінку не перезавантажує — і не просить знову торкнутися екрана для звуку.
 const PAGE_VERSION = (() => { try { const h = require('crypto').createHash('sha1'), fs0 = require('fs'), p0 = require('path');
-  for (const f of ['public/index.html', 'public/merezhi.js', 'public/vidguk.js', 'public/gl.html', 'public/alarm-geo.json']) { try { h.update(f + '\n'); h.update(fs0.readFileSync(p0.join(__dirname, f))); } catch { } }
+  for (const f of ['public/index.html', 'public/merezhi.js', 'public/vidguk.js', 'public/peremyrya.js', 'public/gl.html', 'public/alarm-geo.json']) { try { h.update(f + '\n'); h.update(fs0.readFileSync(p0.join(__dirname, f))); } catch { } }
   return 'стор.' + h.digest('hex').slice(0, 7); } catch { return VERSION; } })();
 const http = require('http'), fs = require('fs'), path = require('path');
 const DIR = __dirname, rd = f => JSON.parse(fs.readFileSync(path.join(DIR, f), 'utf8'));
@@ -1558,6 +1558,7 @@ async function poll(ch) {
     if (seenIds.length > 3 && !apiOKch(ch)) {
       const lo = Math.min(...seenIds), hi = Math.max(...seenIds), ids = new Set(seenIds);   // новіший за сторінку допис (кеш t.me запізнюється) — не видаляємо
       for (const k of [...posts.keys()]) { const [c, id] = k.split('/'); if (c === ch && +id > lo && +id < hi && !ids.has(+id)) posts.delete(k); }
+      peremSeen(ch, ids, lo, hi);
     }
     chStat[ch] = { ok: true, at: Date.now(), posts: n, every: POLL / 1000, via: apiOKch(ch) ? 'API + веб' : 'веб' };
     return true;
@@ -1602,6 +1603,7 @@ async function tgSync(ch) {      // повна звірка останніх д�
   if (ids.size > 3) {
     const lo = Math.min(...ids), hi = Math.max(...ids);   // допис, що прийшов під час звірки (новіший за hi), не видаляємо
     for (const k of [...posts.keys()]) { const [c, id] = k.split('/'); if (c === ch && +id > lo && +id < hi && !ids.has(+id)) { posts.delete(k); ch1 = true; } }
+    peremSeen(ch, ids, lo, hi);
   }
   return ch1;
 }
@@ -2686,6 +2688,26 @@ try { const PROH = require('./prohannia'); ASK = PROH.create({ conf: require('./
 catch (e) { log('прохання оцінити карту: не запустилось —', e.message); }   // решта карти працює й без нього
 setInterval(() => ASK.tick().catch(e => log('прохання', e.message)), 60000);
 
+// ---------- Перемир'я: відлік і число порушень РФ (peremyrya.js; вмикається в peremyrya.json) ----------
+// Рахує з журналу дописів (HIST), який переживає перезапуск. На цілі, тривоги й сповіщення не впливає.
+const PMFILE = path.join(DIR, 'peremyrya-stan.json');
+const peremT0 = Date.now(), peremHist = () => CACHE_STATE[HFILE] === 'ok', peremGo = () => peremHist() || Date.now() - peremT0 > 3 * 60000;   // Telegram із журналом довго не відповідає — рахуємо, що бачимо, але з «≥»
+let PEREM = null, peremSync = 0, peremArch = null, peremSaved = { n: -1, at: 0 };
+try { const PM = require('./peremyrya'); PEREM = PM.create({ conf: require('./peremyrya.json'), rowTime: (hm, t) => itemTime(t, +hm.slice(0, 2), +hm.slice(3, 5)),
+  fresh: () => evVer > 0 && peremHist() && !health().bad.includes(PEREM.channel),
+  posts: () => peremGo() && peremSync ? Object.entries(HIST).filter(([k]) => k.startsWith(PEREM.channel + '/')).map(([k, h]) => [+k.split('/')[1], h]) : null }); }   // поки журнал чи канал не прочитано — числа немає, а не «0»
+catch (e) { log('перемир\'я: не запустилось —', e.message); }
+// Які дописи каналу стоять, а які він уже видалив (оновлюючи ціль, канал видаляє попередній допис). ids — усі, що стоять між lo і hi
+function peremSeen(ch, ids, lo, hi) {
+  try { const now = Date.now(); if (!PEREM || ch !== PEREM.channel || !PEREM.live(now)) return;
+    for (const [k, h] of Object.entries(HIST)) { if (!k.startsWith(ch + '/')) continue; const id = +k.split('/')[1]; if (!(id > lo && id < hi)) continue;
+      if (ids.has(id)) { if (h.gone) { delete h.gone; hDirty = true; } } else if (!h.gone) { h.gone = now; hDirty = true; } }
+    if (peremGo()) peremSync = now; } catch (e) { log('перемир\'я', e.message); }
+}
+(async () => { const o = await readCache(PMFILE, 120000); if (o && o.list) peremArch = o; })().catch(() => { });
+setInterval(() => { try { const now = Date.now(); if (!PEREM || !PEREM.live(now)) return; const r = PEREM.full(now); if (r.n == null || r.n === peremSaved.n || now - peremSaved.at < 30 * 60000) return;   // підсумок лишається й після того, як журнал дописів зітреться (72 год)
+  peremSaved = { n: r.n, at: now }; peremArch = r; writeCache(PMFILE, r); } catch (e) { log('перемир\'я', e.message); } }, 5 * 60000);
+
 // ---------- Точки з відеоперехоплення («Штурман-відео» на твоєму сервері) ----------
 // Програма надсилає сюди положення дрона, визначене по відео й ортофото. Ключ: Render → Environment → VIDEO_KEY.
 const VKEY_VIDEO = process.env.VIDEO_KEY || '';
@@ -3115,7 +3137,7 @@ const HANDLE = (req, res) => {
       .catch(e => { vtStat.err = e.message; res.writeHead(502); res.end(); });
     return;
   }
-  if (p === '/api/status') { onlineSeen(u.searchParams, ipOf(req), String(req.headers['user-agent'] || '').slice(0, 300)); return json({ version: PAGE_VERSION, server: VERSION, api: { ok: apiOK(), err: TG.err }, now: Date.now(), channels: CHANNELS, chStat, gz: gzInfo, geoQueue: gq.size, health: health(), clients: streams.size, online: onlineN(), ask: ASK.view() }); }
+  if (p === '/api/status') { onlineSeen(u.searchParams, ipOf(req), String(req.headers['user-agent'] || '').slice(0, 300)); return json({ version: PAGE_VERSION, server: VERSION, api: { ok: apiOK(), err: TG.err }, now: Date.now(), channels: CHANNELS, chStat, gz: gzInfo, geoQueue: gq.size, health: health(), clients: streams.size, online: onlineN(), ask: ASK.view(), peremyrya: PEREM ? PEREM.view() : null }); }
   if (p === '/api/unresolved') {
     const c = {}; for (const x of posts.values()) for (const n of x.unres) c[n] = (c[n] || 0) + 1;
     return json(Object.entries(c).sort((a, b) => b[1] - a[1]).map(([name, count]) => ({ name, count })));
@@ -3158,6 +3180,7 @@ const HANDLE = (req, res) => {
   if (p === '/nejronka') { handleNejronka(req, res, u); return; }
   if (p === '/api/nejronka') return json({ stat: cModel && cModel.stat, trustG: cModel && cModel.trustG, lo: CRS.pctRule(cModel), live: courseLive(), hist: CHIST, log: CLOG.slice(0, 100), n: Object.keys(CSMP).length, bad: Object.keys(CBAD).length });
   if (p === '/api/perevirka') return json(konState());
+  if (p === '/api/peremyrya') { const r = PEREM ? PEREM.full() : { off: true }; return json(r.off && peremArch ? { ...peremArch, off: true, arkhiv: true } : r); }
   if (p === '/api/merezhi') return json(NETS ? { ...NETS.state(), on: NETS.on, ...(u.searchParams.has('stat') ? { stats: NETS.stats() } : {}) } : { off: true });
   if (p === '/merezhi') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); return res.end(NETS ? require('./nets/storinka')(NETS.stats()) : 'вимкнено'); }
   if (p === '/debug') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); return res.end(debugPage()); }

@@ -2598,5 +2598,5 @@ loadAreas();loadPlaces();setInterval(loadPlaces,30*60000);
 chips();setSheet(lowS,false);drawPlaces();setTimeout(pushSync,4000);
 connect();status();setInterval(status,15000);setTimeout(pushCard,1500);document.addEventListener('visibilitychange',()=>{if(!document.hidden)pushCard()});setTimeout(()=>{if(!lastOk){hideSplash();banner('Сервер прокидається (до хвилини)…',true)}},6000);setInterval(()=>{drawAll();if(view==='det'&&sel)openDetail(sel,true)},30000);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
-</script><script src="merezhi.js" defer></script><script src="vidguk.js" defer></script><script>['#views','#sheet'].forEach(q=>{const el=document.querySelector(q);if(el)el.addEventListener('scroll',()=>{if(el.scrollLeft)el.scrollLeft=0},{passive:true})})</script>
+</script><script src="merezhi.js" defer></script><script src="vidguk.js" defer></script><script src="peremyrya.js" defer></script><script>['#views','#sheet'].forEach(q=>{const el=document.querySelector(q);if(el)el.addEventListener('scroll',()=>{if(el.scrollLeft)el.scrollLeft=0},{passive:true})})</script>
 </body></html>

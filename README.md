@@ -19,6 +19,7 @@
 | `ukryttia.csv`, `ukryttia.js` | укриття громади: таблиця (шар «Укриття громади» і кнопка «Укриття поруч») і її читання |
 | `tools/ukryttia.js`, `tools/ukryttia-vidkladeni.csv` | оновлення таблиці з новішої карти Google і точки, які Google поставив не туди |
 | `prohannia.js`, `prohannia.json`, `public/vidguk.js` | прохання до людей анонімно оцінити карту: `on` — вмикач, `from` — початок, `hours` — тривалість, `push` — чи слати ще й сповіщення. `tryvoha` — просити й під час повітряної тривоги. Поки загроза поруч, прохання чекає |
+| `peremyrya.js`, `peremyrya.json`, `public/peremyrya.js` | перемир'я: відлік до кінця й число порушень РФ за дописами каналу (правило — на початку `peremyrya.js`). `on` — вмикач, `from`, `to` — час із поясом, `pislia` — скільки годин після кінця показувати підсумок. Список порушень — `/api/peremyrya` |
 | `channels.json` | канали Telegram і налаштування читання |
 | `tools/eval-course.js` | перевірка нейромережі на справжньому журналі: `node tools/eval-course.js replay.json` (файл — з `/api/replay?h=72`) |
 | `tools/nets-dani.js`, `tools/nets-train.js` | дані з історії каналу й навчання мереж із `nets/`: чесна перевірка на найновіших 20% і порівняння з простим розрахунком |

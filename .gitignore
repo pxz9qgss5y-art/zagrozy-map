@@ -9,5 +9,6 @@
 !far-cities.json
 !prohannia.json
 !perevirka.json
+!peremyrya.json
 node_modules/
 !test/fixtures/*.json
