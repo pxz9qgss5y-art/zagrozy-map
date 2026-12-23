@@ -8,5 +8,6 @@
 !public/alarm-geo.json
 !far-cities.json
 !prohannia.json
+!perevirka.json
 node_modules/
 !test/fixtures/*.json
