@@ -45,10 +45,10 @@ function ask(o = {}) {
   const A = PR.create({ conf: d.conf, events: () => d.evs, subs: () => d.subs, send: async (id, m) => { sent.push([id, m]); }, healthy: () => d.ok, airAlert: () => d.air, hour: () => d.h, load: async () => d.st, save: async s => { saved.push(s); } });
   return { A, d, sent, saved };
 }
-test('у репозиторії прохання вимкнене: ні картки, ні сповіщень, доки власник не скаже', async () => {
-  const conf = JSON.parse(fs.readFileSync(path.join(root, 'prohannia.json'), 'utf8')); assert.strictEqual(conf.on, false);
-  const { A, sent } = ask({ conf }); assert.strictEqual(A.view(T0), null); await A.tick(T0 + MIN); assert.strictEqual(sent.length, 0);
-  const b = ask({ conf: { ...conf, on: true } }); assert.strictEqual(b.A.view(T0), null, 'без дати початку теж ні');
+test('вимкнене прохання мовчить; увімкнене в репозиторії має початок, номер і кінець не пізніше ніж за 3 доби', async () => {
+  const conf = JSON.parse(fs.readFileSync(path.join(root, 'prohannia.json'), 'utf8')); assert.ok(conf.id && conf.hours > 0 && conf.hours <= 72); if (conf.on) assert.ok(Date.parse(conf.from) > 0);
+  const { A, sent } = ask({ conf: { ...CONF, on: false } }); assert.strictEqual(A.view(T0), null); await A.tick(T0 + MIN); assert.strictEqual(sent.length, 0);
+  const b = ask({ conf: { ...CONF, from: '' } }); assert.strictEqual(b.A.view(T0), null, 'без дати початку теж ні');
 });
 test('одне сповіщення на людину, і після перезапуску не вдруге', async () => {
   const { A, sent, saved } = ask(); await A.tick(T0 + MIN); await A.tick(T0 + 2 * MIN); assert.strictEqual(sent.length, 1);
