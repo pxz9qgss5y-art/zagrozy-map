@@ -1,0 +1,59 @@
+'use strict';
+// Окремі дописи FPV — окремі цілі (23.12: дві FPV з Марганецької МТГ о 15:25 і 15:30 карта показувала однією, №101).
+const test = require('node:test'), assert = require('node:assert');
+const fs = require('fs'), path = require('path');
+const { load } = require('./harness');
+const clock = { t: 0 };
+class FakeDate extends Date { constructor(...a) { if (a.length) super(...a); else super(clock.t); } static now() { return clock.t; } }
+const GZ = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'gz-margantsi.json'), 'utf8'));
+const K = (h, m) => Date.UTC(2026, 11, 23, h - 2, m);   // київський час
+function mk() { const T = load(undefined, { Date: FakeDate, exports: ['ingest', 'compile', 'eventsMerge'] }); T.compile({ admins: [], ...GZ }); return T; }
+const fpv = T => T.eventsMerge().filter(e => e.type === 'fpv' && !e.nopos);
+const ids = e => (e.mem || [e.id]).map(x => x.split('#')[0]).sort().join(',');
+
+test('два дописи «🔺 15:25 Марганецька МТГ» і «🔺 15:30 Марганецька МТГ» — дві FPV одразу', () => {
+  const T = mk();
+  clock.t = K(15, 25) + 20000; T.ingest('ShoKudaNik', 220832, K(15, 25) + 10000, '🔴 Загроза FPV\n🔺 15:25 Марганецька МТГ', 'api');
+  clock.t = K(15, 30) + 20000; T.ingest('ShoKudaNik', 220833, K(15, 30) + 10000, '🔴 Загроза FPV\n🔺 15:30 Марганецька МТГ', 'api');
+  const ev = fpv(T);
+  assert.strictEqual(ev.length, 2, ev.map(ids).join(' | '));
+  assert.ok(ev.every(e => e.status !== 'ended'));
+});
+
+test('дзеркала не дублюють: дві FPV у двох каналах — усе одно дві цілі', () => {
+  const T = mk();
+  clock.t = K(15, 25) + 20000;
+  T.ingest('ShoKudaNik', 220832, K(15, 25) + 10000, '🔴 Загроза FPV\n🔺 15:25 Марганецька МТГ', 'api');
+  T.ingest('warningNK', 203266, K(15, 25) + 11000, '🔴 Загроза FPV\n🔺 15:25 Марганецька МТГ', 'api');
+  clock.t = K(15, 30) + 20000;
+  T.ingest('ShoKudaNik', 220833, K(15, 30) + 10000, '🔴 Загроза FPV\n🔺 15:30 Марганецька МТГ', 'api');
+  T.ingest('warningNK', 203267, K(15, 30) + 11000, '🔴 Загроза FPV\n🔺 15:30 Марганецька МТГ', 'api');
+  const ev = fpv(T);
+  assert.strictEqual(JSON.stringify(ev.map(ids).sort()), JSON.stringify(['ShoKudaNik/220832,warningNK/203266', 'ShoKudaNik/220833,warningNK/203267']));
+});
+
+test('оновлення допису з повтором рядків (старий ще не видалено) — одна ціль, а якщо старий стоїть 1,5 хв — дві', () => {
+  const T = mk();
+  clock.t = K(12, 7) + 20000; T.ingest('ShoKudaNik', 1, K(12, 7) + 10000, '🔴 Загроза FPV\n🔺 12:07 Марганецька МТГ', 'api');
+  clock.t = K(12, 9) + 20000; T.ingest('ShoKudaNik', 2, K(12, 9) + 10000, '🔴 Загроза FPV\n🔺 12:09 с. Іллінка\n◻️ 12:07 Марганецька МТГ', 'api');
+  assert.strictEqual(fpv(T).length, 1, 'одразу після нового допису — це оновлення тієї самої FPV');
+  clock.t = K(12, 9) + 120000;
+  assert.strictEqual(fpv(T).length, 2, 'канал не видалив старий допис — це друга FPV');
+});
+
+test('ціль лише з громадою не поглинає наступний допис того ж каналу з маршрутом', () => {
+  const T = mk();
+  clock.t = K(16, 18) + 20000; T.ingest('ShoKudaNik', 219088, K(16, 9) + 10000, '🟢 Загроза FPV\n◻️ 16:18 Сигнал зник\n◻️ 16:09 Марганецька МТГ', 'api');
+  clock.t = K(16, 25) + 20000; T.ingest('ShoKudaNik', 219101, K(16, 22) + 10000, '🔴 Загроза FPV\n🔺 16:25 Добра Надія\n◻️ 16:23 с. Іллінка\n◻️ 16:22 Марганецька МТГ', 'api');
+  assert.strictEqual(fpv(T).length, 2);
+});
+
+test('дописи дзеркала йдуть до своєї цілі, навіть коли дзеркало лишило допис, який основний канал видалив', () => {
+  const T = mk();
+  clock.t = K(12, 0) + 20000; T.ingest('warningNK', 203096, K(11, 59) + 10000, '🟢 Загроза FPV\n◻️ 12:00 Сигнал зник\n◻️ 11:59 Марганецька МТГ', 'api');
+  clock.t = K(12, 3) + 20000;
+  T.ingest('ShoKudaNik', 220674, K(12, 1) + 10000, '🔴 Загроза FPV\n🔺 12:03 с. Іллінка\n◻️ 12:01 Марганецька МТГ', 'api');
+  T.ingest('warningNK', 203106, K(12, 1) + 11000, '🔴 Загроза FPV\n🔺 12:03 с. Іллінка\n◻️ 12:01 Марганецька МТГ', 'api');
+  const ev = fpv(T).map(ids).sort();
+  assert.strictEqual(JSON.stringify(ev), JSON.stringify(['ShoKudaNik/220674,warningNK/203106', 'warningNK/203096']));
+});

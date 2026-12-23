@@ -1505,7 +1505,7 @@ function ingest(ch, id, t, text, via) {
   if (!t || !text || Date.now() - t > TTL) return false;
   if (old && via === 'web' && old.via === 'api' && apiOKch(ch)) return false;      // API свіжіший — веб-копію не слухаємо
   if (old && old.text === text && !old.dirty) { if (via === 'api') old.via = 'api'; return false; }
-  posts.set(post, { t, text, ch, ...parsePost(post, t, text), dirty: false, via,
+  posts.set(post, { t, text, ch, ...parsePost(post, t, text), dirty: false, via, seen: old ? old.seen || old.changed || Date.now() : Date.now(),
     changed: old && old.text !== text ? Date.now() : (old ? old.changed : Date.now()),
     edits: (old ? old.edits || 0 : 0) + (old && old.text !== text ? 1 : 0) });
   try { histNote(post, posts.get(post)); } catch { }
@@ -2708,44 +2708,58 @@ const MAX_ACTIVE = { arty: 30, fpv: 20, mavic: 45, molniya: 40, lancet: 40, orla
 const NTXT = new WeakMap();   // нормалізований текст допису — рахуємо раз, а не щосекунди
 function eventsMerge() {
   const now = Date.now(), W6 = 6 * 60000;
-  const ev0 = [...posts.values()].flatMap(p => { let nt = NTXT.get(p); if (nt === undefined) NTXT.set(p, nt = norm(p.text || '')); return p.tracks.map(tr => (tr._txt = nt, tr)); }).filter(tr => now - tr.t < TTL);
+  const ev0 = [...posts.values()].flatMap(p => { let nt = NTXT.get(p); if (nt === undefined) NTXT.set(p, nt = norm(p.text || '')); return p.tracks.map(tr => (tr._txt = nt, tr._seen = p.seen || 0, tr)); }).filter(tr => now - tr.t < TTL);
   // пам'ять на один виклик: ті самі підписи й хвилини перераховуються тисячі разів при порівнянні дописів
   const mem = f => { const c = new Map(); return x => { let v = c.get(x); if (v === undefined) { v = f(x); c.set(x, v); } return v; }; };
   const hmK = mem(t => new Date(t).toLocaleTimeString('uk-UA', { timeZone: TZ, hour: '2-digit', minute: '2-digit' }));
   const BL = mem(baseL), nHM = mem(t => norm(hmK(t))), nBL = mem(l => norm(BL(l)));
   // Канал часто пише ту саму загрозу новим дописом, повторюючи старі рядки («21:39 Покровська СТГ» → потім «21:47 Мар'янське, 21:39 Покровська СТГ»).
   // Старий допис, усі точки якого є в новішому дописі того ж каналу (те саме місце й та сама хвилина), — уже не окрема загроза.
+  // Лише та сама хвилина (±2 хв): канал оновлює ціль новим дописом, повторюючи старі рядки з тим самим часом, і старий видаляє.
+  // Новий допис з тим самим місцем, але пізнішим часом і без старих рядків (23.12: «🔺 15:25 Марганецька МТГ», потім «🔺 15:30 Марганецька МТГ»,
+  // обидва стоять) — це друга FPV, а не оновлення першої. Раніше їх зливало в одну ціль, і друга губилась.
   const pid = mem(tr => +String(tr.id).split('#')[0].split('/')[1] || 0);
-  const covered = (a, b) => a.pts.length && a.pts.every(p => (['громада', 'місто', 'водосховище'].includes(p.acc) && b._txt.includes(nHM(p.t)) && b._txt.includes(nBL(p.label))) || b.pts.some(q => (BL(q.label) === BL(p.label) || km(p, q) < 0.3) && (Math.abs(q.t - p.t) < 120000 || (q.t >= p.t && q.t - p.t < 30 * 60000))));
+  const covered = (a, b) => a.pts.length && a.pts.every(p => (['громада', 'місто', 'водосховище'].includes(p.acc) && b._txt.includes(nHM(p.t)) && b._txt.includes(nBL(p.label))) || b.pts.some(q => (BL(q.label) === BL(p.label) || km(p, q) < 0.3) && Math.abs(q.t - p.t) < 120000));
   // «родовід»: оновлений допис каналу заміняє попередній — запам'ятовуємо, що це та сама ціль (інакше в журналі й підсумку одна ціль рахувалась десятки разів)
   const UF = new Map(), fnd = x => { while (UF.has(x) && UF.get(x) !== x) x = UF.get(x); return x; }, uni = (a, b) => { const ra = fnd(a), rb = fnd(b); if (ra !== rb) UF.set(ra, rb); };
   // Але ціль, яка вже завершилась («впав», «знешкоджено», «сигнал зник») до початку новішого допису, — це інша ціль, а не повтор:
   // канал пише кожну FPV окремим дописом, і наступна часто летить тими самими місцями (на історії 2026 таких склеювань — тисячі).
   const endedBefore = (a, b) => a.status === 'ended' && b.pts.length && a.t < b.pts[0].t - 60000;
-  const ev = ev0.filter(a => { if (a.nopos) return true; const b = ev0.find(b => b.src === a.src && b !== a && !b.nopos && pid(b) > pid(a) && sameKind(a.type, b.type) && !endedBefore(a, b) && covered(a, b)); if (b) { uni(a.id, b.id); return false; } return true; });
+  // Оновлюючи ціль, канал видаляє старий допис (сервер бачить це за кілька секунд). Якщо ж старий допис стоїть і через півтори хвилини
+  // після появи нового — канал залишив обидва, тобто це дві FPV (23.12: дві FPV з Марганецької МТГ о 15:25 і 15:30; 20–23.12 — ще 16 пар
+  // з однаковим стартом, що закінчились по-різному). Зайва ціль на хвилину краща за загублену.
+  const GRACE = 90000, fresh = (...xs) => now - Math.max(...xs.map(x => x._seen || 0)) < GRACE;
+  const ev = ev0.filter(a => { if (a.nopos) return true; const b = ev0.find(b => b.src === a.src && b !== a && !b.nopos && pid(b) > pid(a) && sameKind(a.type, b.type) && !endedBefore(a, b) && fresh(a, b) && covered(a, b)); if (b) { uni(a.id, b.id); return false; } return true; });
   const byRoot = new Map(); for (const t of ev0) { const r = fnd(t.id); if (!byRoot.has(r)) byRoot.set(r, []); byRoot.get(r).push(t.id); }
   const lineage = ids => [...new Set(ids.flatMap(x => byRoot.get(fnd(x)) || [x]))];
   const first = x => x.pts.length ? x.pts[0].t : x.t;
   const out = [];
   const fits = (o, e) => sameKind(o.type, e.type) && !o.srcs.includes(e.src) &&
     first(e) <= o.t + W6 && first(o) <= e.t + W6 &&
-    !(o.status === 'ended' && o.t < first(e) - 60000) && !(e.status === 'ended' && e.t < first(o) - 60000);
+    !(o.status === 'ended' && o.t < first(e) - 30000) && !(e.status === 'ended' && e.t < first(o) - 30000);   // завершилась у попередню хвилину чи раніше — це інша FPV (час у каналах — до хвилини)
   for (const e of ev.filter(e => !e.nopos).sort((a, b) => first(a) - first(b))) {
     const lastE = e.pts[e.pts.length - 1];
     const vagueP = p => ['місто', 'громада', 'водосховище'].includes(p.acc);
     // повтор того самого дописом того ж каналу: усі конкретні точки збігаються з уже відомими (або лише та сама громада над водою)
-    const dupOf = o => sameKind(o.type, e.type) && o.srcs.includes(e.src) && first(e) <= o.t + W6 && first(o) <= e.t + W6 && (() => {
+    const dupOf = o => sameKind(o.type, e.type) && o.srcs.includes(e.src) && first(e) <= o.t + W6 && first(o) <= e.t + W6 && fresh(o, e) && (() => {
       const real = e.pts.filter(p => !vagueP(p));
       if (real.length < 2) return false;   // лише громада / одна точка — це може бути інша FPV
       // дубль — лише ті самі назви в ту саму хвилину (±2 хв); дві різні FPV поруч, але в інший час, лишаються окремими
       const same = (p, q) => BL(p.label) === BL(q.label) && Math.abs(p.t - q.t) < 120000;
-      return real.every(p => o.pts.some(q => same(p, q))) || o.pts.filter(q => !vagueP(q)).every(q => e.pts.some(p => same(p, q)));
+      if (o.status === 'ended' && o.t < first(e) - 30000) return false;   // та ціль уже завершилась — це наступна FPV
+      // ціль лише з громадою («🔺 16:09 Марганецька МТГ») не поглинає наступний допис: порожній список точок «збігався» з будь-яким (20.12, 23.12)
+      const oReal = o.pts.filter(q => !vagueP(q));
+      return real.every(p => o.pts.some(q => same(p, q))) || (oReal.length >= 2 && oReal.every(q => e.pts.some(p => same(p, q))));
     })();
     const cands = out.filter(o => !o.nopos && (fits(o, e) || dupOf(o)) && o.pts.some(p => e.pts.some(q => BL(p.label) === BL(q.label) || km(p, q) < 1.5)));
-    const score = o => km(o.pts[o.pts.length - 1], lastE) + Math.abs(o.t - e.t) / 60000;
+    // дзеркальний допис іншого каналу (той самий старт у ту саму хвилину) — до своєї цілі, а не до сусідньої FPV з тих самих місць:
+    // канали-дзеркала інколи лишають допис, який основний канал видалив, і тоді наступні дописи «з'їжджали» на ціль раніше (23.12, Покровська СТГ)
+    const e0 = e.pts[0], twin = o => { const o0 = o.pts[0]; return o0 && BL(o0.label) === BL(e0.label) && Math.abs(o0.t - e0.t) < 120000; };
+    const same = o => o._txts && o._txts.includes(e._txt);   // точна копія тексту — найпевніша ознака дзеркала
+    const score = o => (same(o) ? -2000 : twin(o) ? 0 : 1000) + km(o.pts[o.pts.length - 1], lastE) + Math.abs(o.t - e.t) / 60000;
     const m = cands.sort((a, b) => score(a) - score(b))[0];
-    if (!m) { out.push({ ...e, srcs: [e.src], links: [e.link], mem: [e.id] }); continue; }
-    m.mem.push(e.id);
+    if (!m) { out.push({ ...e, srcs: [e.src], links: [e.link], mem: [e.id], _txts: [e._txt] }); continue; }
+    m.mem.push(e.id); m._txts.push(e._txt); m._seen = Math.max(m._seen || 0, e._seen || 0);
     if (!m.srcs.includes(e.src)) { m.srcs.push(e.src); m.links.push(e.link); }
     if (GENERIC_T.has(m.type) && !GENERIC_T.has(e.type)) m.type = e.type;          // конкретний тип важливіший
     m.count = Math.max(m.count, e.count);
@@ -2776,7 +2790,7 @@ function eventsMerge() {
     if (c.length === 1) { c[0].srcs.push(e.src); c[0].links.push(e.link); continue; }
     out.push({ ...e, srcs: [e.src], links: [e.link] });
   }
-  for (const o of out) delete o._txt;   // службове поле — не віддаємо в браузер
+  for (const o of out) { delete o._txt; delete o._txts; delete o._seen; }   // службові поля — не віддаємо в браузер
   // після склеювання каналів — та сама чистка маршруту, що й для одного допису
   for (const o of out) if (!o.nopos && o.pts.length) {
     let ps = o.pts.slice();

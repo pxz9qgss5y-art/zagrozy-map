@@ -542,7 +542,7 @@ a.lnk{color:#aab6ff;text-decoration:none}
 .mk.end .agep{display:none}
 .lage{font-style:normal;color:var(--mu)}
 .lgl-mk.tgone{opacity:0!important;transition:opacity 1.5s;pointer-events:none}.lgl-mk.tghost{opacity:.45}.lgl-mk.coast .lab::before,.lgl-mk.coast .agep::before{content:attr(data-pk) ' · ';color:#d6c4ff}.lgl-mk.coast .agep{display:block}
-.chp{position:absolute;left:9px;top:-9px;display:inline-block;font-size:10.5px;font-weight:700;color:#eef1f7;background:rgba(8,11,18,.88);border:1px solid rgba(255,255,255,.22);padding:2px 6px;border-radius:7px;white-space:nowrap;pointer-events:none}
+.chp{position:absolute;left:9px;top:-9px;display:inline-block;font-size:10.5px;font-weight:700;color:#eef1f7;background:rgba(8,11,18,.88);border:1px solid rgba(255,255,255,.22);padding:2px 6px;border-radius:7px;white-space:nowrap;pointer-events:none}.chp.fl{left:auto;right:9px}.chp{max-width:calc(100vw - 40px);overflow:hidden;text-overflow:ellipsis}
 .wp{position:relative;width:30px;height:30px;border-radius:50%;border:2px solid var(--c);box-shadow:0 0 12px var(--c);animation:wpP 1.2s ease-in-out infinite}
 .wp::after{content:"";position:absolute;inset:9px;border-radius:50%;background:var(--c);opacity:.5}
 @keyframes wpP{50%{transform:scale(.82)}}
@@ -1198,7 +1198,10 @@ function declutter(){   // спершу всі зміни, потім усі в�
   ld.style.width=Math.hypot(dx,dy).toFixed(1)+'px';ld.style.transform=`rotate(${Math.atan2(dy,dx)}rad)`;it.el.insertBefore(ld,it.el.firstChild)}
  hideLab.forEach(l=>l.classList.add('dclH'));hideAux.forEach(a=>a.classList.add('dclH'))
 }
-let dclT=0;const dcl=()=>{cancelAnimationFrame(dclT);dclT=requestAnimationFrame(declutter)};
+// підпис точки з каналу праворуч від точки: біля правого краю екрана (iPhone) переносимо його ліворуч, щоб не обрізався
+function fitChp(one){const mp=document.getElementById('map');if(!mp)return;const W=mp.getBoundingClientRect();
+ for(const el of one?[one]:document.querySelectorAll('.chp')){el.classList.remove('fl');const r=el.getBoundingClientRect();if(r.width&&r.right>W.right-6&&r.left-r.width-18>W.left)el.classList.add('fl')}}
+let dclT=0;const dcl=()=>{cancelAnimationFrame(dclT);dclT=requestAnimationFrame(()=>{declutter();try{fitChp()}catch{}})};
 setTimeout(()=>{map.on('zoomend',dcl);map.on('moveend',dcl)},0);
 // Коли активних цілей понад 30 — «живі» ефекти лишаємо 12 найважливішим (найнебезпечніші для вас, найсвіжіші, вибрана, та, за якою стежимо)
 const CALM_N=30,HOT_N=12;
@@ -1402,7 +1405,7 @@ function estLoop(t){if(!EST.size||document.hidden){estOn=false;return}
       L.marker(e2,{interactive:false,icon:L.divIcon({className:'',iconSize:[0,0],html:`<span class="fkc">або сюди · ${Math.round(g.alt.conf*100)}%</span>`})}).addTo(g.lay)}}
     else L.polyline([[g.P.lat,g.P.lon],[m.p.lat,m.p.lon]],{color:g.c,weight:2,opacity:.7,dashArray:'5 6',interactive:false}).addTo(g.lay);
     L.circleMarker([g.P.lat,g.P.lon],{radius:5.5,color:'#fff',weight:2,fillColor:g.c,fillOpacity:1,interactive:false}).addTo(g.lay);
-    L.marker([g.P.lat,g.P.lon],{interactive:false,icon:L.divIcon({className:'',iconSize:[0,0],html:`<span class="chp">${hm(g.t0)} · ${esc(g.lab)} · канал</span>`})}).addTo(g.lay)}
+    L.marker([g.P.lat,g.P.lon],{interactive:false,icon:L.divIcon({className:'',iconSize:[0,0],html:`<span class="chp">${hm(g.t0)} · ${esc(g.lab)} · канал</span>`})}).addTo(g.lay);try{const ce=document.querySelector('.chp:not([data-f])');if(ce){ce.dataset.f=1;fitChp(ce);requestAnimationFrame(()=>fitChp(ce))}}catch{}}
    if(wL>.05){const col=old?'#7c8496':g.c,tip=dest(m.p,g.head,wL);
     L.polygon(wakePts(m.p,g.head,wL,W),{stroke:false,fillColor:col,fillOpacity:old?.07:.14,interactive:false}).addTo(g.lay);
     L.marker([tip.lat,tip.lon],{interactive:false,icon:L.divIcon({className:'',iconSize:[20,20],iconAnchor:[10,10],html:`<div class="halo${old?' old':''}" style="--c:${g.c}"></div>`})}).addTo(g.lay);
