@@ -48,3 +48,12 @@ test('шахед №144 лишається маршрутом, а №136 (22:00�
   assert.ok(T.zigzag(T.orderSameMinute(p136)) >= 1);
   assert.strictEqual(T.routeByMinute(T.orderSameMinute(p136)), false, 'Максимівка двічі і стрибки назад — перелік');
 });
+
+test('загальна точка старту для навчання — та сама, що жива карта показує до другого місця', () => {
+  const T2 = load(undefined, { Date: FakeDate, exports: ['courseStarts', 'STARTS', 'compile'] });
+  assert.strictEqual(T2.courseStarts({ a: { ty: 'fpv', h: [[47.5, 34.6, 1]], la: 'марганецька мтг — від лбз навпроти: іллінка', t: 1 } }), false, 'без бази місць — не рахуємо');
+  T2.compile(JSON.parse(require('fs').readFileSync(require('path').join(__dirname, 'fixtures', 'gz-margantsi.json'), 'utf8')));
+  T2.courseStarts({ a: { ty: 'fpv', h: [[47.5, 34.6, 1]], la: 'марганецька мтг — від лбз навпроти: іллінка', t: 1 } });
+  const g = T2.STARTS['марганецька мтг'];
+  assert.ok(g && / — від ЛБЗ$/.test(g.label) && Math.abs(g.lat - 47.5456) < 0.01 && Math.abs(g.lon - 34.6492) < 0.01, JSON.stringify(g));   // на живій карті: 47.5456, 34.6492
+});

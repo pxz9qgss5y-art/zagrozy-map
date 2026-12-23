@@ -154,7 +154,7 @@ function makeCal(items) {
 const THR_FLOOR = 0.7;
 // версія правил навчання: коли правила змінюються (які перельоти вчать, як рахується поріг), сервер одразу перенавчає мережу,
 // не чекаючи 200 нових перельотів. 2 — без пар «над водою → над водою» (22.12).
-const RULES = 2;
+const RULES = 3;   // 3 — з 23.12: старти «від ЛБЗ» у вигляді живої карти (без дописаного «навпроти X»)
 function thrFor(items, target = 0.85, minN = 25) {
   const a = items.slice().sort((x, y) => y.conf - x.conf); let h = 0, best = null;
   for (let i = 0; i < a.length; i++) { if (a[i].hit) h++; const n = i + 1; if (n >= minN && h / n >= target && (i + 1 === a.length || a[i + 1].conf < a[i].conf)) best = { raw: +a[i].conf.toFixed(4), p: +(h / n).toFixed(2), n }; }
@@ -319,8 +319,20 @@ function evaluate(net, set, alpha, ctx) {
 // Навчити модель на прикладах {ключ: приклад}. Повертає модель із перевіркою якості або без мережі, якщо даних замало.
 // Перевірка чесна за часом: мережа вчиться на старіших 80% перельотів і вгадує новіші 20% (так, як працюватиме насправді — наперед).
 // Якщо вона надійна, остаточна мережа вчиться вже на всіх перельотах (стільки ж епох, скільки дала найкращий результат).
+// Старт «Громада — від ЛБЗ навпроти: X» карта підписує й ставить навпроти X лише тоді, коли канал уже назвав X: у ту мить, коли треба
+// вгадувати, жива карта бачить загальну точку «Громада — від ЛБЗ». Тож мережа вчиться й перевіряється на старті в тому вигляді, у якому
+// його бачить жива карта (з 23.12, аудит №7): точка й назва — загальні, з таблиці STARTS (її рахує сервер тим самим розбором дописів).
+let STARTS = {};
+const setStarts = t => { STARTS = t || {}; };
+const OPP_RE = / — (від лбз|над водосховищем) навпроти: /;
+function liveView(s) {
+  if (!s || !s.h || s.h.length !== 1 || !OPP_RE.test(s.la || '')) return s;
+  const pre = s.la.split(' — ')[0], g = STARTS[pre]; if (!g || !isFinite(g.lat)) return s;
+  return { ...s, h: [[g.lat, g.lon, s.h[0][2]]], la: normLabel(g.label), live: 1 };
+}
+const livePrefixes = samples => [...new Set(Object.values(samples).filter(s => s && s.h && s.h.length === 1 && OPP_RE.test(s.la || '')).map(s => s.la.split(' — ')[0]))];
 function* trainModelSteps(samples, box, o = {}) {
-  const full = Object.values(samples).sort((a, b) => a.t - b.t), all = o.fold ? full : full.slice(-(o.max || 8000));   // мережа курсу — на найновіших; лічильники місць — на всіх (перевірка відрізками — на всіх, щоб номери збігались)
+  const full = Object.values(samples).map(liveView).sort((a, b) => a.t - b.t), all = o.fold ? full : full.slice(-(o.max || 8000));   // мережа курсу — на найновіших; лічильники місць — на всіх (перевірка відрізками — на всіх, щоб номери збігались)
   const stat = { n: all.length, at: Date.now() };
   if (all.length < Math.round(MIN_TRAIN * 1.25)) return { net: null, trusted: false, stat: { ...stat, why: 'замало підтверджених перельотів: ' + all.length + ' з ' + Math.round(MIN_TRAIN * 1.25) } };
   // три частини за часом: старіші 70% — навчання; наступні 10% — налаштування (коли зупинити навчання, частка лічильника,
@@ -576,7 +588,7 @@ function deserialize(o) {
 // на користь старої: вона вчилась на цих самих перельотах, а її лічильник переходів пам'ятає їх.
 function scoreOn(m, samples, o = {}) {
   if (!m) return null;
-  const all = Object.values(samples).sort((a, b) => a.t - b.t), out = {};
+  const all = Object.values(samples).map(liveView).sort((a, b) => a.t - b.t), out = {};   // старти — у вигляді живої карти
   const va = o.after != null ? all.filter(s => s.t > o.after).slice(-3000) : all.slice(Math.max(Math.floor(all.length * 0.8), all.length - 3000));
   if (m.net) { const set = va.map(s => prep(s, m.box, m.T, false, all)).filter(s => !m.trustG || m.trustG[s.g]);
     if (set.length >= 10) { const e = evaluate(m.net, set, m.alpha); Object.assign(out, { err: e.nn.err, hit: e.nn.hit, n: e.nn.n }); }
@@ -674,7 +686,7 @@ function* trainRanker(R, items, o = {}) {   // items: [{cands, y (індекс �
   }
   return R;
 }
-module.exports.placeCtx = placeCtx; module.exports.candidates = candidates; module.exports.newRanker = newRanker; module.exports.rankWith = rankWith; module.exports.wilsonLow = wilsonLow; module.exports.pctRule = m => { if (!m) return null; const sh = m.stat && m.stat.shownG, lo = b => b && b.n && b.hit != null ? Math.round(wilsonLow(Math.round(b.hit * b.n / 100), b.n) * 100) : null;
+module.exports.placeCtx = placeCtx; module.exports.candidates = candidates; module.exports.newRanker = newRanker; module.exports.rankWith = rankWith; module.exports.wilsonLow = wilsonLow; module.exports.setStarts = setStarts; module.exports.liveView = liveView; module.exports.livePrefixes = livePrefixes; module.exports.pctRule = m => { if (!m) return null; const sh = m.stat && m.stat.shownG, lo = b => b && b.n && b.hit != null ? Math.round(wilsonLow(Math.round(b.hit * b.n / 100), b.n) * 100) : null;
   // для /api/nejronka: нижня межа (Вілсон, 95%) у відсотках для [звичайні, легкі] кожного типу і чи показується відсоток курсу / рух до місця
   return { min: PCT_LOW * 100, course: [0, 1, 2].map(g => [0, 1].map(k => lo(sh && sh[g] && sh[g].byStratum && sh[g].byStratum[k]))),
     move: [0, 1, 2].map(g => [0, 1].map(k => { const b = placeB(m, g, k); return b && b.shown ? Math.round(moveLo(b) * 100) : null; })),

@@ -2180,9 +2180,23 @@ function courseCollect() { const n = courseAdd(CRS.samplesFrom(Object.values(EVL
 // найкраща з прийнятих: кандидат замінює її, лише якщо не гірший (похибка напрямку не більша ніж на 1°, наступне місце не менше
 // ніж на 2 пункти, показаний рух до місця не рідше ніж на 3 пункти). Тоді остаточна версія вчиться на всіх перельотах.
 const C_NEW_MIN = 200, C_FORCE_MIN = 50;
+// Загальні точки старту «Громада — від ЛБЗ», як їх бачить жива карта до того, як канал назвав наступне місце: тим самим розбором
+// допису з одним рядком. Мережа вчиться на стартах саме в такому вигляді (course.js, liveView).
+const STARTS = {};
+let cStartWait = 0;
+function courseStarts(set, anyway) {
+  if (!anyway && !(lastG && (lastG.places || []).length)) return false;   // база місць ще не завантажилась — точки вийшли б не ті, що на живій карті
+  let n = 0; for (const p of CRS.livePrefixes(set)) { if (p in STARTS || p.length > 60) continue;
+    let q = null; try { const r = parsePost('start/0', Date.now(), '🔴 Загроза FPV\n◻️ ' + new Date(Date.now() + 2 * 3600e3).toISOString().slice(11, 16) + ' ' + p); q = r.tracks[0] && r.tracks[0].pts[0]; } catch { }
+    STARTS[p] = q ? { lat: +q.lat.toFixed(5), lon: +q.lon.toFixed(5), label: q.label } : null; n++; }
+  if (n) { CRS.setStarts(Object.fromEntries(Object.entries(STARTS).filter(([, v]) => v))); log('курс: загальних точок старту', Object.values(STARTS).filter(Boolean).length); }
+  return true;
+}
 async function courseTrain(force) {
   if (cBusy) return;
   const set = {}; for (const [k, v] of Object.entries(CSMP)) if (!CBAD[k]) set[k] = v;
+  let st = false; try { st = courseStarts(set, cStartWait >= 15); } catch (e) { log('курс: старти', e.message); }
+  if (!st && CRS.livePrefixes(set).length) { cStartWait++; setTimeout(() => courseTrain(force), 60000); return; }   // до 15 хв чекаємо базу місць, далі — як є   // спершу база місць, потім навчання
   const all = Object.values(set).sort((a, b) => a.t - b.t), n = all.length;
   const fresh = cModel && cModel.lastT ? all.filter(s => s.t > cModel.lastT).length : n;
   const rules = cModel && (!cModel.thr || (cModel.rules || 1) < CRS.RULES);   // модель за старими правилами навчання — замінюємо одразу, без порівняння
