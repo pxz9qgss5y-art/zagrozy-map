@@ -65,7 +65,7 @@
   const pin=(p,i)=>f.push({type:'Feature',properties:{k:'pin',i},geometry:{type:'Point',coordinates:[p.lon,p.lat]}});
   try{for(const p of P.places)pin(p,PLHOT&&PLHOT.has(p.n)?'pin-hot':'pin-home');if(PIN)pin(PIN,'pin')}catch(x){}
   window.APPdata('app-heads',{type:'FeatureCollection',features:f})};
- window.APPtap=id=>{try{openDetail(id);if(sheetState==='peek')setSheet('half')}catch(e){}};
+ window.APPtap=id=>{try{openDetail(id);if(low())setSheet('half')}catch(e){}};
  // дотик (lg=0) чи довге натискання (lg=1) по порожньому місцю рідної карти — далі так само, як на сайті
  window.APPpress=(lng,lat,lg)=>{try{map._fire(lg?'contextmenu':'click',{latlng:{lat:+lat,lng:+lng}})}catch(e){}};
  window.APPback=()=>{try{if(PICK){pickEnd();return true}if(PIN){closePm();return true}if(view!=='list'){go('list');return true}if(sheetState==='full'){setSheet('half');return true}}catch(e){}return false};
@@ -145,10 +145,13 @@ html.app #ttl::after{content:' · Vulkan';font-size:11px;font-weight:600;color:#
  --line:rgba(255,255,255,.075);--line2:rgba(255,255,255,.14);--tx:#eef0f7;--mu:#8b90a7;--mu2:#5a5f75;
  --calm:#2fd27a;--warn:#ffb020;--hot:#ff3d5a;--acc:#6d7bff;--acc2:#a78bff;--pred:#b78cff;
  --ease:cubic-bezier(.2,.8,.2,1);--spring:cubic-bezier(.34,1.45,.5,1);--out:cubic-bezier(.16,1,.3,1);
- --top:env(safe-area-inset-top);--bot:env(safe-area-inset-bottom);--r:22px}
+ --top:env(safe-area-inset-top);--bot:env(safe-area-inset-bottom);--r:22px;--shp:176px;--eta:0px}   /* --shp — скільки шторки видно, коли вона внизу */
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;margin:0}
 html,body{height:100%;background:var(--bg);color:var(--tx);font:15px/1.38 -apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display",system-ui,sans-serif;
  overflow:hidden;-webkit-font-smoothing:antialiased;overscroll-behavior:none;user-select:none;-webkit-user-select:none}
+/* iPhone, карта з іконки: з iOS 26 сторінці дають висоту, меншу за екран на рядок стану, і під нижнім меню лишається порожня смуга
+   (WebKit 301108). Повну висоту повертає сторінка, заввишки з екран. 100lvh — щоб вона не стала вищою за екран і не прокручувалась */
+@supports (-webkit-touch-callout:none){@media(display-mode:standalone){html{min-height:min(100lvh,calc(100% + env(safe-area-inset-top)))}html,body{overflow:visible}}}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .num{font-variant-numeric:tabular-nums}
@@ -187,7 +190,7 @@ svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .lgl-center{left:50%;top:50%;transform:translate(calc(-50% + var(--ox)),calc(-50% + var(--oy)))}
 #northBtn{position:fixed;z-index:1000;right:12px;top:calc(var(--top) + 156px);width:42px;height:42px;border-radius:50%;display:none;place-items:center;border:1px solid var(--line2);background:rgba(14,17,26,.85);color:var(--tx);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
 #northBtn.show{display:grid}
-#tabbar{display:none}
+#tabbar,#shUp{display:none}
 #pm{position:fixed;z-index:1008;left:12px;right:12px;bottom:calc(var(--bot) + 12px);max-width:420px;margin:0 auto;padding:12px 14px;border-radius:18px;background:rgba(14,17,26,.95);border:1px solid var(--line2);color:var(--tx);display:none;box-shadow:0 12px 30px rgba(0,0,0,.5)}
 #pm.show{display:block}#pm b{font-size:15px}#pm small{display:block;color:var(--mu);margin-top:3px}.pmb{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
 #pk{position:fixed;inset:0;z-index:1009;display:none;pointer-events:none}#pk.show{display:block}.pkm{position:absolute;left:50%;top:50%;margin:-41px 0 0 -16px}
@@ -209,7 +212,7 @@ body.pick #sheet,body.pick #tabbar,body.pick #alr,body.replay #alr{visibility:hi
 #elder .ebb{display:block;margin:12px auto;width:100%;max-width:340px;padding:18px;border-radius:18px;border:0;background:var(--c);color:#0b0f17;font:inherit;font-size:22px;font-weight:900;text-decoration:none}
 #elder .ebl{margin-top:16px;background:none;border:1px solid rgba(255,255,255,.3);color:#fff;padding:12px 18px;border-radius:14px;font:inherit;font-size:16px}
 body.hc{--mu:#c9cfdb}body.hc .lab,body.hc .agep{color:#fff!important;font-weight:900!important;background:#000!important}body.hc .sec{color:#e9edf5}
-body.bigui #sheet,body.bigui #hud,body.bigui #tabbar,body.bigui #chips{zoom:1.12}body.bigui .mk{transform:scale(1.2)}
+body.bigui #sheet,body.bigui #shUp,body.bigui #hud,body.bigui #tabbar,body.bigui #chips{zoom:1.12}body.bigui .mk{transform:scale(1.2)}
 body.eco .mk .scan,body.eco .mk .pr,body.eco .mk .lift,body.eco .halo,body.eco .wp,body.eco .rip,body.eco .wave{animation:none!important}
 body.lab-s .lab{font-size:10px!important}body.lab-l .lab{font-size:14px!important;font-weight:800}
 .mk.lost{opacity:.5!important}.mk.lost .sq{outline:2px dashed var(--c);outline-offset:3px}
@@ -225,8 +228,19 @@ body.lab-s .lab{font-size:10px!important}body.lab-l .lab{font-size:14px!importan
  #tabbar #tbC svg{width:28px;height:28px;stroke-width:2.2}
  #sheet{bottom:calc(64px + var(--bot))!important;height:calc(100% - var(--top) - 128px - var(--bot))!important}
  #setBtn{display:none!important}
- .maplibregl-ctrl-bottom-right{margin-bottom:calc(var(--bot) + 246px)}
- #bigEta,#radar{bottom:calc(var(--bot) + 260px)}
+ .maplibregl-ctrl-bottom-right{margin-bottom:calc(var(--bot) + 70px + var(--shp))}
+ #radar{bottom:calc(var(--bot) + 84px + var(--shp))}
+ #bigEta{bottom:calc(var(--bot) + 84px + var(--shp) + var(--eta))}
+ /* шторку сховано: вся карта вільна, лишаються нижнє меню і ручка, за яку шторку повертають */
+ body.sh-hide{--shp:8px;--eta:36px}
+ body.sh-hide #sheet{visibility:hidden}
+ body.sh-hide #sheet.anim{transition:transform .35s var(--out),visibility 0s .35s}
+ #sheet.drag{visibility:visible!important}
+ #shUp{position:fixed;z-index:1001;left:50%;bottom:calc(var(--bot) + 84px);width:96px;height:44px;margin-left:-48px;padding:0 0 4px;place-items:end center;touch-action:none}
+ #shUp span{display:grid;place-items:center;width:58px;height:24px;border-radius:12px;background:rgba(12,14,22,.86);border:1px solid var(--line2);color:#cfd3e6;box-shadow:0 4px 14px rgba(0,0,0,.45)}
+ #shUp svg{width:18px;height:18px}
+ body.sh-hide #shUp{display:grid}body.replay #shUp,body.pick #shUp,body.tv #shUp{display:none}
+ #sheet.drag~#shUp{opacity:0}
  #tl{bottom:calc(var(--bot) + 72px)}
  #pm{bottom:calc(var(--bot) + 74px)}
  body.tv #tabbar{display:none}
@@ -618,6 +632,7 @@ a.lnk{color:#aab6ff;text-decoration:none}
 
 @media(min-width:900px),(orientation:landscape) and (max-height:500px){
  #sheet{left:12px;right:auto;width:410px;bottom:12px;height:calc(100% - var(--top) - 170px);border-radius:28px;transform:none!important;border-bottom:1px solid var(--line)}
+ body.sh-hide #sheet{visibility:visible}#shUp{display:none!important}
  #grab{display:none}#hud{right:auto;width:410px}#lvl{right:auto;width:410px}
  #pm{left:432px}#chips{left:432px;top:calc(var(--top) + 14px)}#alr,#banner.show~#alr{left:442px;top:calc(var(--top) + 62px);max-width:420px}#banner{left:auto;right:12px;width:380px}
  .leaflet-control-attribution{margin-bottom:0!important}.maplibregl-ctrl-bottom-right{margin-bottom:0}}
@@ -698,6 +713,7 @@ body.night{--night:1}
   </div>
  </div>
 </section>
+<button id="shUp" aria-label="Показати панель"><span><svg class="i" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></span></button>
 <div id="toast"></div>
 <div id="bigEta"></div><div id="offArr"></div><div id="folPill"></div><canvas id="radar" width="240" height="240"></canvas>
 <div id="tl"><div class="tlh"><button id="tlP" aria-label="Відтворити">▶</button><span>Таймлайн · <b id="tlTime">—</b></span><button id="tlLive">Наживо</button><button id="tlX" aria-label="Закрити">✕</button></div><div id="tlBars"></div><input id="tlR" type="range" step="60000" aria-label="Час"></div>
@@ -1004,7 +1020,8 @@ function addPlace(lat,lon,def){const n=(prompt('Назва місця (напр�
  P.places=P.places.filter(x=>x.n!==n).concat([{n:n.slice(0,40),lat:+lat.toFixed(5),lon:+lon.toFixed(5),r:3}]).slice(-10);save();drawPlaces();drawLevel();pushSync();
  tip('Додано «'+n+'». Радіус і сповіщення — в налаштуваннях');if(view==='set')drawSettings()}
 map.on('contextmenu',ev=>{if(PICK)return;ls.set('pinTip',9);try{pressMenu(ev.latlng)}catch{addPlace(ev.latlng.lat,ev.latlng.lng)}});
-const sheetVisible=()=>{if(wideUI())return 0;const sh=$('#sheet');if(typeof snaps==='function'&&typeof sheetState!=='undefined'){const s=snaps()[sheetState];if(s!=null)return Math.max(0,sh.offsetHeight-s)}const r=sh.getBoundingClientRect();return Math.max(0,innerHeight-r.top)};   // кінцева висота шторки, навіть поки вона ще їде
+const sheetVisible=()=>{if(wideUI())return 0;const sh=$('#sheet');if(typeof snaps==='function'&&typeof sheetState!=='undefined'){const s=snaps()[sheetState];if(s!=null)return Math.max(0,sh.offsetHeight-s)+(low()?tabH():0)}const r=sh.getBoundingClientRect();return Math.max(0,innerHeight-r.top)};   // скільки карти знизу закрито: кінцева висота шторки, навіть поки вона ще їде, і нижнє меню під нею
+const tabH=()=>{const t=$('#tabbar');return t&&t.offsetHeight?Math.max(0,innerHeight-t.getBoundingClientRect().top):0};
 function focus(ll,z){z=z||Math.max(map.getZoom(),14);
  // загроза — посередині видимої частини карти: між панеллю фільтрів і шторкою (+ висота «підйому» значка)
  const top=document.querySelector('#chips').getBoundingClientRect().bottom,bot=innerHeight-sheetVisible(),want=(top+bot)/2+12,off=innerHeight/2-want;
@@ -1468,20 +1485,26 @@ function drawLevel(){
 
 // ===================== Шторка =====================
 const sheet=$('#sheet');
-const snaps=()=>{const h=sheet.offsetHeight;return{peek:h-176,half:Math.max(0,h-Math.round(innerHeight*.54)),full:0}};
-let sheetState='peek';
-function setSheet(s,anim=true){if(wideUI())return;if(s!=='peek'&&s!==sheetState&&PIN)closePm();sheetState=s;document.body.classList.toggle('sh-peek',s==='peek');sheet.classList.toggle('anim',anim);sheet.style.transform=`translateY(${snaps()[s]}px)`;try{tabUI()}catch{}}
+// Положення: full — на весь екран, half — половина, peek — смужка внизу, hide — сховано зовсім (на карті лише ручка #shUp і нижнє меню)
+const snaps=()=>{const h=sheet.offsetHeight;return{hide:h,peek:h-176,half:Math.max(0,h-Math.round(innerHeight*.54)),full:0}};
+let sheetState='peek',lowS=ls.get('shLow','peek')==='hide'?'hide':'peek';   // lowS — як людина лишила шторку внизу: так її й опускаємо, коли треба показати карту, і так відкриваємо наступного разу
+const low=()=>sheetState==='peek'||sheetState==='hide';
+function setSheet(s,anim=true){if(wideUI())return;const lo=s==='peek'||s==='hide';if(!lo&&s!==sheetState&&PIN)closePm();sheetState=s;if(lo&&s!==lowS){lowS=s;ls.set('shLow',s)}
+ document.body.classList.toggle('sh-peek',lo);document.body.classList.toggle('sh-hide',s==='hide');sheet.classList.remove('drag');sheet.classList.toggle('anim',anim);sheet.style.transform=`translateY(${snaps()[s]}px)`;
+ const lng=()=>view==='lay'||view==='set';if(s==='hide'&&lng())setTimeout(()=>{if(sheetState==='hide'&&lng())go('list')},350);   // сховали налаштування — ручка поверне список загроз, а не їх
+ try{tabUI()}catch{}}
 (function drag(){
- let y0=0,start=0,dragging=false,moved=false,vy=0,lastY=0,lastT=0;
+ let y0=0,start=0,dragging=false,moved=false,vy=0,lastY=0,lastT=0;const pull=$('#shUp');
  const cur=()=>{const m=sheet.style.transform.match(/-?[\d.]+/);return m?+m[0]:snaps().peek};
- const down=e=>{if(wideUI()||e.target.closest('button'))return;dragging=true;moved=false;y0=e.clientY;start=cur();lastY=y0;lastT=performance.now();sheet.classList.remove('anim')};
- const move=e=>{if(!dragging)return;const s=snaps();let y=start+(e.clientY-y0);if(Math.abs(e.clientY-y0)>4)moved=true;
-  if(y<0)y=y*.25;if(y>s.peek)y=s.peek+(y-s.peek)*.25;
+ const down=e=>{const b=e.target.closest('button');if(wideUI()||b&&b!==pull)return;dragging=true;moved=false;vy=0;y0=e.clientY;start=cur();lastY=y0;lastT=performance.now();sheet.classList.remove('anim')};
+ const move=e=>{if(!dragging)return;const s=snaps();let y=start+(e.clientY-y0);if(!moved&&Math.abs(e.clientY-y0)>4){moved=true;sheet.classList.add('drag')}
+  if(y<0)y=y*.25;if(y>s.hide)y=s.hide;
   sheet.style.transform=`translateY(${y}px)`;const n=performance.now();vy=(e.clientY-lastY)/Math.max(1,n-lastT);lastY=e.clientY;lastT=n};
  const up=()=>{if(!dragging)return;dragging=false;
-  if(!moved){setSheet(sheetState==='peek'?'half':sheetState==='half'?'full':'peek');return}
+  if(!moved){setSheet({hide:'peek',peek:'half',half:'full',full:'peek'}[sheetState]);return}
   const s=snaps(),y=cur()+vy*180;setSheet(Object.entries(s).sort((a,b)=>Math.abs(a[1]-y)-Math.abs(b[1]-y))[0][0])};
- for(const el of [$('#grab'),...document.querySelectorAll('.vh,.head')])el.addEventListener('pointerdown',down);
+ for(const el of [pull,$('#grab'),...document.querySelectorAll('.vh,.head')])el.addEventListener('pointerdown',down);
+ pull.onclick=()=>{if(sheetState==='hide')setSheet('peek')};   // з клавіатури або читачем екрана; після дотику шторка вже піднята
  addEventListener('pointermove',move);addEventListener('pointerup',up);addEventListener('pointercancel',up);
 })();
 addEventListener('resize',()=>{setSheet(sheetState,false);moveInd()});
@@ -1489,18 +1512,18 @@ addEventListener('resize',()=>{setSheet(sheetState,false);moveInd()});
 // ===================== Вікна (переходи) =====================
 const VIEWS={list:'#vList',det:'#vDet',set:'#vSet',lay:'#vLay'};
 function go(to){
- if(to===view){if(to==='lay'||to==='set')setSheet('full');else if(sheetState==='peek')setSheet('half');return}   // повторне натискання вкладки розгортає згорнутий список
+ if(to===view){if(to==='lay'||to==='set')setSheet('full');else if(low())setSheet('half');return}   // повторне натискання вкладки розгортає згорнутий список
  const from=view;view=to;
  const a=$(VIEWS[from]),b=$(VIEWS[to]),back=to==='list';
  b.classList.remove('l','r');a.classList.add(back?'r':'l');
- if(!back&&(to==='lay'||to==='set'))setSheet('full');else if(!back&&sheetState==='peek')setSheet('half');   // шари й налаштування довгі — одразу на весь екран
+ if(!back&&(to==='lay'||to==='set'))setSheet('full');else if(!back&&low())setSheet('half');   // шари й налаштування довгі — одразу на весь екран
  if(back){sel=null;drawMap(true)}
  tabUI()
 }
 document.querySelectorAll('[data-back]').forEach(b=>b.onclick=()=>go('list'));
 function moveInd(){const on=$('#tabs .on'),ind=$('#tabs .ind');if(on&&ind){ind.style.left=on.offsetLeft+'px';ind.style.width=on.offsetWidth+'px'}}
 $('#tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{P.tab=b.dataset.t;$('#tabs').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));moveInd();
- $('#list').scrollTop=0;listSeen=null;drawList();if(sheetState==='peek')setSheet('half')});
+ $('#list').scrollTop=0;listSeen=null;drawList();if(low())setSheet('half')});
 requestAnimationFrame(moveInd);
 
 // ===================== Список / хроніка / огляд =====================
@@ -1674,7 +1697,7 @@ function openDetail(id,refresh){
   <div class="note">Дані з відкритих Telegram-каналів, можливі помилки й затримка. Не замінює офіційні тривоги.</div>`;
  const bm=$('#badMap');if(bm)bm.onclick=()=>{openFb();const kb=document.querySelector('#fb .fbk button[data-k="bug"]');if(kb)kb.click();
   const tx=$('#fbT');if(!tx.value.trim())tx.value='Помилка на мапі: '+t.n+' · '+(e.nopos?'без точки':shortPl(last.label))+' · '+hm(e.t)+' · '+e.id+'\nЩо не так: '};
- const b=$('#showOnMap');if(b)b.onclick=()=>{setSheet('peek');setTimeout(()=>fit(e),150)};
+ const b=$('#showOnMap');if(b)b.onclick=()=>{setSheet(lowS);setTimeout(()=>fit(e),150)};
  if(refresh){dEl.scrollTop=keep;return}
  $('#det').scrollTop=0;go('det');drawMap(true);setTimeout(()=>{$('#det').scrollTop=0},520);
  if(last)setTimeout(()=>fit(e),reduce?0:250);
@@ -1742,7 +1765,7 @@ function tabUI(){const tb=$('#tabbar');if(!tb)return;const act=visible().filter(
  const bn=$('#tbN');bn.textContent=n;bn.classList.toggle('show',n>0);const f=filtersOn(),bf=$('#tbF');bf.textContent=f;bf.classList.toggle('show',f>0);
  const c=$('#tbC');c.classList.toggle('hot',dz);c.setAttribute('aria-label',dz?'Укриття поруч':'Підсумок');
  c.innerHTML=dz?'<svg viewBox="0 0 24 24"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/></svg>':'<svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>';
- const on={list:'tbList',det:'tbList',lay:'tbLay',set:'tbMore'}[view]||'tbMap',mapOn=view==='list'&&sheetState==='peek';
+ const on={list:'tbList',det:'tbList',lay:'tbLay',set:'tbMore'}[view]||'tbMap',mapOn=(view==='list'&&low())||(sheetState==='hide'&&!wideUI());
  tb.querySelectorAll(':scope>button').forEach(b=>b.classList.toggle('on',b.id===(mapOn?'tbMap':on)))}
 function drawSettings(){
  const tg=(k,label,hint,col,ic,cls)=>`<div class="row">${ic?`<span class="ri" style="--rc:${col}">${ic}</span>`:''}<span>${label}${hint?'<br><small>'+hint+'</small>':''}</span><button class="sw${cls?' '+cls:''}${P[k]?' on':''}" data-k="${k}" aria-label="${label}"></button></div>`;
@@ -1793,7 +1816,7 @@ function drawSettings(){
  $('#ageSeg')?.querySelectorAll('button').forEach(b=>b.onclick=()=>{P.age=+b.dataset.m;save();$('#ageSeg').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));drawAll(true)});
  $('#stySeg')?.querySelectorAll('button').forEach(b=>b.onclick=()=>{P.style=b.dataset.s;save();$('#stySeg').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));setTiles()});
 }
-$('#setBtn').onclick=()=>{if(view==='set'){go('list');return}drawSettings();go('set');if(sheetState==='peek')setSheet('half')};
+$('#setBtn').onclick=()=>{if(view==='set'){go('list');return}drawSettings();go('set');if(low())setSheet('half')};
 function predUI(){$('#predBtn').classList.toggle('on',P.pred)}
 $('#predBtn').onclick=()=>{P.pred=!P.pred;save();predUI();requestAnimationFrame(()=>setTimeout(()=>drawAll(true),0));   // кнопка перемикається одразу, карта перемальовується наступним кадром
  tip(P.pred?'Прогноз руху увімкнено — фіолетовий конус показує ймовірний напрямок':'Прогноз руху вимкнено');
@@ -2079,7 +2102,7 @@ function dangerOf(e){if(!e||e.status==='ended'||e.nopos||!e.pts||!e.pts.length||
   if(lv&&(!best||lv>best.lv||(lv===best.lv&&(eta??99)<(best.eta??99))))best={lv,n:x.n,you:x.you,eta,d}}
  return best}
 // --- великий час «до вас» ---
-function bigEta(){const el=$('#bigEta');if(!el)return;if(REPLAY||(!wideUI()&&sheetState!=='peek')){el.className='';return}let b=null,be=null;
+function bigEta(){const el=$('#bigEta');if(!el)return;if(REPLAY||(!wideUI()&&!low())){el.className='';return}let b=null,be=null;
  for(const e of visible()){const g=dangerOf(e);if(g&&g.eta!=null&&(!b||g.eta<b.eta)){b=g;be=e}}
  if(!b){el.className='';return}const t=T[be.type]||T.other,m=Math.max(1,Math.round(b.eta));
  el.style.setProperty('--c',b.lv>1?'#ff3d5a':'#ffb020');
@@ -2092,7 +2115,7 @@ function offArrow(){const el=$('#offArr'),m=window.__ml;if(!el||!m||REPLAY){el&&
  if(act.some(e=>{const l=e.pts[e.pts.length-1];return b.contains([l.lon,l.lat])})){el.style.display='none';return}
  let n=null,nd=1e9;for(const e of act){const l=e.pts[e.pts.length-1],d=km(ref,l);if(d<nd){nd=d;n=e}}
  const l=n.pts[n.pts.length-1],cv=m.getContainer(),W=cv.clientWidth,H=cv.clientHeight,p=m.project([l.lon,l.lat]),cx=W/2,cy=H/2;
- const ang=Math.atan2(p.y-cy,p.x-cx),pad=46,top=150,bot=230;let k=1e9;const dx=Math.cos(ang),dy=Math.sin(ang);
+ const ang=Math.atan2(p.y-cy,p.x-cx),pad=46,top=150,bot=!wideUI()&&low()?sheetVisible()+(sheetState==='hide'?60:26):230;let k=1e9;const dx=Math.cos(ang),dy=Math.sin(ang);
  if(dx)k=Math.min(k,((dx>0?W-pad:pad)-cx)/dx);if(dy)k=Math.min(k,((dy>0?H-bot:top)-cy)/dy);
  const t=T[n.type]||T.other;el.style.display='flex';el.style.left=(cx+dx*k)+'px';el.style.top=(cy+dy*k)+'px';el.style.setProperty('--c',t.c);
  el.innerHTML=`<i style="transform:rotate(${ang*180/Math.PI+90}deg)"></i><span>${t.n}${n.num?' #'+n.num:''} · ${fmtKm(nd)}</span>`;{const w=el.offsetWidth,h=el.offsetHeight;el.style.left=Math.min(W-w/2-8,Math.max(w/2+8,cx+dx*k))+'px';el.style.top=Math.min(H-bot,Math.max(top,cy+dy*k))+'px'}el.onclick=()=>{const q=n.pts[n.pts.length-1];map.flyTo([q.lat,q.lon],Math.max(map.getZoom(),13),{duration:.8});quickCard(n.id)}}
@@ -2216,7 +2239,7 @@ function alrUI(){const el=$('#alr'),h=$('#alrH');if(!el)return;const st=alrSt();
   else{if(l.length&&!w)c=alrCol(l[0].k==='AIR'?l[0].lv:0,l[0].k==='ARTILLERY'?1:2);t=nm+': '+(l.length?alrTxt(l):'офіційної тривоги немає')}
   t+=st==='old'?' · застаріло, дані на '+hm(ALR.last):''}
  $('#alrT').textContent=t;el.style.setProperty('--c',c);el.className='show'+(w?' warn':'')}
-function alrFit(){map.flyToBounds(L.latLngBounds([[44.3,22.1],[52.4,40.3]]),{padding:20,duration:.9});setSheet('peek')}
+function alrFit(){map.flyToBounds(L.latLngBounds([[44.3,22.1],[52.4,40.3]]),{padding:20,duration:.9});setSheet(lowS)}
 // шар щойно увімкнули або телефон прокинувся: давню відповідь відкидаємо й чекаємо нову, а не лякаємо «даних немає»
 const alrWake=()=>{if(ALR&&Date.now()-alrRx>ALR_OLD){ALR=null;alrErr=0}alrLoad()};
 function alrOn(){if(P.alarm){alrWake();if(!ALG&&ALR&&ALR.geo)alrShapes(ALR.geo)}alrSync()}
@@ -2313,7 +2336,7 @@ if(P.ukr)ukrLoad();setTimeout(ukrLoad,P.ukr?6e5:9000);   // копія в тел
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&P.ukr)ukrLoad()});
 // --- міні-радар ---
 let radT=0;addEventListener('resize',()=>{radar.w=innerWidth});   // ширину вікна читаємо при зміні розміру — читання щокадру змушувало браузер перераховувати розмітку
-function radar(t){requestAnimationFrame(radar);const cv=$('#radar');if(!cv)return;{const dv=P.radar&&!REPLAY&&(wideUI()||sheetState==='peek')?'block':'none';if(cv._dv!==dv){cv._dv=dv;cv.style.display=dv}}if(cv._dv==='none')return;if(!P.radar||document.hidden||t-radT<50)return;radT=t;/* стиль міняємо лише коли треба */
+function radar(t){requestAnimationFrame(radar);const cv=$('#radar');if(!cv)return;{const dv=P.radar&&!REPLAY&&(wideUI()||low())?'block':'none';if(cv._dv!==dv){cv._dv=dv;cv.style.display=dv}}if(cv._dv==='none')return;if(!P.radar||document.hidden||t-radT<50)return;radT=t;/* стиль міняємо лише коли треба */
  const m=window.__ml,c=cv.getContext('2d'),S=cv.width,R0=S/2-4,ctr=me||(m?{lat:m.getCenter().lat,lon:m.getCenter().lng}:null);if(!ctr)return;
  if(!radar.bg||radar.bgS!==S){radar.bgS=S;   // фон і промінь малюємо один раз, далі лише копіюємо й повертаємо картинку
   const mk=()=>{const x=document.createElement('canvas');x.width=x.height=S;return x};radar.bg=mk();const g=radar.bg.getContext('2d');g.translate(S/2,S/2);g.fillStyle='rgba(8,12,20,.82)';g.beginPath();g.arc(0,0,R0,0,7);g.fill();
@@ -2342,7 +2365,7 @@ function msgT(s){let el=$('#msgT');if(!el){el=document.createElement('div');el.i
 
 // кнопки інструментів і таймлайну
 document.addEventListener('click',ev=>{const id=ev.target&&ev.target.id;
- if(['aTl','aTv','aElder','aSh'].includes(id)&&view==='set'){go('list');setSheet('peek')}   // щоб було видно карту/таймлайн, а не налаштування
+ if(['aTl','aTv','aElder','aSh'].includes(id)&&view==='set'){go('list');setSheet(lowS)}   // щоб було видно карту/таймлайн, а не налаштування
  if(id==='aTl')tlShow(true);else if(id==='aSnap')snapMap();else if(id==='aCal')openSum(true);else if(id==='aSum')openSum();else if(id==='aSh')openShelter();else if(id==='aHelp')openHelp();else if(id==='aQR')openQR();else if(id==='aNews'){whatsNew(true)}else if(id==='aElder'){P.elder=true;save();elderUI()}else if(id==='aTv'){P.tv=true;tvApply();msgT('Режим ТВ: щоб вийти — кнопка «Вийти з ТВ» угорі')}
  else if(ev.target.closest&&ev.target.closest('#heatH button')){P.heatH=+ev.target.dataset.h;ls.set('heatH',P.heatH);deckStatic();drawSettings()}});
 $('#tlR').addEventListener('input',e=>tlSet(+e.target.value));$('#tlLive').onclick=()=>{tlLive();$('#tl').classList.remove('show')};$('#tlX').onclick=()=>tlShow(false);
@@ -2355,10 +2378,10 @@ addEventListener('error',ev=>{try{if(!window.__errShown){window.__errShown=1;msg
 P.tv=new URLSearchParams(location.search).get('tv')==='1';try{ls.set('tv',false)}catch{}tvApply();
 $('#tvX').onclick=()=>{P.tv=false;tvApply();if(new URLSearchParams(location.search).get('tv')==='1')history.replaceState(null,'',location.pathname)}
 setTimeout(deckStatic,4000);setInterval(()=>{if(P.heat||P.corr)deckStatic()},5*60000);
-$('#tbMap').onclick=()=>{if(view!=='list')go('list');setSheet('peek');tabUI()};
+$('#tbMap').onclick=()=>{const free=view==='list'&&sheetState==='hide';if(view!=='list')go('list');setSheet(REPLAY?lowS:free?'peek':'hide');tabUI()};   // уся карта; ще раз — повертає смужку зі списком
 $('#tbList').onclick=()=>{if(view!=='list')go('list');setSheet(sheetState==='full'?'half':'half');tabUI()};
-$('#tbLay').onclick=()=>{if(view==='lay'&&sheetState!=='peek'){go('list');setSheet('peek');return}drawLayers();go('lay');setSheet('full');tabUI()};   // закриває лише відкриту панель; згорнуту — розгортає
-$('#tbMore').onclick=()=>{if(view==='set'&&sheetState!=='peek'){go('list');setSheet('peek');return}drawSettings();go('set');setSheet('full');tabUI()};
+$('#tbLay').onclick=()=>{if(view==='lay'&&!low()){go('list');setSheet(lowS);return}drawLayers();go('lay');setSheet('full');tabUI()};   // закриває лише відкриту панель; згорнуту — розгортає
+$('#tbMore').onclick=()=>{if(view==='set'&&!low()){go('list');setSheet(lowS);return}drawSettings();go('set');setSheet('full');tabUI()};
 $('#tbC').onclick=()=>{if($('#tbC').classList.contains('hot'))openShelter();else openSum()};
 setInterval(()=>{try{tabUI()}catch{}},2000);
 // ===================== Хвиля 2: список, «Що тут?», лінійка, закладки, сітка, ізохрони, фільтри громад і каналів, довідка, QR, простий режим =====================
@@ -2378,7 +2401,7 @@ function pinClear(){const m=window.__ml;if(!m||!PIN)return;const app=document.do
  const r=$('#pm').getBoundingClientRect(),c=m.project(m.getCenter()),a=m.project([PIN.lon,PIN.lat]),x=innerWidth/2+a.x-c.x,y=innerHeight/2+a.y-c.y,dy=y-(r.top-24);
  if(dy<=0||x<r.left-16||x>r.right+16)return;const q=m.unproject([c.x,c.y+dy]);m.easeTo({center:[q.lng,q.lat],duration:300})}
 function pressMenu(ll){const p={lat:ll.lat,lon:ll.lng},np=nearestPlace(p),hk=hromOf(p),fd=frontDist(p),el=$('#pm');
- if(!PIN||PIN.lat!==p.lat||PIN.lon!==p.lon)setPin(p);if(sheetState!=='peek')setSheet('peek');
+ if(!PIN||PIN.lat!==p.lat||PIN.lon!==p.lon)setPin(p);if(!low())setSheet(lowS);
  el.innerHTML=`<button class="pmx" data-a="x" aria-label="Закрити">✕</button><b>Що тут?</b><small>${np?(np.d<1.5?esc(np.n):'біля: '+esc(np.n)+' · '+fmtKm(np.d)):''}${hk?' · '+esc(areaLabel[hk]||''):''}</small>
   <small>${me?'до вас '+fmtKm(km(me,p))+' · ':''}${fd!=null?'до ЛБЗ ~'+fmtKm(fd):''}</small>${alrHere(p)}<small class="num">${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}</small>
   <div class="pmb"><button data-a="place">＋ Моє місце</button><button data-a="ruler">📏 Лінійка звідси</button><button data-a="copy">⧉ Координати</button></div>`;
@@ -2406,14 +2429,14 @@ map.on('click',ev=>{const twice=tapT;clearTimeout(tapT);tapT=0;
 function pickShow(){const c=map.getCenter(),np=nearestPlace({lat:c.lat,lon:c.lng});PICK={lat:c.lat,lon:c.lng};
  $('#pkW').textContent=(np?(np.d<1.5?np.n:'біля: '+np.n+' · '+fmtKm(np.d))+' · ':'')+c.lat.toFixed(5)+', '+c.lng.toFixed(5)}
 $('#pk .pkm').innerHTML=pinSvg(0,0);
-function pickPlace(){closePm();hideQc();go('list');setSheet('peek');document.body.classList.add('pick');$('#pk').className='show';pickShow()}
+function pickPlace(){closePm();hideQc();go('list');setSheet(lowS);document.body.classList.add('pick');$('#pk').className='show';pickShow()}
 function pickEnd(){PICK=null;$('#pk').className='';document.body.classList.remove('pick')}
 map.on('move',()=>{if(PICK)pickShow()});
 $('#pkOk').onclick=()=>{const p=PICK;pickEnd();if(p)addPlace(p.lat,p.lon,'Дім')};   // зберігаємо саме ту точку, яку показано в рядку
 $('#pkX').onclick=pickEnd;
 // --- показати всі активні ---
 function fitActive(){const act=visible().filter(e=>e.status!=='ended'&&!e.nopos&&e.pts.length);if(!act.length){msgT('Активних загроз немає');return}
- map.flyToBounds(L.latLngBounds(act.flatMap(e=>e.pts.slice(-3).map(p=>[p.lat,p.lon])).concat(me?[[me.lat,me.lon]]:[])),{paddingTopLeft:[40,170],paddingBottomRight:[40,280],maxZoom:14,duration:.9})}
+ map.flyToBounds(L.latLngBounds(act.flatMap(e=>e.pts.slice(-3).map(p=>[p.lat,p.lon])).concat(me?[[me.lat,me.lon]]:[])),{paddingTopLeft:[40,170],paddingBottomRight:[40,!wideUI()&&low()?sheetVisible()+(sheetState==='hide'?52:6):280],maxZoom:14,duration:.9})}
 // --- закладки виду ---
 function saveView(){const m=window.__ml;if(!m)return;const c=m.getCenter();P.views=(P.views||[]).concat([{n:'Вид '+((P.views||[]).length+1)+' · '+hm(Date.now()),lat:c.lat,lon:c.lng,z:map.getZoom()}]).slice(-8);save();drawLayers();msgT('Вид збережено')}
 // --- сітка 1 км і ізохрони від ЛБЗ ---
@@ -2467,6 +2490,7 @@ function openHelp(){$('#helpB').innerHTML=`<h3>Як читати карту</h3>
  <p><b>Жовте/червоне кільце</b> на значку — ціль іде до вас або ваших місць. <b>Червона зона</b> — артобстріл (лише район, без точних місць).</p>
  <p><b>Офіційні тривоги</b> (вкладка «Шари») — зафарбовані області, райони й громади: <b style="color:#ffd02e">жовте</b> — жовтий рівень повітряної тривоги, <b style="color:#ff3347">червоне</b> — червоний, <b style="color:#ff8a1f">помаранчеве</b> — загроза артобстрілу, <b style="color:#c05cff">фіолетове</b> — вуличні бої, хімічна чи інша загроза. Джерело вказано біля перемикача. Дані доходять до карти із затримкою до хвилини-двох, тож сирена й застосунок «Повітряна тривога» можуть спрацювати раніше.</p>
  <p><b>Укриття громади</b> (вкладка «Шари») — кружечки з адресою: <b style="color:#3ddc84">зелений</b> — готове, <b style="color:#ffd166">жовтий</b> — обмежено готове, <b style="color:#7cc4ff">блакитний</b> — стан невідомий, <b style="color:#8d96a8">сірий</b> — не готове, туди не йдіть. Кнопка «Укриття поруч» показує найближчі й «не готових» не пропонує.</p>
+ <p><b>Уся карта на екрані телефона</b> — потягніть нижню панель до кінця вниз або торкніться «Карта». Повернути панель: стрілка над меню, «Карта» ще раз або «Загрози».</p>
  <div class="sec">Значки</div><div class="legend">${Object.values(T).map(t=>`<span style="--c:${t.c}">${svgT(t)}${t.n}</span>`).join('')}</div>
  <div class="sec">На головний екран</div><p>iPhone: Safari → кнопка «Поділитися» → «На початковий екран». Android: меню ⋮ → «Додати на головний екран». Так карта відкривається як застосунок і може надсилати сповіщення.</p>
  <p><small>Дані — з відкритих Telegram-каналів, можливі помилки й затримка. Карта не замінює офіційні тривоги.</small></p>`;$('#help').classList.add('show')}
@@ -2571,7 +2595,7 @@ function loadAreas(){fetch('api/areas').then(r=>r.json()).then(a=>{
  drawMap(true)}).catch(()=>setTimeout(loadAreas,60000))}
 function loadPlaces(){fetch('api/places').then(r=>r.json()).then(a=>{PLACES=a;drawAll(true)}).catch(()=>{})}
 loadAreas();loadPlaces();setInterval(loadPlaces,30*60000);
-chips();setSheet('peek',false);drawPlaces();setTimeout(pushSync,4000);
+chips();setSheet(lowS,false);drawPlaces();setTimeout(pushSync,4000);
 connect();status();setInterval(status,15000);setTimeout(pushCard,1500);document.addEventListener('visibilitychange',()=>{if(!document.hidden)pushCard()});setTimeout(()=>{if(!lastOk){hideSplash();banner('Сервер прокидається (до хвилини)…',true)}},6000);setInterval(()=>{drawAll();if(view==='det'&&sel)openDetail(sel,true)},30000);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
 </script><script src="merezhi.js" defer></script><script src="vidguk.js" defer></script><script>['#views','#sheet'].forEach(q=>{const el=document.querySelector(q);if(el)el.addEventListener('scroll',()=>{if(el.scrollLeft)el.scrollLeft=0},{passive:true})})</script>
