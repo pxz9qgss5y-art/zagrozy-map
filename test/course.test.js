@@ -286,6 +286,10 @@ test('живий журнал: прогноз перевіряється й то
   assert.strictEqual(n1, n0 + 1, 'останній відрізок перевірено');
   T.courseCheck({ id: 'a1', type: 'fpv', status: 'ended', pts: p.slice(0, 2) });
   assert.strictEqual(Object.values(T.courseLive()).reduce((a, o) => a + o.n, 0), n1, 'той самий відрізок не рахується двічі');
+  // та сама ціль під іншим номером (дзеркальний канал) з тим самим відрізком — теж один запис
+  T.courseFor({ id: 'a1-mirror', type: 'fpv', status: 'active', pts: p.slice(0, 1) });
+  T.courseCheck({ id: 'a1-mirror', type: 'fpv', status: 'ended', pts: p.slice(0, 2) });
+  assert.strictEqual(Object.values(T.courseLive()).reduce((a, o) => a + o.n, 0), n1, 'дзеркальна копія того самого відрізка не рахується вдруге');
   // дзеркало: ціль з'явилась під іншим номером, потім злилась з основним каналом
   const q = (src[1] || src[0]).pts.map(x => ({ ...x, t: x.t + (Date.now() - (src[1] || src[0]).pts[1].t - 60000) }));
   T.courseFor({ id: 'mirror/1#0', type: 'fpv', status: 'active', pts: q.slice(0, 1) });
