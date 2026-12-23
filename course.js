@@ -449,17 +449,19 @@ const PLACE_MIN = 0.8;   // рух до наступного місця пока
 function* trainPlacesSteps(all, o, stat) {
   const fold = o.fold, c2 = fold ? fold[0] : Math.floor(all.length * 0.8), c1 = fold ? Math.floor(c2 * 0.88) : Math.floor(all.length * 0.7);
   const old = all.slice(0, c1), tu = all.slice(c1, c2), va = all.slice(c2, fold ? fold[1] : all.length).filter(o.testFilter || (() => true));
-  const items = (X, list, self) => list.map(s => { const cands = candidates(X, sq(s, all, self)); return { s, cands, y: cands.findIndex(c => c.lb === s.lb) }; });
+  const item = (X, s, self) => { const cands = candidates(X, sq(s, all, self)); return { s, cands, y: cands.findIndex(c => c.lb === s.lb) }; }, items = (X, list, self) => list.map(s => { const it = item(X, s, self); return { y: it.y, cands: it.cands.map(c => ({ f: Array.from(c.f) })) }; });   // для навчання потрібні лише ознаки
+  // налаштування й перевірка — по одному перельоту: разом їхні кандидати займали понад 100 МБ, а на сервері пам'яті 512 МБ
+  function* each(X, list) { for (const s of list) yield item(X, s, false); }
   const X0 = placeCtx(old), R0 = newRanker(3);
   yield* trainRanker(R0, items(X0, old.slice(-6000), true).filter(x => x.y >= 0));
   const ok = (x, s) => x && (x.lb === s.lb || km(x, { lat: s.y[0], lon: s.y[1] }) < 1);
   // калібрування ймовірності першого місця на налаштувальній частині
   // окремо для кожного типу (шахеди поводяться інакше, ніж FPV) і для «від ЛБЗ навпроти»; якщо прикладів типу замало — для нього рух до місця не показуємо
-  const ci = [0, 1, 2].map(() => [[], []]); for (const it of items(X0, tu, false)) { const r = rankWith(R0, it.cands); if (r[0]) ci[GROUP(it.s.ty)][stratum(it.s.la)].push({ conf: r[0].p, hit: ok(r[0], it.s) }); }
+  const ci = [0, 1, 2].map(() => [[], []]); for (const it of each(X0, tu)) { const r = rankWith(R0, it.cands); if (r[0]) ci[GROUP(it.s.ty)][stratum(it.s.la)].push({ conf: r[0].p, hit: ok(r[0], it.s) }); }
   const NOCAL = [{ lo: 0, p: 0, n: 0 }];
   const rcal = ci.map(G => { const all2 = G[0].concat(G[1]); if (all2.length < 15) return [NOCAL, NOCAL]; const pooled = makePlatt(all2); return G.map(x => x.length >= 15 ? makePlatt(x) : pooled); });
   const z = () => ({ n: 0, t1: 0, t3: 0, a3: 0, sh: 0, shHit: 0, sS: [0, 0], sH: [0, 0], nS: [0, 0] }), E = [0, 1, 2].map(() => ({ rk: z(), cnt: z() }));
-  for (const it of items(X0, va, false)) {
+  for (const it of each(X0, va)) {
     const s = it.s, g = GROUP(s.ty), r = rankWith(R0, it.cands), cnt = it.cands.filter(c => c.f[0] > 0).sort((a, b) => b.f[0] - a.f[0]);
     const put = (e, l) => { e.n++; if (ok(l[0], s)) e.t1++; if (l.slice(0, 3).some(x => ok(x, s))) e.t3++; if (l[0] && km(l[0], { lat: s.y[0], lon: s.y[1] }) < 3) e.a3++; };
     put(E[g].rk, r); put(E[g].cnt, cnt);
