@@ -5,7 +5,7 @@
 // (раніше номер вписувався вручну й цілий день стояв .39, тож зміни не доходили до людей без ручного перезавантаження).
 // Той самий вміст — та сама версія: звичайний перезапуск сервера нічого не перезавантажує.
 const VERSION = (() => { const base = '2026-12-22'; try { const h = require('crypto').createHash('sha1'), fs0 = require('fs'), p0 = require('path');
-  const files = ['server.js', 'perevirka.js', 'perevirka.json', 'course.js', 'time.js', 'alarms.js', 'ukryttia.js', 'ukryttia.csv', 'prohannia.js', 'prohannia.json', 'local.json', 'channels.json', 'far-cities.json', 'alarm-regions.json', 'public/index.html', 'public/merezhi.js', 'public/vidguk.js', 'public/gl.html', 'public/alarm-geo.json']
+  const files = ['server.js', 'perevirka.js', 'perevirka.json', 'course.js', 'time.js', 'alarms.js', 'ukryttia.js', 'ukryttia.csv', 'mistsia.js', 'mistsia.csv', 'prohannia.js', 'prohannia.json', 'local.json', 'channels.json', 'far-cities.json', 'alarm-regions.json', 'public/index.html', 'public/merezhi.js', 'public/vidguk.js', 'public/gl.html', 'public/alarm-geo.json']
     .concat((() => { try { return fs0.readdirSync(p0.join(__dirname, 'nets')).filter(f => /\.(js|json)$/.test(f)).sort().map(f => 'nets/' + f); } catch { return []; } })());
   for (const f of files) { try { h.update(f + '\n'); h.update(fs0.readFileSync(p0.join(__dirname, f))); } catch { } }
   return base + '.' + h.digest('hex').slice(0, 7); } catch { return base; } })();   // видно в /debug, у налаштуваннях карти й у відгуках
@@ -239,6 +239,10 @@ function extract(els) {
   return g;
 }
 
+// Місця каналу (mistsia.csv): рядок допису дорівнює назві з таблиці — точка береться звідти, до будь-якого іншого розпізнавання
+let MIS = require('./mistsia').create('', norm);
+try { MIS = require('./mistsia').create(fs.readFileSync(path.join(__dirname, 'mistsia.csv'), 'utf8'), norm); if (MIS.bad.length) log('місця каналу: пропущено рядків', MIS.bad.length, MIS.bad.slice(0, 5).map(b => b.row + ' ' + b.a + ' — ' + b.why).join('; ')); }
+catch (e) { log('місця каналу: таблиці немає —', e.message); }   // без неї — звичайне розпізнавання
 let GZ = { places: [], towns: [], streets: [], pois: [], admins: [], points: [], aliases: [] };
 let DEF = { name: loc.default || 'Нікополь', ...CENTER };
 const gzInfo = { at: 0, err: null, places: 0, streets: 0, pois: 0 };
@@ -258,6 +262,10 @@ function compile(g) {
     if (c && km(c, q) <= 10) { c.lat = q.lat; c.lon = q.lon; c.fixed = true; }
     else places.push({ kind: 'place', name, n: [name], lat: q.lat, lon: q.lon, r: 1, res: [makeRe(name)].filter(Boolean), amb: AMB.has(nn), fixed: true });
   }
+  // села з таблиці місць: точка та сама, що й у рядку каналу; центри громад не рухаємо — від них рахуються старти «від ЛБЗ»
+  const centres = new Set(Object.values(loc.hromadas || {}).map(h => norm(h.centre || '')));
+  for (const v of MIS.list) { if (!v.vill) continue; const nn = norm(v.label); if (centres.has(nn)) continue;
+    const c = places.filter(p => p.r >= 2 && p.n.some(x => norm(x) === nn)).sort((a, b) => km(a, v) - km(b, v))[0]; if (c && !c.fixed && km(c, v) <= 5) { c.lat = v.lat; c.lon = v.lon; c.fixed = true; } }
   for (const [name, townName] of Object.entries(loc.near || {})) {
     const nn = norm(name), tn = norm(townName);
     const town = places.find(p => p.r >= 3 && p.n.some(x => norm(x) === tn));
@@ -290,12 +298,12 @@ function compile(g) {
   const pt = (raw, lat, lon, extra) => { const [key, town] = raw.split('|').map(x => x.trim());
     return { kind: 'point', key, town: town || null, name: town ? key + ', ' + town : key, lat, lon, res: [makeRe(key, 2)].filter(Boolean), ...extra }; };
   const points = [
-    ...Object.entries({ ...(loc.points || {}), ...(typeof USER !== 'undefined' ? USER.points : {}) }).filter(([, v]) => Array.isArray(v)).map(([raw, v]) => pt(raw, +v[0], +v[1])),
+    ...Object.entries({ ...(loc.points || {}), ...(typeof USER !== 'undefined' ? USER.points : {}) }).filter(([, v]) => Array.isArray(v)).map(([raw, v]) => pt(raw, +v[0], +v[1], { whole: (loc.wholeLine || []).includes(raw) || undefined, ...(/^траса /.test(raw) ? { accO: 'траса' } : {}) })),
     // приблизні точки: місце визначене за сусідніми місцями в дописах, а не з мапи — на карті показується як «приблизне місце»
     // «wholeLine»: коротка назва, яка береться лише як весь рядок («Північний», «р-н Північний»), а не «Північний ринок» чи «Північна вулиця»
     ...Object.entries(loc.approxPoints || {}).filter(([raw, v]) => Array.isArray(v) && !(loc.points || {})[raw]).map(([raw, v]) => pt(raw, +v[0], +v[1], { accO: 'приблизно', whole: (loc.wholeLine || []).includes(raw) || undefined })),
     // вивчена точка не перекриває місце, яке вже задано вручну (23.12: меморіал «Гармата» за координатами власника)
-    ...(typeof LEARN !== 'undefined' ? Object.values(LEARN.auto || {}) : []).filter(a => !Object.keys({ ...(loc.points || {}), ...(loc.approxPoints || {}), ...(typeof USER !== 'undefined' ? USER.points : {}) }).some(k => norm(k.split('|')[0]) === norm(a.name))).map(a => { const tw = GZ.towns && GZ.towns.length ? townAt([a.lat, a.lon]) || a.town : a.town; return pt(a.name + (tw ? ' | ' + tw : ''), a.lat, a.lon, { accO: 'навчено', src: 'навчено' }); }),   // місто — за координатами зараз («…, Нікополь», а не «…, Воля»)
+    ...(typeof LEARN !== 'undefined' ? Object.values(LEARN.auto || {}) : []).filter(a => !MIS.has(norm(a.name)) && !Object.keys({ ...(loc.points || {}), ...(loc.approxPoints || {}), ...(typeof USER !== 'undefined' ? USER.points : {}) }).some(k => norm(k.split('|')[0]) === norm(a.name))).map(a => { const tw = GZ.towns && GZ.towns.length ? townAt([a.lat, a.lon]) || a.town : a.town; return pt(a.name + (tw ? ' | ' + tw : ''), a.lat, a.lon, { accO: 'навчено', src: 'навчено' }); }),   // місто — за координатами зараз («…, Нікополь», а не «…, Воля»)
     ...Object.entries(loc.areas || {}).filter(([, v]) => Array.isArray(v) && v.length).map(([raw, v]) =>   // район: центр меж
       pt(raw, v.reduce((a, p) => a + +p[0], 0) / v.length, v.reduce((a, p) => a + +p[1], 0) / v.length, { area: v })),
     ...Object.entries(loc.routes || {}).filter(([, v]) => Array.isArray(v) && v.length === 2).map(([raw, v]) =>  // траса: відрізок
@@ -909,6 +917,14 @@ async function drainGeo() {
   gbusy = false;
 }
 
+// Рядок допису цілком є назвою з таблиці місць. Кілька місць з однією назвою («Насосна», «Острів») — беремо громаду з допису, далі вирішує маршрут.
+// Точка, яку власник сам виправив у /debug для цієї назви, сильніша за таблицю.
+function misLocate(line, post) {
+  const a = MIS.find(line, post, curHroms); if (!a) return null;
+  const n = norm(line), u = Object.keys((typeof USER !== 'undefined' && USER.points) || {}); if (u.length && u.some(k => norm(k.split('|')[0]) === n)) return null;
+  const own = a.some(x => x.own), L = a.map(({ r, own: o }) => ({ lat: r.lat, lon: r.lon, label: r.label, acc: r.acc, hrom: undefined, tb: 1, bias: own && !o ? 6 : 0 }));
+  const { bias, ...first } = L[0]; return { ...first, alts: L.length > 1 ? L : undefined };
+}
 const WHOLE_PFX = ['мікрорайон', 'мкр', 'м-н', 'район', 'р-н', 'ж/м', 'житловий масив'].map(x => norm(x));
 const wholeOk = (t, key) => { let x = norm(t).trim(); for (const p of WHOLE_PFX) if (x.startsWith(p + ' ')) { x = x.slice(p.length + 1).trim(); break; } return x === norm(key); };
 function locate(body, isItem, ctx, hint) {
@@ -1034,8 +1050,10 @@ const VMAX = { fpv: 120, mavic: 70, molniya: 150, lancet: 150, orlan: 150, zala:
 function bestPath(pts, type) {
   const n = pts.length; if (!pts.some(p => p.alts && p.alts.length > 1)) return;
   const C = pts.map(p => p.alts && p.alts.length > 1 ? p.alts : [p]), v = VMAX[type] || 200;
-  const node = (c, i) => (c.bias || 0) - (typeof learnedBonus === 'function' ? learnedBonus(pts[i] && pts[i].nm, c) : 0);
-  const step = (a, b, dt) => { const d = km(a, b), lim = v * Math.max(dt, 60000) / 3600e3 + 1; return d + (d > lim ? 50 + (d - lim) * 5 : 0); };
+  const node = (c, i) => (c.bias || 0) - (!c.tb && typeof learnedBonus === 'function' ? learnedBonus(pts[i] && pts[i].nm, c) : 0);
+  // «Нікополь», «Покровська СТГ» — орієнтир, а не точка: між однойменними місцями таблиці відстань до нього не вирішує (вирішують громада з допису й сусідні місця)
+  const wide = x => !x.tb && (x.acc === 'громада' || x.acc === 'місто');
+  const step = (a, b, dt) => { if ((b.tb && wide(a)) || (a.tb && wide(b))) return 0; const d = km(a, b), lim = v * Math.max(dt, 60000) / 3600e3 + 1; return d + (d > lim ? 50 + (d - lim) * 5 : 0); };
   const F = C.map(c => c.map(() => 0)), Bk = C.map(c => c.map(() => 0)), P = C.map(c => c.map(() => 0));
   C[0].forEach((c, j) => F[0][j] = node(c, 0));
   for (let i = 1; i < n; i++) C[i].forEach((c, j) => {
@@ -1060,7 +1078,7 @@ function bestPath(pts, type) {
 // Точка, до якої дрон фізично не міг долетіти (або «викид» далеко від обох сусідів), прибирається з маршруту
 // й показується в /debug як сумнівна. Надійні точки (свої точки, вулиці, райони, села, міста) не прибираються.
 // Межа району: точка далі ніж ~10 км за межами району — помилка розпізнавання (дрон «під Києвом»), не показуємо
-const inRegion = x => x && x.lat >= S - 0.09 && x.lat <= N + 0.09 && x.lon >= W - 0.13 && x.lon <= E + 0.13 && !leftBank(x);
+const inRegion = x => x && (x.tb || x.lat >= S - 0.09 && x.lat <= N + 0.09 && x.lon >= W - 0.13 && x.lon <= E + 0.13 && !leftBank(x));   // місце з таблиці каналу — не помилка розпізнавання, навіть якщо воно за межами району
 // Правий (наш) берег як багатокутник: лінія з налаштувань, продовжена на південь і на схід, і далека північ/захід
 const RIGHT = (() => { const l = Array.isArray(loc.reservoir) && loc.reservoir.length > 1 ? loc.reservoir.map(q => [+q[0], +q[1]]) : null;
   if (!l) return null; const f = l[0], e = l[l.length - 1];
@@ -1151,7 +1169,7 @@ function parsePost(post, postT, text) {
   if (ctx) { if (!cc || postT >= cc.t) chanCtx.set(ch, { town: ctx, t: postT }); }
   else if (cc && Math.abs(postT - cc.t) < 3 * 3600e3) ctx = cc.town;
   ctx = ctx || DEF;
-  const lineTown = lines.map(townOfLine);
+  const lineTown = lines.map(townOfLine), postN = norm(text);
   curHroms = new Set();   // громади, названі в повідомленні (явно «… СТГ» або через місто/село)
   for (const l of lines) { const m = HR.exec(norm(l)); if (m) { const hi = hromadaInfo(m[1], hrKind(m[2])); if (hi) curHroms.add(hi.key); } }
   for (const tw of lineTown) if (tw && tw.hrom) curHroms.add(tw.hrom);
@@ -1199,7 +1217,8 @@ function parsePost(post, postT, text) {
       continue;
     }
     if (!tm && !cur) { dbg.push([raw, '—']); continue; }
-    if (/^(транзит|напрям|в напрям|у напрям|курс|курсом|в бик|у бик|в сторону|у сторону|рухаеться (?:на|в|у)(?= )(?! район)|рухается (?:на|в|у)(?= )(?! район)|летить (?:на|в|у)(?= )|прямуе)/.test(nb)) {
+    const mis = tm && !farCity(body) ? misLocate(body, postN) : null;   // «Напрямок НПТЗ» — теж місце каналу, а «напрямок - м. Запоріжжя» — транзит
+    if (!mis && /^(транзит|напрям|в напрям|у напрям|курс|курсом|в бик|у бик|в сторону|у сторону|рухаеться (?:на|в|у)(?= )(?! район)|рухается (?:на|в|у)(?= )(?! район)|летить (?:на|в|у)(?= )|прямуе)/.test(nb)) {
       if (!cur || cur.skip) newTrack(ty || cfg.defaultType || 'other', st0 || 'active');
     if (ty) cur.count = Math.max(cur.count || 1, countOf(nb, body));   // «14:00 10-15 шахедів…» — кількість і в рядку з часом
       const tgtTxt = body.replace(/^\s*(транзит(ом)?|напрям(ок|ку)|в напрямку|у напрямку|курс(ом)?|в бік|у бік|в сторону|у сторону|рухається|летить|прямує)\s*(?:(?:в|у)\s+(?:бік|напрямку|сторону)|на|до|в|у)?\s*[-–—:]?\s*/i, '').trim();
@@ -1214,7 +1233,7 @@ function parsePost(post, postT, text) {
     if (!cur || cur.skip) newTrack(ty || cfg.defaultType || 'other', st0 || 'active');
     if (ty) cur.count = Math.max(cur.count || 1, countOf(nb, body));   // «14:00 10-15 шахедів…» — кількість і в рядку з часом
     const bodyMain = body.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim() || body;
-    let L = locate(bodyMain, !!tm, tm ? ctxAt(li) : ctx, hint);
+    let L = mis ? { locs: [mis], town: lineTown[li] || null, pending: false } : locate(bodyMain, !!tm, tm ? ctxAt(li) : ctx, hint);
     if (!L.locs.length && bodyMain !== body) { const inner = (body.match(/\(([^)]*)\)/) || [])[1]; if (inner) { const L2 = locate(inner, !!tm, tm ? ctxAt(li) : ctx, hint); if (L2.locs.length) L = L2; } }
     if (L.town) ctx = L.town;
     if (L.vague) { dbg.push([raw, 'загальне місце — без точки']); continue; }
@@ -1263,8 +1282,8 @@ function parsePost(post, postT, text) {
     }
     // сумнівні «?» далеко від маршруту (інша громада, збіг назви) — не показуємо зовсім
     if (tr.doubt) tr.doubt = tr.doubt.filter(d => tr.pts.some(p => km(p, d) < 8));
-    tr.pts = tr.pts.map(({ seg, alts, hrom, raw, ...p }) => p);
-    const doubt = (tr.doubt || []).map(({ seg, alts, hrom, raw, ...p }) => p);
+    tr.pts = tr.pts.map(({ seg, alts, hrom, raw, tb, ...p }) => p);
+    const doubt = (tr.doubt || []).map(({ seg, alts, hrom, raw, tb, ...p }) => p);
     return { id: post + '#' + k, type: tr.type, status: tr.status, count: tr.count, t: tr.status === 'ended' ? Math.max(tr.pts[tr.pts.length - 1].t, tr.lastT || 0) : tr.pts[tr.pts.length - 1].t, pts: tr.pts,
       header: tr.header, src: ch, link: 'https://t.me/' + post, ...(tr.endK ? { endK: tr.endK } : {}), ...(doubt.length ? { doubt } : {}), ...(tr.toward ? { toward: tr.toward } : {}) };
   });
@@ -2102,7 +2121,7 @@ function learnedBonus(nm, c) {
 const PTIX = new WeakMap();   // покажчик назва → ваша точка (раніше — перебір усіх точок щосекунди)
 const ptOf = nm => { if (!nm) return nm; let ix = PTIX.get(GZ.points);
   if (!ix) { ix = new Map(); for (const x of GZ.points) if (x.src !== 'навчено' && !x.seg) { const k = norm(x.key); if (!ix.has(k)) ix.set(k, x); } PTIX.set(GZ.points, ix); }
-  return ix.get(nm); };
+  return ix.get(nm) || MIS.one(nm); };   // місце з таблиці каналу — теж ваша точка
 // Вивчене, що суперечить вашим точкам (наприклад, «НЗФ» на набережній через стару помилку розпізнавання), — забуваємо
 function cleanLearn() {
   let n = 0;
@@ -2178,6 +2197,7 @@ function predictS(e) {
 // Ключ прикладу — за змістом, тож повторне читання тих самих дописів після перезапуску нічого не дублює.
 // Модель перенавчається після 200 нових перельотів (перевірка щогодини); навчання йде шматками, сервер не зависає.
 const CRS = require('./course');
+CRS.setPlaces(MIS.course());   // точки місць — з таблиці каналу, назви для мережі — ті, на яких вона вчилась
 const CFILE = path.join(DIR, 'course.json'), CMFILE = path.join(DIR, 'course-model.json'), CBOX = { S, W, N, E }, C_MAX = 90000;
 let CSMP = {}, cDirty = false, cModel = null, cBest = null, cBusy = false, cVer = 0, cRecent = [], cRecVer = 0; const cCache = new Map();
 // CBAD — перельоти, які адмін вилучив з навчання (хибно розпізнані); CLOG — живі прогнози та що справдилось; CHIST — версії мережі
@@ -3010,6 +3030,7 @@ ${konHtml()}
 <p>Сповіщення: ${Object.keys(SUBS).length} підписок, надіслано ${pushStat.sent}${pushStat.err ? ' · <span class="bad">' + esc(pushStat.err) + '</span>' : ''}</p>
 <p>Карта Visicom: ${!VKEY ? 'ключ не додано (VISICOM_KEY)' : vtStat.ok === false ? '<span class="bad">ключ не має доступу до «Visicom Tiles» (' + esc(vtStat.err) + ')</span>' : vtStat.n ? 'працює, тайлів ' + vtStat.n : 'ще не завантажувалась'}${vtStat.err && vtStat.ok !== false ? ' · ' + esc(vtStat.err) : ''}</p>
 <p>Офіційні тривоги: ${ALM.ok() ? esc(ALM.stat()) : '<span class="bad">' + esc(ALM.stat()) + '</span>'}</p>
+<p>Місця каналу (mistsia.csv): ${MIS.list.length}${MIS.bad.length || !MIS.list.length ? ' <span class="bad">не прочитано рядків: ' + MIS.bad.length + ' ' + esc(MIS.bad.slice(0, 20).map(b => b.row + ' ' + b.a + ' — ' + b.why).join('; ')) + '</span>' : ''}</p>
 <p>Укриття громади (ukryttia.csv): ${UKRT.err || UKRT.bad.length ? '<span class="bad">' + esc(UKRT.stat()) + '</span>' : esc(UKRT.stat())}</p>
 <p>Відеоперехоплення: ${VKEY_VIDEO ? 'ключ є' : 'ключ VIDEO_KEY не додано'} · отримано точок ${vidStat.n}${vidStat.last ? ', остання о ' + new Date(vidStat.last).toLocaleTimeString('uk-UA', { timeZone: TZ }) : ''}${vidStat.err ? ' · <span class="bad">' + esc(vidStat.err) + '</span>' : ''}</p>
 <p>Пошук назв: ${VKEY ? 'Visicom — сьогодні запитів ' + vStat.n + ', знайдено всього ' + vStat.ok + (vStat.err ? ' · <span class="bad">помилка: ' + esc(vStat.err) + '</span>' : '') : 'Nominatim (ключ Visicom не додано)'}</p>${gzInfo.streets < 100 || !gzInfo.hroms ? '<p class="bad">База OSM неповна — <a href="osm">завантажити через телефон</a></p>' : ''}${CHANNELS.length ? st : '<p class="bad">У channels.json не вказано канал.</p>'}

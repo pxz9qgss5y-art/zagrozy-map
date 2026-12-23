@@ -153,7 +153,7 @@ test('адмін-панель: сторінка, живий журнал про�
   const live = T.courseLive();
   const lf = Object.entries(live).filter(([k]) => k.startsWith('fpv|'));   // окремо: легкі, з відсотком, «Орієнтовно»
   assert.ok(lf.length === 1 && lf[0][1].n === 1, JSON.stringify(live));
-  const html = T.nejPage(new URL('http://x/nejronka?ty=fpv&q=' + encodeURIComponent(src.pts[0].label)), '');
+  const html = T.nejPage(new URL('http://x/nejronka?ty=fpv&q=' + encodeURIComponent(src.pts[1].label)), '');   // місце, куди вже прилітали
   assert.match(html, /Нейромережа попереднього курсу/); assert.match(html, /Хибний переліт/); assert.match(html, /найімовірніше летить на/);
   assert.match(T.courseAsk('fpv', 'неіснуюче-місце').err, /ще не бачила/);
   assert.strictEqual(T.adminOK('будь-що'), false, 'без ADMIN_KEY дії заборонені');
@@ -322,6 +322,7 @@ test('шахед №144 (22.12, 23:41–23:47): без «хвилі» все о�
 });
 
 test('старт «від ЛБЗ навпроти: X» мережа бачить так, як жива карта до того, як канал назвав X', () => {
+  C.setPlaces([]);   // точки таблиці місць — окремий тест (mistsia.test.js)
   C.setStarts({ 'марганецька мтг': { lat: 47.54558, lon: 34.64919, label: 'Марганецька МТГ — від ЛБЗ' } });
   const s = { ty: 'fpv', h: [[47.54659, 34.63941, 1]], y: [47.59878, 34.63941, 2], t: 1, la: 'марганецька мтг — від лбз навпроти: дачі чайка', lb: 'дачі чайка, марганець' };
   const v = C.liveView(s);

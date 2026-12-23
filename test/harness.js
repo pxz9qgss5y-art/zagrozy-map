@@ -12,7 +12,7 @@ function load(file = path.join(__dirname, '..', 'server.js'), opts = {}) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'zagrozy-test-'));
   // сервер тепер читає налаштування й сторінку з файлів поруч — кладемо їх у тимчасову теку
   const root = path.dirname(file);
-  for (const f of ['channels.json', 'local.json', 'far-cities.json']) if (fs.existsSync(path.join(root, f))) fs.copyFileSync(path.join(root, f), path.join(tmp, f));
+  for (const f of ['channels.json', 'local.json', 'far-cities.json', 'mistsia.csv']) if (fs.existsSync(path.join(root, f))) fs.copyFileSync(path.join(root, f), path.join(tmp, f));
   if (fs.existsSync(path.join(root, 'public'))) fs.cpSync(path.join(root, 'public'), path.join(tmp, 'public'), { recursive: true });
   const noop = () => ({ unref() { }, ref() { } });
   const fakeServer = { on() { return fakeServer; }, listen() { return fakeServer; }, close() { } };

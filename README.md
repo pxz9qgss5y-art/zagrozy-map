@@ -14,6 +14,8 @@
 | `local.json` | місцеві назви, точки, громади, лінія водосховища |
 | `alarms.js` | офіційні тривоги України: питає джерело, кешує відповідь для всіх і рахує, що зафарбувати на шарі |
 | `alarm-regions.json`, `public/alarm-geo.json` | назви й спрощені межі 126 районів і 1469 громад (© OpenStreetMap contributors, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/), коди КАТОТТГ з набору [ua-geo](https://github.com/alexbabintsev/ua-geo)) |
+| `mistsia.csv`, `mistsia.js` | місця, якими канал пише рядки дописів, і точка кожного (таблиця власника карти); рядок, що дорівнює назві з таблиці, стає рівно на її точку |
+| `tools/mistsia.js` | оновлення таблиці місць з новішого файла: `node tools/mistsia.js таблиця.xlsx` покаже зміни, `--zapysaty` запише |
 | `ukryttia.csv`, `ukryttia.js` | укриття громади: таблиця (шар «Укриття громади» і кнопка «Укриття поруч») і її читання |
 | `tools/ukryttia.js`, `tools/ukryttia-vidkladeni.csv` | оновлення таблиці з новішої карти Google і точки, які Google поставив не туди |
 | `prohannia.js`, `prohannia.json`, `public/vidguk.js` | прохання до людей анонімно оцінити карту: `on` — вмикач, `from` — початок, `hours` — тривалість, `push` — чи слати ще й сповіщення. `tryvoha` — просити й під час повітряної тривоги. Поки загроза поруч, прохання чекає |

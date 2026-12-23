@@ -36,7 +36,24 @@ const NIN = 25;
 // налаштування мережі (підібрані перевіркою «наперед» на журналі карти; див. tools/eval-course.js)
 const CFG = { NH: 24, l2: 1e-4, sigma: 0.8, lr: 0.01, rfMs: 90 * 60000, rfKm: 3, drop: [] };
 // назва місця для лічильника переходів (повна, з містом і «від ЛБЗ навпроти: …»)
-const normLabel = s => String(s || '').replace(/\s*\(.*?\)\s*/g, ' ').replace(/[’`ʼ]/g, "'").replace(/\s+/g, ' ').trim().toLowerCase();   // «Кам’янське» = «Кам'янське»; «(або …)» відкидаємо
+const cleanLabel = s => String(s || '').replace(/\s*\(.*?\)\s*/g, ' ').replace(/[’`ʼ]/g, "'").replace(/\s+/g, ' ').trim().toLowerCase();
+// Таблиця місць каналу (mistsia.csv): новий підпис → назва, під якою мережа вже знає це місце, і точна точка кожного місця.
+// Точки місць у вже навченій мережі й у старих перельотах були з попередньої бази — беремо точку з таблиці, назву і навчене не чіпаємо.
+let NAMES = {}, PLACES = {};
+function setPlaces(list) { NAMES = {}; PLACES = {}; for (const [label, old, lat, lon] of list || []) { const k = cleanLabel(label), o = old ? cleanLabel(old) : k; if (o !== k) NAMES[k] = o; PLACES[o] = { lat, lon }; } }
+const atPlace = (lb, v) => { const p = PLACES[lb]; if (p && v) { v.lat = p.lat; v.lon = p.lon; } return v; };
+function movePlaces(m) {   // точки місць у навченій мережі
+  if (!m) return m;
+  for (const T of [m.T, m.X && m.X.T1, m.X && m.X.T2]) for (const a of Object.values(T || {})) for (const [lb, v] of Object.entries(a)) atPlace(lb, v);
+  for (const o of (m.X && m.X.Pl) || []) for (const v of o) atPlace(v.lb, v);
+  for (const o of (m.pm && m.pm.P) || []) for (const v of o) atPlace(v.lb, v);
+  return m;
+}
+const fixPlace = s => {   // старий переліт: звідки й куди — за точками таблиці
+  const a = s && s.h && s.h.length ? PLACES[s.la] : null, b = s && PLACES[s.lb], c = s && s.pa && s.h.length > 1 ? PLACES[s.pa] : null; if (!a && !b && !c) return s;
+  const h = s.h.map(q => q.slice()), n = h.length; if (a) { h[n - 1][0] = a.lat; h[n - 1][1] = a.lon; } if (c) { h[n - 2][0] = c.lat; h[n - 2][1] = c.lon; }
+  return { ...s, h, ...(b ? { y: [b.lat, b.lon, s.y[2]] } : {}) }; };
+const normLabel = s => { const k = cleanLabel(s); return NAMES[k] || k; };   // «Кам’янське» = «Кам'янське»; «(або …)» відкидаємо
 // ---------- Ознаки ----------
 // hist: до 3 точок {lat, lon, t} від старішої до поточної; box: межі району {S, W, N, E}
 // tp: підказка з лічильника переходів «з цього місця зазвичай летять у …» ({brg, share, n}) або null
@@ -325,7 +342,8 @@ function evaluate(net, set, alpha, ctx) {
 let STARTS = {};
 const setStarts = t => { STARTS = t || {}; };
 const OPP_RE = / — (від лбз|над водосховищем) навпроти: /;
-function liveView(s) {
+function liveView(s0) {
+  const s = fixPlace(s0);
   if (!s || !s.h || s.h.length !== 1 || !OPP_RE.test(s.la || '')) return s;
   const pre = s.la.split(' — ')[0], g = STARTS[pre]; if (!g || !isFinite(g.lat)) return s;
   return { ...s, h: [[g.lat, g.lon, s.h[0][2]]], la: normLabel(g.label), live: 1 };
@@ -581,7 +599,7 @@ function deserialize(o) {
   const ens = o.nets.map(L => ({ L: L.map(l => ({ n: l.n, m: l.m, W: Float64Array.from(l.W), b: Float64Array.from(l.b) })) }));
   const R = o.R ? { H: o.R.H, W1: Float64Array.from(o.R.W1), b1: Float64Array.from(o.R.b1), W2: Float64Array.from(o.R.W2), b2: o.R.b2 } : null;
   const X = o.X ? { T1: o.X.T1, T2: o.X.T2, P: o.X.P, Pl: o.X.P.map(x => Object.values(x)), D: o.X.D.map(d => Float64Array.from(d)), tRef: o.X.tRef } : null;
-  return { net: ens.length ? { ens } : null, trusted: o.trusted, trustG: o.trustG, stat: o.stat, dens: o.dens || {}, box: o.box, T: o.T || {}, alpha: o.alpha, cal: o.cal, v: o.vel, pm: o.pm, at: o.at, R, X, rcal: o.rcal, trustP: o.trustP, moveP: o.moveP || null, lastT: o.lastT || null, thr: o.thr || null, rules: o.rules || 1 };
+  return movePlaces({ net: ens.length ? { ens } : null, trusted: o.trusted, trustG: o.trustG, stat: o.stat, dens: o.dens || {}, box: o.box, T: o.T || {}, alpha: o.alpha, cal: o.cal, v: o.vel, pm: o.pm, at: o.at, R, X, rcal: o.rcal, trustP: o.trustP, moveP: o.moveP || null, lastT: o.lastT || null, thr: o.thr || null, rules: o.rules || 1 });
 }
 // Похибка вже наявної моделі на найновіших перельотах — щоб нова версія замінила стару лише тоді, коли вгадує не гірше.
 // o.after: рахувати лише перельоти, новіші за цей час (ті, яких стара модель ще не бачила), — інакше порівняння нечесне
@@ -617,7 +635,7 @@ function heldOut(m) {
     sh: mn ? Math.round(ms / mn * 100) : null, shHit: ms >= 15 ? Math.round(mh / ms * 100) : null };
 }
 module.exports.heldOut = heldOut; module.exports.RULES = RULES;
-module.exports.placesOf = placesOf; module.exports.serialize = serialize; module.exports.deserialize = deserialize; module.exports.scoreOn = scoreOn;
+module.exports.placesOf = placesOf; module.exports.setPlaces = setPlaces; module.exports.fixPlace = fixPlace; module.exports.serialize = serialize; module.exports.deserialize = deserialize; module.exports.scoreOn = scoreOn;
 
 // ===================== Ранжування наступних місць (друга нейромережа) =====================
 // На історії каналу простий лічильник «звідси летіли туди» вгадує наступне місце краще, ніж напрямок мережі курсу.
