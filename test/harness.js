@@ -34,7 +34,7 @@ function load(file = path.join(__dirname, '..', 'server.js'), opts = {}) {
   };
   ctx.globalThis = ctx;
   vm.createContext(ctx);
-  const tail = '\n;globalThis.__T = {' + EXPORTS.concat(opts.exports || []).map(n => `${n}: typeof ${n} === 'undefined' ? undefined : ${n}`).join(', ') + ', get LEARN() { return LEARN; }, set LEARN(v) { LEARN = v; }, get EVLOG() { return EVLOG; }, set EVLOG(v) { EVLOG = v; }, get CSMP() { return CSMP; }, get cModel() { return cModel; }, set cModel(v) { cModel = v; cVer++; }, get tModel() { return tModel; }, set tModel(v) { tModel = v; }, get CPEND() { return CPEND; }, courseCollect, CBOX, courseStat };';
+  const tail = '\n;globalThis.__T = {' + EXPORTS.concat(opts.exports || []).map(n => `${n}: typeof ${n} === 'undefined' ? undefined : ${n}`).join(', ') + ', get LEARN() { return LEARN; }, set LEARN(v) { LEARN = v; }, get EVLOG() { return EVLOG; }, set EVLOG(v) { EVLOG = v; }, get CSMP() { return CSMP; }, get cModel() { return cModel; }, set cModel(v) { cModel = v; cVer++; }, get tModel() { return tModel; }, set tModel(v) { tModel = v; }, get CPEND() { return CPEND; }, set VAPID(v) { VAPID = v; }, set SUBS(v) { SUBS = v; }, set sendPush(f) { sendPush = f; }, courseCollect, CBOX, courseStat };';
   vm.runInContext(src + tail, ctx, { filename: 'server.js' });
   return ctx.__T;
 }

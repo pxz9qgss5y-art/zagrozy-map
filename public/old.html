@@ -463,6 +463,8 @@ const TZ='Europe/Kyiv';
 const hm=t=>new Date(t).toLocaleTimeString('uk-UA',{hour:'2-digit',minute:'2-digit',timeZone:TZ});
 const ago=t=>{const m=Math.round((Date.now()-t)/60000);return m<1?'щойно':m<60?m+' хв тому':Math.floor(m/60)+' год '+(m%60)+' хв тому'};
 const R=Math.PI/180,km=(a,b)=>6371*Math.hypot((b.lon-a.lon)*R*Math.cos((a.lat+b.lat)/2*R),(b.lat-a.lat)*R);
+// друга точка місця для сповіщень (сервер, alertAlso): чи близько — рахуємо до ближчої з двох; на карті й у підписах — справжня відстань
+const kmA=(x,p)=>p.also?Math.min(km(x,p),km(x,{lat:p.also[0],lon:p.also[1]})):km(x,p);
 const bearing=(a,b)=>(Math.atan2((b.lon-a.lon)*Math.cos(a.lat*R),b.lat-a.lat)/R+360)%360;
 const angd=(a,b)=>{const d=Math.abs(a-b)%360;return d>180?360-d:d};
 const dest=(p,brg,d)=>{const la=p.lat+d/111.2*Math.cos(brg*R);return{lat:la,lon:p.lon+d/(111.2*Math.cos(la*R))*Math.sin(brg*R)}};
@@ -833,19 +835,19 @@ document.addEventListener('visibilitychange',estKick);
 // ===================== Рівень небезпеки =====================
 function drawLevel(){
  const act=visible().filter(e=>e.status!=='ended');
- const near=me?act.filter(e=>e.pts.length).map(e=>({e,d:km(me,e.pts[e.pts.length-1]),pr:P.pred?predict(e):null})).sort((a,b)=>a.d-b.d):[];
+ const near=me?act.filter(e=>e.pts.length).map(e=>({e,d:km(me,e.pts[e.pts.length-1]),a:kmA(me,e.pts[e.pts.length-1]),pr:P.pred?predict(e):null})).sort((a,b)=>a.a-b.a):[];
  const toMe=near.find(x=>x.pr&&x.pr.toMe);
  // мої місця: загроза в радіусі або прогноз у їхній бік
  const plHot=new Set();let plMsg=null,plGo=null;
- for(const pl of P.places)for(const e of act){if(!e.pts.length)continue;const d=km(pl,e.pts[e.pts.length-1]);
-  if(d<=pl.r){plHot.add(pl.n);if(!plMsg){plMsg=`${(T[e.type]||T.other).n} за ${fmtKm(d)} від «${pl.n}»`;plGo=e.id}}}
+ for(const pl of P.places)for(const e of act){if(!e.pts.length)continue;const L=e.pts[e.pts.length-1],d=km(pl,L);
+  if(kmA(pl,L)<=pl.r){plHot.add(pl.n);if(!plMsg){plMsg=`${(T[e.type]||T.other).n} за ${fmtKm(d)} від «${pl.n}»`;plGo=e.id}}}
  drawPlaces(plHot);
  let lv=1,txt,title,go=null;
  const hid=hiddenAct();
  if(!act.length&&hid.length){lv=2;title='ПРИХОВАНО';txt=`Вимкнено фільтром: ${hid.length} ${plural(hid.length,'загроза','загрози','загроз')}`;go='__all'}
  else if(!act.length){title='СПОКІЙНО';txt=me?'Поруч загроз немає':'Загроз не зафіксовано'}
- else if(plMsg&&!(me&&near[0]&&near[0].d<=3)){lv=3;title='НЕБЕЗПЕКА';txt=plMsg;go=plGo}
- else if(me&&near[0]&&(near[0].d<=3||toMe)){lv=3;title='НЕБЕЗПЕКА';const x=toMe||near[0],t=T[x.e.type]||T.other;
+ else if(plMsg&&!(me&&near[0]&&near[0].a<=3)){lv=3;title='НЕБЕЗПЕКА';txt=plMsg;go=plGo}
+ else if(me&&near[0]&&(near[0].a<=3||toMe)){lv=3;title='НЕБЕЗПЕКА';const x=toMe||near[0],t=T[x.e.type]||T.other;
   txt=toMe?`${t.n} рухається у ваш бік · ~${Math.max(1,Math.round(toMe.pr.toMe.eta))} хв`:`${t.n} за ${fmtKm(x.d)} від вас`;go=x.e.id}
  else{lv=2;title='УВАГА';const n=act.length;
   txt=near[0]?`${n} ${plural(n,'загроза','загрози','загроз')} · найближча ${fmtKm(near[0].d)}`:`${n} ${plural(n,'загроза','загрози','загроз')} у районі`;go=(near[0]&&near[0].e.id)||act[0].id}
@@ -1178,7 +1180,7 @@ function alerts(){
  const cur=new Map(data.filter(e=>e.status!=='ended').map(e=>[e.id,e.pts.length]));
  if(seen)for(const e of data){if(e.status==='ended'||P.on[e.type]===false)continue;
   const prevN=seen.get(e.id),last=e.pts[e.pts.length-1],isNew=prevN==null,moved=prevN!=null&&e.pts.length>prevN;
-  const close=!!last&&((me&&km(me,last)<=3)||P.places.some(pl=>km(pl,last)<=(pl.r||3)));
+  const close=!!last&&((me&&kmA(me,last)<=3)||P.places.some(pl=>kmA(pl,last)<=(pl.r||3)));
   if(isNew||(moved&&close)){toast(e,isNew?'Нова загроза':'Рух');if(P.sound)beep(close?3:1);if(P.vib)try{navigator.vibrate&&navigator.vibrate(close?[300,120,300,120,300]:[220,110,220])}catch{};break}}
  seen=cur;
 }

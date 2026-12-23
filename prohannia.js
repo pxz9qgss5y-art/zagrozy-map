@@ -15,7 +15,7 @@ function calm(evs, places, now) {
     if (e.status === 'ended' && now - e.t > CALM) continue;
     const pts = e.pts || [], last = pts[pts.length - 1];
     if (!last || e.nopos || !places || !places.length) return false;   // де ця загроза чи де людина — невідомо
-    if (places.some(p => km(last, p) <= Math.max(NEAR_KM, 2 * (p.r || 0)))) return false;
+    if (places.some(p => Math.min(km(last, p), last.also ? km({ lat: last.also[0], lon: last.also[1] }, p) : 1e9) <= Math.max(NEAR_KM, 2 * (p.r || 0)))) return false;
   }
   return true;
 }

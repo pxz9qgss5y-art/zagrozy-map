@@ -943,6 +943,8 @@ const HMC=new Map(),hm=t=>{const k=Math.floor(t/60000);let v=HMC.get(k);if(v===u
 const nowT=()=>typeof REPLAY!=='undefined'&&REPLAY&&typeof RT!=='undefined'&&RT?RT:Date.now();   // на таймлайні «тому» рахуємо від обраного моменту
 const ago=t=>{const m=Math.round((nowT()-t)/60000);return m<1?'щойно':m<60?m+' хв тому':Math.floor(m/60)+' год '+(m%60)+' хв тому'};
 const R=Math.PI/180,km=(a,b)=>6371*Math.hypot((b.lon-a.lon)*R*Math.cos((a.lat+b.lat)/2*R),(b.lat-a.lat)*R);
+// друга точка місця для сповіщень (сервер, alertAlso): чи близько — рахуємо до ближчої з двох; на карті й у підписах — справжня відстань
+const kmA=(x,p)=>p.also?Math.min(km(x,p),km(x,{lat:p.also[0],lon:p.also[1]})):km(x,p);
 const bearing=(a,b)=>(Math.atan2((b.lon-a.lon)*Math.cos(a.lat*R),b.lat-a.lat)/R+360)%360;
 const angd=(a,b)=>{const d=Math.abs(a-b)%360;return d>180?360-d:d};
 const dest=(p,brg,d)=>{const la=p.lat+d/111.2*Math.cos(brg*R);return{lat:la,lon:p.lon+d/(111.2*Math.cos(la*R))*Math.sin(brg*R)}};
@@ -1168,7 +1170,7 @@ function drawTrack(o,e,isNew){
 }
 const hiddenAct=()=>{const now=Date.now(),lim=P.age*60000,vis=new Set(visible().map(e=>e.id));return data.filter(e=>e.status!=='ended'&&now-e.t<lim&&!vis.has(e.id))};   // прихована будь-яким фільтром: тип, канал, громада, «2+ джерела», радіус, «лише до мене», схована вручну
 const visible=()=>{const now=REPLAY?RT:Date.now(),lim=P.age*60000;
- return data.filter(e=>P.on[e.type]!==false&&now-e.t<lim&&(P.ended||e.status!=='ended'||isTransit(e))&&!P.hidden[e.id]&&(!P.chF.length||(e.srcs||[e.src]).some(c=>P.chF.includes(c)))&&(!P.hromF.length||!e.pts||!e.pts.length||P.hromF.includes(hromOf(e.pts[e.pts.length-1])))&&(!P.conf2||(e.srcs||[e.src]).filter(Boolean).length>=2)&&(!P.nearOnly||e.status==='ended'||!!dangerOf(e))&&(!P.radF||!me||!e.pts||!e.pts.length||km(me,e.pts[e.pts.length-1])<=P.radF)).sort((a,b)=>(a.status==='ended')-(b.status==='ended')||(!!a.nopos)-(!!b.nopos)||b.t-a.t)};
+ return data.filter(e=>P.on[e.type]!==false&&now-e.t<lim&&(P.ended||e.status!=='ended'||isTransit(e))&&!P.hidden[e.id]&&(!P.chF.length||(e.srcs||[e.src]).some(c=>P.chF.includes(c)))&&(!P.hromF.length||!e.pts||!e.pts.length||P.hromF.includes(hromOf(e.pts[e.pts.length-1])))&&(!P.conf2||(e.srcs||[e.src]).filter(Boolean).length>=2)&&(!P.nearOnly||e.status==='ended'||!!dangerOf(e))&&(!P.radF||!me||!e.pts||!e.pts.length||kmA(me,e.pts[e.pts.length-1])<=P.radF)).sort((a,b)=>(a.status==='ended')-(b.status==='ended')||(!!a.nopos)-(!!b.nopos)||b.t-a.t)};
 // Розкладка на екрані: значки, що накладаються, розсуваються (з «ниткою» до справжнього місця),
 // підписи й стрілки, які щось закривають, ховаються. Перераховується після кожного малювання й зміни масштабу.
 function declutter(){   // спершу всі зміни, потім усі виміри, потім знову зміни — інакше браузер перераховує сторінку на кожен значок
@@ -1430,20 +1432,20 @@ let stOk=0;
 function dataFresh(){try{if(REPLAY)return true;if(!lastOk||navigator.onLine===false)return false;let b=0;try{b=es&&es.readyState===1?esBeat:0}catch{}return Date.now()-Math.max(lastOk,b,stOk)<75000}catch{return true}}
 function drawLevel(){
  const act=visible().filter(e=>e.status!=='ended');
- const near=me?act.filter(e=>e.pts.length).map(e=>({e,d:km(me,e.pts[e.pts.length-1]),pr:P.pred?predict(e):null})).sort((a,b)=>a.d-b.d):[];
+ const near=me?act.filter(e=>e.pts.length).map(e=>({e,d:km(me,e.pts[e.pts.length-1]),a:kmA(me,e.pts[e.pts.length-1]),pr:P.pred?predict(e):null})).sort((a,b)=>a.a-b.a):[];
  const toMe=near.find(x=>x.pr&&x.pr.toMe);
  // мої місця: загроза в радіусі або прогноз у їхній бік
  const plHot=new Set();let plMsg=null,plGo=null;
- for(const pl of P.places)for(const e of act){if(!e.pts.length)continue;const d=km(pl,e.pts[e.pts.length-1]);
-  if(d<=pl.r){plHot.add(pl.n);if(!plMsg){plMsg=`${(T[e.type]||T.other).n} за ${fmtKm(d)} від «${pl.n}»`;plGo=e.id}}}
+ for(const pl of P.places)for(const e of act){if(!e.pts.length)continue;const L=e.pts[e.pts.length-1],d=km(pl,L);
+  if(kmA(pl,L)<=pl.r){plHot.add(pl.n);if(!plMsg){plMsg=`${(T[e.type]||T.other).n} за ${fmtKm(d)} від «${pl.n}»`;plGo=e.id}}}
  drawPlaces(plHot);
  let lv=1,txt,title,goT=null;
  const hid=hiddenAct();
  if(!act.length&&hid.length){lv=2;title='ПРИХОВАНО';txt=`Вимкнено фільтром: ${hid.length} ${plural(hid.length,'загроза','загрози','загроз')}`;goT='__all'}
  else if(!act.length&&!dataFresh()){lv=2;title='НЕМАЄ ДАНИХ';txt=lastOk?'Остання перевірка о '+hm(lastOk)+' — це не означає, що загроз немає':'Карта ще не отримала дані — це не означає, що загроз немає'}
  else if(!act.length){title='СПОКІЙНО';txt=me?'Поруч загроз немає':'Загроз не зафіксовано'}
- else if(plMsg&&!(me&&near[0]&&near[0].d<=3)){lv=3;title='НЕБЕЗПЕКА';txt=plMsg;goT=plGo}
- else if(me&&near[0]&&(near[0].d<=3||toMe)){lv=3;title='НЕБЕЗПЕКА';const x=toMe||near[0],t=T[x.e.type]||T.other;
+ else if(plMsg&&!(me&&near[0]&&near[0].a<=3)){lv=3;title='НЕБЕЗПЕКА';txt=plMsg;goT=plGo}
+ else if(me&&near[0]&&(near[0].a<=3||toMe)){lv=3;title='НЕБЕЗПЕКА';const x=toMe||near[0],t=T[x.e.type]||T.other;
   txt=toMe?`${t.n} рухається у ваш бік · ~${Math.max(1,Math.round(toMe.pr.toMe.eta))} хв`:`${t.n} за ${fmtKm(x.d)} від вас`;goT=x.e.id}
  else{lv=2;title='УВАГА';const n=thrN(act);
   txt=near[0]?`${n} ${plural(n,'загроза','загрози','загроз')} · найближча ${near[0].d<1?fmtKm(near[0].d):Math.round(near[0].d)+' км'}`:`${n} ${plural(n,'загроза','загрози','загроз')} у районі`;goT=(near[0]&&near[0].e.id)||act[0].id}
@@ -1886,7 +1888,7 @@ function alerts(src,live){src=src||data;
  const cur=new Map(src.filter(e=>e.status!=='ended').map(e=>[e.id,e.pts.length]));
  if(seen)for(const e of src){if(e.status==='ended'||P.on[e.type]===false)continue;
   const prevN=seen.get(e.id),last=e.pts[e.pts.length-1],isNew=prevN==null,moved=prevN!=null&&e.pts.length>prevN;
-  const close=!!last&&((me&&km(me,last)<=3)||P.places.some(pl=>km(pl,last)<=(pl.r||3)));
+  const close=!!last&&((me&&kmA(me,last)<=3)||P.places.some(pl=>kmA(pl,last)<=(pl.r||3)));
   if(isNew||(moved&&close)){try{askHide()}catch{}if(close)closeFb();toast(e,(isNew?'Нова загроза':'Рух')+(live?' · наживо':''));if(P.sound)beep(close?3:1);if(P.vib)try{navigator.vibrate&&navigator.vibrate(close?[300,120,300,120,300]:[220,110,220])}catch{};break}}
  seen=cur;
 }
@@ -2062,9 +2064,9 @@ requestAnimationFrame(cometTick);
 function dangerOf(e){if(!e||e.status==='ended'||e.nopos||!e.pts||!e.pts.length||e.scatter&&e.type!=='arty')return null;
  const last=e.pts[e.pts.length-1],tg=[];if(me)tg.push({n:'вас',lat:me.lat,lon:me.lon,you:1});for(const p of (P.places||[]))if(p&&p.lat!=null)tg.push({n:p.n||p.name||'ваше місце',lat:p.lat,lon:p.lon});
  if(!tg.length)return null;const pr=e.type==='arty'?null:predict(e);let best=null;
- for(const x of tg){const d=km(last,x);let eta=null;
+ for(const x of tg){const d=km(last,x),da=kmA(x,last);let eta=null;
   if(pr){const a=angd(bearing(last,x),pr.brg);if(a<=pr.half*1.1&&d<=pr.dist*1.3)eta=etaOf(e,d,pr.v)}
-  const lv=d<=3||(eta!=null&&eta<=5)?2:(d<=8||(eta!=null&&eta<=20))?1:0;
+  const lv=da<=3||(eta!=null&&eta<=5)?2:(da<=8||(eta!=null&&eta<=20))?1:0;
   if(lv&&(!best||lv>best.lv||(lv===best.lv&&(eta??99)<(best.eta??99))))best={lv,n:x.n,you:x.you,eta,d}}
  return best}
 // --- великий час «до вас» ---
