@@ -2926,9 +2926,9 @@ function kontrol(evs, memOf, changed, now = Date.now()) {
   konMs = Number(process.hrtime.bigint() - t0) / 1e6;
 }
 // Повідомити власника в його «Збережені» (лише йому, лише якщо в perevirka.json telegram: true): один вид помилки — не частіше разу на годину, до 8 на добу
-const KON_TG = (() => { try { return require('./perevirka.json').telegram === true; } catch { return false; } })(), konSent = [];
+const KON_TG = (() => { try { return require('./perevirka.json').telegram === true; } catch { return false; } })(), konSent = [], konT0 = Date.now();   // перші 3 хв після запуску мовчимо: база місць і дописи ще завантажуються
 function konTell(list, now, on = KON_TG) {
-  if (!on) return; while (konSent.length && now - konSent[0].t > 24 * 3600e3) konSent.shift();
+  if (!on || now - konT0 < 180000) return; while (konSent.length && now - konSent[0].t > 24 * 3600e3) konSent.shift();
   for (const x of list) { if (x.sev < 2 || konSent.length >= 8 || konSent.some(s => s.code === x.code && now - s.t < 3600e3)) continue; konSent.push({ code: x.code, t: now });
     FEED.queue.push({ msg: `#перевірка_карти · ${PEREV.TITLE[x.code] || x.code}${x.num ? ' · №' + x.num : ''}\n${new Date(x.t0).toLocaleString('uk-UA', { timeZone: TZ })}\n\n${x.why}\n${String(x.id || '').includes('/') ? 'Допис: t.me/' + String(x.id).split('#')[0] : ''}`.trim() }); feedDirty = true; }
 }

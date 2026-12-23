@@ -119,9 +119,10 @@ test('на сервері: перевіряльник працює після к
   const c = T.transitCourse({ type: 'drone', status: 'active', pts: [Q('Мирове', 47.62, 34.70, 12, 5)], toward: { transit: true, far: 'zp', label: 'Запоріжжя', t: K(12, 6) } }, K(12, 7)); if (c) assert.ok(c.v <= 180);
 });
 
-test('повідомлення власнику: вимкнені, поки він не вибрав; увімкнені — один вид помилки не частіше разу на годину', () => {
-  const T = mk(), x = { code: 'zlyto', sev: 3, id: 'ShoKudaNik/1#0', why: 'дві загрози каналу злито в одну ціль', t0: K(12, 0) };
-  T.konTell([x], K(12, 1)); assert.strictEqual(T.FEED.queue.length, 0);
+test('повідомлення власнику в «Збережені»: за вимикачем, не одразу після запуску, один вид помилки не частіше разу на годину', () => {
+  clock.t = K(11, 0); const T = mk(), x = { code: 'zlyto', sev: 3, id: 'ShoKudaNik/1#0', why: 'дві загрози каналу злито в одну ціль', t0: K(12, 0) };
+  assert.strictEqual(require('../perevirka.json').telegram, true, 'власник вибрав писати йому в Telegram (23.12)');
+  T.konTell([x], K(12, 1), false); T.konTell([x], K(11, 2), true); assert.strictEqual(T.FEED.queue.length, 0, 'вимкнено або щойно запустились');
   T.konTell([x], K(12, 1), true); T.konTell([x], K(12, 30), true); assert.strictEqual(T.FEED.queue.length, 1); T.konTell([x], K(13, 2), true); assert.strictEqual(T.FEED.queue.length, 2);
   T.konTell([{ ...x, code: 'zlyto0', sev: 1 }], K(13, 3), true); assert.strictEqual(T.FEED.queue.length, 2); assert.ok(/t\.me\/ShoKudaNik\/1$/.test(T.FEED.queue[0].msg));
 });
