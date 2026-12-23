@@ -510,7 +510,7 @@ a.lnk{color:#aab6ff;text-decoration:none}
 .mk .ic svg{filter:drop-shadow(0 1px 0 rgba(0,0,0,.6)) drop-shadow(0 0 4px color-mix(in srgb,var(--c) 70%,transparent))}
 /* розкладка на екрані: зсув значка й «нитка» до справжнього місця */
 .ldr{position:absolute;left:23px;top:23px;height:2px;margin-top:-1px;transform-origin:0 50%;background:linear-gradient(90deg,var(--c),color-mix(in srgb,var(--c) 30%,transparent));border-radius:1px;pointer-events:none;opacity:.85}
-.dclH{visibility:hidden!important}
+.dclH{visibility:hidden!important}.clH{visibility:hidden!important}
 .mk.fly.quad .ic svg{animation:hover 1.5s ease-in-out infinite}
 .mk.fly.plane .ic svg,.mk.fly.missile .ic svg{animation:bank 2.4s ease-in-out infinite}
 @keyframes hover{0%,100%{translate:0 0;scale:1}50%{translate:.6px -1.6px;scale:1.05}}
@@ -1202,7 +1202,16 @@ function declutter(){   // спершу всі зміни, потім усі в�
 // підпис точки з каналу праворуч від точки: біля правого краю екрана (iPhone) переносимо його ліворуч, щоб не обрізався
 function fitChp(one){const mp=document.getElementById('map');if(!mp)return;const W=mp.getBoundingClientRect();
  for(const el of one?[one]:document.querySelectorAll('.chp')){el.classList.remove('fl');const r=el.getBoundingClientRect();if(r.width&&r.right>W.right-6&&r.left-r.width-18>W.left)el.classList.add('fl')}}
-let dclT=0;const dcl=()=>{cancelAnimationFrame(dclT);dclT=requestAnimationFrame(()=>{declutter();try{fitChp()}catch{}})};
+// Підписи біля цілі («летить на …», «канал», «~3 хв · …», відсотки місць) не налазять на значки, підписи цілей і один на одного:
+// той, що накрив би важливіший, ховаємо (23.12, №142 і №143: «~1 хв · Держбуд» під «20:06 · Голубуха»). Ціль і її підпис — найважливіші.
+function unclash(){
+ const vis=el=>el&&el.isConnected&&!el.classList.contains('dclH');
+ document.querySelectorAll('.clH').forEach(e=>e.classList.remove('clH'));
+ const R=[],ov=(r,b)=>r.left<b.right-1&&r.right>b.left+1&&r.top<b.bottom-1&&r.bottom>b.top+1;
+ for(const id in TR){const o=TR[id],el=o.mk&&o.mk.getElement&&o.mk.getElement();if(!el)continue;const m=el.querySelector('.mk');if(m)R.push(m.getBoundingClientRect());const lab=el.querySelector('.lab');if(vis(lab))R.push(lab.getBoundingClientRect())}
+ for(const sel of ['.wpc','.chp','.fkc','.leaflet-tooltip.peta','.leaflet-tooltip.pc','.leaflet-tooltip.pring'])
+  for(const a of document.querySelectorAll(sel)){if(!vis(a))continue;const r=a.getBoundingClientRect();if(!r.width)continue;if(R.some(b=>ov(r,b)))a.classList.add('clH');else R.push(r)}}
+let dclT=0;const dcl=()=>{cancelAnimationFrame(dclT);dclT=requestAnimationFrame(()=>{declutter();try{fitChp()}catch{}try{unclash()}catch{}})};
 setTimeout(()=>{map.on('zoomend',dcl);map.on('moveend',dcl)},0);
 // Коли активних цілей понад 30 — «живі» ефекти лишаємо 12 найважливішим (найнебезпечніші для вас, найсвіжіші, вибрана, та, за якою стежимо)
 const CALM_N=30,HOT_N=12;
@@ -1382,6 +1391,7 @@ let estOn=false,estLast=0;
 function estKick(){if(!estOn&&EST.size&&!document.hidden){estOn=true;requestAnimationFrame(estLoop)}}
 // Кожне оновлення сліду/хвилі змушує карту перемалюватись повністю. У 3D, з тепловою картою чи на супутнику це дорого — оновлюємо рідше (рух значків лишається плавним)
 const heavyMap=()=>P.d3||P.heat||curBase==='sat';
+let estRb=false,unclT=0;
 function estLoop(t){if(!EST.size||document.hidden){estOn=false;return}
  if(t-estLast<50){requestAnimationFrame(estLoop);return}estLast=t;const now=Date.now();
  for(const [id,g] of [...EST]){if(g.exp&&now>g.exp){estDrop(id);continue}
@@ -1396,7 +1406,7 @@ function estLoop(t){if(!EST.size||document.hidden){estOn=false;return}
    const ra=g._ra;if(ra&&g.exp>g.t0){const f=Math.max(0,Math.min(1,(g.exp-now)/(g.exp-g.t0))),C=135.1,v=(C*f).toFixed(1)+' 136';if(v!==g._rv){g._rv=v;ra.setAttribute('stroke-dasharray',v)}}}
   const wL=estPos(g,now).d,W=Math.max(.1,wL*(.14+.26*Math.min(1,(now-g.t0)/EST_MS)));
   if(g.ps===false&&m.passed)ripple([g.P.lat,g.P.lon],g.c);   // минула назване місце
-  if(t-g.wt>(heavyMap()?1000:250)||m.passed!==g.ps){g.wt=t;g.ps=m.passed;g.lay.clearLayers();
+  if(t-g.wt>(heavyMap()?1000:250)||m.passed!==g.ps){g.wt=t;g.ps=m.passed;g.lay.clearLayers();estRb=true;
    if(!m.passed)L.marker([g.P.lat,g.P.lon],{interactive:false,icon:L.divIcon({className:'',iconSize:[30,30],iconAnchor:[15,15],html:`<div class="wp" style="--c:${g.c}"><span class="wpc">летить на ${esc(g.lab)}</span></div>`})}).addTo(g.lay);
    if(m.passed&&m.coast){   // значок пішов від названого місця за попереднім курсом — саме місце з каналу лишається на карті
     if(g.path){const q=alongLL(g.path,g.cmax?m.disp/g.cmax:0),done=g.path.slice(0,q.i+1).concat([[q.lat,q.lon]]),rest=[[q.lat,q.lon]].concat(g.path.slice(q.i+1));
@@ -1406,7 +1416,7 @@ function estLoop(t){if(!EST.size||document.hidden){estOn=false;return}
       L.marker(e2,{interactive:false,icon:L.divIcon({className:'',iconSize:[0,0],html:`<span class="fkc">або сюди · ${Math.round(g.alt.conf*100)}%</span>`})}).addTo(g.lay)}}
     else L.polyline([[g.P.lat,g.P.lon],[m.p.lat,m.p.lon]],{color:g.c,weight:2,opacity:.7,dashArray:'5 6',interactive:false}).addTo(g.lay);
     L.circleMarker([g.P.lat,g.P.lon],{radius:5.5,color:'#fff',weight:2,fillColor:g.c,fillOpacity:1,interactive:false}).addTo(g.lay);
-    L.marker([g.P.lat,g.P.lon],{interactive:false,icon:L.divIcon({className:'',iconSize:[0,0],html:`<span class="chp">${hm(g.t0)} · ${esc(g.lab)} · канал</span>`})}).addTo(g.lay);try{const ce=document.querySelector('.chp:not([data-f])');if(ce){ce.dataset.f=1;fitChp(ce);requestAnimationFrame(()=>fitChp(ce))}}catch{}}
+    L.marker([g.P.lat,g.P.lon],{interactive:false,icon:L.divIcon({className:'',iconSize:[0,0],html:`<span class="chp" title="${hm(g.t0)} · ${esc(g.lab)}">канал</span>`})}).addTo(g.lay);try{const ce=document.querySelector('.chp:not([data-f])');if(ce){ce.dataset.f=1;fitChp(ce);requestAnimationFrame(()=>fitChp(ce))}}catch{}}
    if(wL>.05){const col=old?'#7c8496':g.c,tip=dest(m.p,g.head,wL);
     L.polygon(wakePts(m.p,g.head,wL,W),{stroke:false,fillColor:col,fillOpacity:old?.07:.14,interactive:false}).addTo(g.lay);
     L.marker([tip.lat,tip.lon],{interactive:false,icon:L.divIcon({className:'',iconSize:[20,20],iconAnchor:[10,10],html:`<div class="halo${old?' old':''}" style="--c:${g.c}"></div>`})}).addTo(g.lay);
@@ -1419,6 +1429,7 @@ function estLoop(t){if(!EST.size||document.hidden){estOn=false;return}
   else if((wL<=.05||old||reduce)&&g.band){layer.removeLayer(g.band);g.band=null}
  }
  if(window.APPheads&&window.__appV&&t-(window.__appT||0)>200){window.__appT=t;try{window.APPheads(window.__appV)}catch{}}
+ if(estRb||t-unclT>400){estRb=false;unclT=t;try{unclash()}catch{}}   // одразу після перебудови, до малювання — без мерехтіння
  requestAnimationFrame(estLoop)}
 document.addEventListener('visibilitychange',estKick);
 

@@ -73,3 +73,29 @@ test('меморіал «Гармата» — за координатами вл
   assert.ok(p, JSON.stringify(r.tracks[0].pts));
   assert.strictEqual(p.acc, 'точка'); assert.ok(Math.abs(p.lat - 47.55428) < 1e-4 && Math.abs(p.lon - 34.40828) < 1e-4);
 });
+
+test('№143: два села в одну хвилину за 11 км — обидва в маршруті, у порядку каналу', () => {
+  const T = load(undefined, { exports: ['compile', 'parsePost'] });
+  T.compile({ admins: [], streets: [], pois: [], places: [
+    { name: 'Вищетарасівка', n: ['Вищетарасівка'], lat: 47.5638, lon: 34.8826, r: 3 }, { name: 'Стрюківка', n: ['Стрюківка'], lat: 47.6650, lon: 34.8876, r: 3 },
+    { name: 'Новопавлівка', n: ['Новопавлівка'], lat: 47.6825, lon: 34.9284, r: 3 }] });
+  const r = T.parsePost('ShoKudaNik/221004', Date.UTC(2026, 11, 23, 18, 4, 30), '🔴 Загроза FPV\n🔺 20:04 с. Стрюківка\n◻️ 20:03 с. Новопавлівка\n◻️ 20:02 с. Стрюківка\n◻️ 20:02 с. Вищетарасівка\n◻️ 20:02 Мирівська СТГ');
+  const t = r.tracks[0], names = t.pts.filter(p => p.acc !== 'водосховище').map(p => p.label);
+  assert.strictEqual(JSON.stringify(names), JSON.stringify(['Вищетарасівка', 'Стрюківка', 'Новопавлівка', 'Стрюківка']));
+  assert.ok(!(t.doubt || []).length, JSON.stringify(t.doubt));
+});
+
+test('два села в одну хвилину, але маршрут тоді кидається туди-назад — далеке село в маршрут не йде', () => {
+  const T = load(undefined, { exports: ['compile', 'parsePost'] });
+  T.compile({ admins: [], streets: [], pois: [], places: [
+    { name: 'Альфа', n: ['Альфа'], lat: 47.60, lon: 34.60, r: 3 }, { name: 'Бета', n: ['Бета'], lat: 47.70, lon: 34.60, r: 3 }, { name: 'Гама', n: ['Гама'], lat: 47.61, lon: 34.61, r: 3 }, { name: 'Дельта', n: ['Дельта'], lat: 47.58, lon: 34.62, r: 3 }] });
+  const r = T.parsePost('ShoKudaNik/1', Date.UTC(2026, 11, 23, 18, 10), '🔴 Загроза FPV\n🔺 20:09 Дельта\n◻️ 20:05 Гама\n◻️ 20:02 Бета\n◻️ 20:02 Альфа');
+  assert.ok(!r.tracks[0].pts.some(p => p.label === 'Бета'), JSON.stringify(r.tracks[0].pts.map(p => p.label)));
+});
+
+test('сторінка: підписи біля цілі не налазять один на одного; точка каналу не повторює час і місце', () => {
+  const html = require('fs').readFileSync(require('path').join(__dirname, '..', 'public', 'index.html'), 'utf8');
+  assert.ok(/function unclash\(\)/.test(html) && /\.clH\{visibility:hidden/.test(html));
+  assert.ok(/class=\\?"chp\\?"[^>]*>канал</.test(html), 'підпис точки каналу — лише «канал»');
+  assert.ok(!/<span class="chp">\$\{hm\(g\.t0\)\}/.test(html));
+});

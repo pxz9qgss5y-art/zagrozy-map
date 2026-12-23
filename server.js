@@ -1129,7 +1129,12 @@ function dropOutliers(tr, dbg, unres) {
       const head = /^(drone|uav|other|missile)$/.test(tr.type) && tr.pts.length >= 3 && km(P0, PN) > 5 ? brg(P0, PN) : null;
       const along = (a, b) => head != null && km(a, b) < 40 && Math.abs(((brg(a, b) - head) % 360 + 540) % 360 - 180) < 60;
       let q = -1;
-      for (let i = 1; i < tr.pts.length; i++) if (firm(tr.pts[i]) && firm(tr.pts[i - 1]) && tooFar(tr.pts[i - 1], tr.pts[i], tr.type) && !along(tr.pts[i - 1], tr.pts[i])) {
+      // Кілька сіл з однаковою хвилиною поспіль («20:02 Вищетарасівка, 20:02 Стрюківка») — канал так пише початок загрози чи кілька місць
+      // за одну хвилину; час у рядках грубий, тож це не помилка назви. Обидва місця з таблиці лишаємо в порядку каналу (23.12, №143:
+      // Вищетарасівка відкидалась як «сумнівна», і старт малювався навпроти Новопавлівки). Межа — 25 км, далі це вже інша ціль.
+      // Але лише коли маршрут з усіма місцями не кидається туди-назад: розворот означає, що одне з місць, найімовірніше, інше (тезка).
+      const noRev = zigzag(tr.pts) === 0, sameMin = (a, b) => noRev && Math.abs(a.t - b.t) < 60000 && km(a, b) <= 25;
+      for (let i = 1; i < tr.pts.length; i++) if (firm(tr.pts[i]) && firm(tr.pts[i - 1]) && tooFar(tr.pts[i - 1], tr.pts[i], tr.type) && !along(tr.pts[i - 1], tr.pts[i]) && !sameMin(tr.pts[i - 1], tr.pts[i])) {
         const a = tr.pts[i - 1], b = tr.pts[i], others = tr.pts.filter(x => x !== a && x !== b);
         const farA = others.length && others.every(x => km(x, a) > 8), farB = !others.length || others.every(x => km(x, b) > 8);
         q = farA && !farB ? i - 1 : i; break;
