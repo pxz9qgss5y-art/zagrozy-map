@@ -5,7 +5,7 @@
 // (раніше номер вписувався вручну й цілий день стояв .39, тож зміни не доходили до людей без ручного перезавантаження).
 // Той самий вміст — та сама версія: звичайний перезапуск сервера нічого не перезавантажує.
 const VERSION = (() => { const base = '2026-12-22'; try { const h = require('crypto').createHash('sha1'), fs0 = require('fs'), p0 = require('path');
-  const files = ['server.js', 'perevirka.js', 'perevirka.json', 'course.js', 'time.js', 'alarms.js', 'prohannia.js', 'prohannia.json', 'local.json', 'channels.json', 'far-cities.json', 'alarm-regions.json', 'public/index.html', 'public/merezhi.js', 'public/vidguk.js', 'public/gl.html', 'public/alarm-geo.json']
+  const files = ['server.js', 'perevirka.js', 'perevirka.json', 'course.js', 'time.js', 'alarms.js', 'ukryttia.js', 'ukryttia.csv', 'prohannia.js', 'prohannia.json', 'local.json', 'channels.json', 'far-cities.json', 'alarm-regions.json', 'public/index.html', 'public/merezhi.js', 'public/vidguk.js', 'public/gl.html', 'public/alarm-geo.json']
     .concat((() => { try { return fs0.readdirSync(p0.join(__dirname, 'nets')).filter(f => /\.(js|json)$/.test(f)).sort().map(f => 'nets/' + f); } catch { return []; } })());
   for (const f of files) { try { h.update(f + '\n'); h.update(fs0.readFileSync(p0.join(__dirname, f))); } catch { } }
   return base + '.' + h.digest('hex').slice(0, 7); } catch { return base; } })();   // видно в /debug, у налаштуваннях карти й у відгуках
@@ -2972,6 +2972,8 @@ if (process.env.RENDER_EXTERNAL_URL && cfg.keepAlive !== false)
 // ---------- Офіційні тривоги України (окремий шар, alarms.js) ----------
 let ALM; try { ALM = require('./alarms').create({ env: process.env, regions: require('./alarm-regions.json'), fetch: (...a) => fetch(...a), log, ua: UA }); ALM.start(); }
 catch (e) { log('офіційні тривоги: шар не запустився —', e.message); ALM = { ok: () => false, stat: () => 'шар не запустився', view: () => ({ ver: 0, age: null, last: null, why: 'err', src: '', paint: [], list: [], unk: [] }) }; }   // решта карти працює й без нього
+let UKRT; try { UKRT = require('./ukryttia').create({ file: path.join(DIR, 'ukryttia.csv'), log }); }
+catch (e) { log('укриття громади: список не завантажився —', e.message); UKRT = { err: 'список не завантажився', bad: [], list: [], stat: () => 'список не завантажився', view: () => ({ ver: '', src: [], list: [] }) }; }
 const TILES = loc.tiles || { url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', attribution: '© OpenStreetMap', dark: true };
 const MANIFEST = JSON.stringify({ name: (loc.title || 'Нікопольщина') + ' — загрози', short_name: loc.title || 'Загрози', start_url: '/', display: 'standalone',
   background_color: '#07080c', theme_color: '#07080c', lang: 'uk', icons: [{ src: '/icon-192.png', sizes: '192x192', type: 'image/png' }, { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' }] });
@@ -3008,6 +3010,7 @@ ${konHtml()}
 <p>Сповіщення: ${Object.keys(SUBS).length} підписок, надіслано ${pushStat.sent}${pushStat.err ? ' · <span class="bad">' + esc(pushStat.err) + '</span>' : ''}</p>
 <p>Карта Visicom: ${!VKEY ? 'ключ не додано (VISICOM_KEY)' : vtStat.ok === false ? '<span class="bad">ключ не має доступу до «Visicom Tiles» (' + esc(vtStat.err) + ')</span>' : vtStat.n ? 'працює, тайлів ' + vtStat.n : 'ще не завантажувалась'}${vtStat.err && vtStat.ok !== false ? ' · ' + esc(vtStat.err) : ''}</p>
 <p>Офіційні тривоги: ${ALM.ok() ? esc(ALM.stat()) : '<span class="bad">' + esc(ALM.stat()) + '</span>'}</p>
+<p>Укриття громади (ukryttia.csv): ${UKRT.err || UKRT.bad.length ? '<span class="bad">' + esc(UKRT.stat()) + '</span>' : esc(UKRT.stat())}</p>
 <p>Відеоперехоплення: ${VKEY_VIDEO ? 'ключ є' : 'ключ VIDEO_KEY не додано'} · отримано точок ${vidStat.n}${vidStat.last ? ', остання о ' + new Date(vidStat.last).toLocaleTimeString('uk-UA', { timeZone: TZ }) : ''}${vidStat.err ? ' · <span class="bad">' + esc(vidStat.err) + '</span>' : ''}</p>
 <p>Пошук назв: ${VKEY ? 'Visicom — сьогодні запитів ' + vStat.n + ', знайдено всього ' + vStat.ok + (vStat.err ? ' · <span class="bad">помилка: ' + esc(vStat.err) + '</span>' : '') : 'Nominatim (ключ Visicom не додано)'}</p>${gzInfo.streets < 100 || !gzInfo.hroms ? '<p class="bad">База OSM неповна — <a href="osm">завантажити через телефон</a></p>' : ''}${CHANNELS.length ? st : '<p class="bad">У channels.json не вказано канал.</p>'}
 <p>Відгуки бета-тесту: отримано ${FEED.n}${FEED.queue.length ? ', <span class="bad">ще не доставлено в Telegram: ' + FEED.queue.length + '</span>' : ''} (приходять у «Збережені» з позначкою #відгук_карта) · прохання оцінити карту: ${ASK.stat().on ? 'увімкнено, сповіщень надіслано ' + ASK.stat().sent + (ASK.stat().wait ? ' (чекають: ціль поруч ' + ASK.stat().wait.near + ', тихі години ' + ASK.stat().wait.quiet + ', підписались пізніше ' + ASK.stat().wait.later + ')' : '') : 'вимкнено'}</p>
@@ -3030,6 +3033,7 @@ const HANDLE = (req, res) => {
   if (p === '/sw.js') { res.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-cache' }); return res.end(SW); }
   { const ic = p.slice(1); if (typeof ICONS !== 'undefined' && ICONS[ic]) { res.writeHead(200, { 'content-type': ic.endsWith('.svg') ? 'image/svg+xml' : 'image/png', 'cache-control': 'public, max-age=604800' }); return res.end(Buffer.from(ICONS[ic], 'base64')); } }
   if (p === '/api/alarm') return json(ALM.view(u.searchParams.get('v')));
+  if (p === '/api/ukryttia') return json(UKRT.view(u.searchParams.get('v')));
   if (p === '/api/river') return json(RIVER);
   if (p === '/api/front') return json(loc.front && Array.isArray(loc.front.lines) ? { date: loc.front.date || '', lines: loc.front.lines, occ: loc.front.occ || null } : { lines: [] });
   if (p === '/api/areas') return json(HROMS.filter(h => h.lines).map(h => ({ key: h.key, label: h.label, lines: h.lines, centre: h.centre ? [h.centre.lat, h.centre.lon] : null })));
