@@ -24,14 +24,15 @@ test('кожне правило діє лише з класом rz і нічог
     if (!/::(before|after)/.test(sel)) for (const d of body.split(';').map(x => x.split(':')[0].trim()).filter(Boolean)) if (!d.startsWith('--rz-')) assert.ok(/^background(-|$)/.test(d) || (d === 'position' && sel === '.rz #hud .cap'), sel + ' → ' + d); }
 });
 test('прикраси не ловлять дотиків', () => {
-  for (const [sel, body] of RULES) if (/content:""/.test(body)) assert.match(body, /pointer-events:none/, sel);
+  for (const [sel, body] of RULES) if (/content:/.test(body)) assert.match(body, /pointer-events:none/, sel);
 });
 test('карта, цілі, смуга «УВАГА», лічильник, картки й сповіщення без прикрас', () => {
   for (const [sel] of RULES) for (const s of sel.split(/,(?![^(]*\))/)) { const last = s.trim().split(/[\s>~+]+/).pop();
     assert.ok(!/#(map|cnt|banner|flash|alr|bigEta|toast|lvl)\b|\.(mk|card|thr|maplibregl)/.test(last), s); }
 });
 test('рух вимкнено в економ-режимі й коли телефон просить менше руху; під час небезпеки прикраси відступають', () => {
-  assert.match(CSS, /prefers-reduced-motion:reduce/); assert.match(CSS, /body\.eco[^}]*animation:none/); assert.match(CSS, /#lvl\.l3~#tabbar::before\{opacity/); assert.match(CSS, /#tbC\.hot::before/);
+  assert.match(CSS, /prefers-reduced-motion:reduce/); assert.match(CSS, /body\.eco[^}]*animation:none/); assert.match(CSS, /#lvl\.l3~#tabbar::before[^{}]*#sheet::after\{opacity:\.35/); assert.match(CSS, /#tbC\.hot::before/);
+  assert.match(CSS, /#lvl\.l1~#tabbar::after\{display:block;animation/, 'вогники миготять лише коли спокійно'); assert.match(CSS, /body\.eco #tabbar::after\{animation:none/); assert.match(CSS, /#lvl:not\(\.l1\)~#sheet :is\(#lay,#set\)::after\{color:transparent/, 'привітання видно лише в спокої');
 });
 test('зміна прикрас — нова версія сторінки', () => {
   const src = fs.readFileSync(path.join(root, 'server.js'), 'utf8'); assert.strictEqual(src.split("'public/rizdvo.css'").length, 3);
