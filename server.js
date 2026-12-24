@@ -7,7 +7,7 @@
 const VERSION = (() => { const base = '2026-12-22'; try { const h = require('crypto').createHash('sha1'), fs0 = require('fs'), p0 = require('path');
   const files = ['server.js', 'perevirka.js', 'perevirka.json', 'course.js', 'time.js', 'alarms.js', 'ukryttia.js', 'ukryttia.csv', 'mistsia.js', 'mistsia.csv', 'prohannia.js', 'prohannia.json', 'peremyrya.js', 'peremyrya.json', 'local.json', 'channels.json', 'far-cities.json', 'alarm-regions.json', 'public/index.html', 'public/merezhi.js', 'public/vidguk.js', 'public/peremyrya.js', 'public/rizdvo.css', 'public/gl.html', 'public/alarm-geo.json']
     .concat((() => { try { return fs0.readdirSync(p0.join(__dirname, 'nets')).filter(f => /\.(js|json)$/.test(f)).sort().map(f => 'nets/' + f); } catch { return []; } })());
-  files.push('onlain.js');
+  files.push('onlain.js', 'adminka.js');
   for (const f of files) { try { h.update(f + '\n'); h.update(fs0.readFileSync(p0.join(__dirname, f))); } catch { } }
   return base + '.' + h.digest('hex').slice(0, 7); } catch { return base; } })();   // видно в /debug, у налаштуваннях карти й у відгуках
 // Версія самої сторінки (лише її файли): відкриті карти порівнюють саме її й перезавантажуються лише тоді, коли змінилось те,
@@ -2477,7 +2477,7 @@ async function handleNejronka(req, res, u) {
   const send = (h, c = 200) => { res.writeHead(c, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); res.end(h); };
   if (req.method === 'POST') {
     const b = await readBody(req);
-    if (!(process.env.ADMIN_KEY && adminTry(ipOf(req), b.key))) return send(nejPage(u, process.env.ADMIN_KEY ? '❌ Невірний ключ або забагато спроб (тоді — за 10 хвилин).' : '❌ Ключ адміна не задано: додайте ADMIN_KEY (щонайменше 8 символів) у Render → Environment.'), 403);
+    if (!adminOK(b.key)) return send(nejPage(u, process.env.ADMIN_KEY ? '❌ Невірний ключ.' : '❌ Ключ адміна не задано: додайте ADMIN_KEY (щонайменше 8 символів) у Render → Environment.'), 403);
     let msg = '';
     if (b.act === 'bad' && b.k) { const k = String(b.k); CBAD[k] = { at: Date.now(), s: CSMP[k] || null, note: String(b.note || '').slice(0, 200) }; delete CSMP[k]; cDirty = true; msg = '✅ Переліт вилучено з навчання. Мережа врахує це під час наступного навчання (після 200 нових перельотів або кнопкою «Перенавчити»).'; }
     else if (b.act === 'unbad' && b.k && CBAD[b.k]) { const x = CBAD[b.k]; delete CBAD[b.k]; if (x.s) CSMP[b.k] = x.s; cDirty = true; msg = '✅ Переліт повернуто в навчання.'; }
@@ -3013,7 +3013,7 @@ function onlineN(now = Date.now()) {
   for (const [k, x] of ONL) if (now - x.t > ONL_MS) ONL.delete(k);
   return onl0 && now - onl0 >= ONL_WARM ? ONL.size : null;
 }
-// ---------- Числа лише для адміна (/admin): застосунки на зв'язку і найбільше за день та за весь час ----------
+// ---------- Числа лише для адміна: застосунки на зв'язку і найбільше за день та за весь час ----------
 // Файл onlain.js. Копія максимумів — у «Збережених» Telegram, як і решта кешів, тож перезапуск їх не стирає.
 let ONA = null; try { ONA = require('./onlain'); } catch (e) { log('числа для адміна:', e.message); }
 const RKFILE = path.join(DIR, 'onlain-rekordy.json'); let REK = ONA && ONA.empty(), rekDirty = false;
@@ -3029,22 +3029,22 @@ if (ONA) {
   setInterval(() => { try { rekTick(); } catch (e) { log('максимуми', e.message); } }, 5000);
   setInterval(rekSave, 60000);
 }
-// Вхід: ключ ADMIN_KEY один раз, далі — печатка в cookie, яку код сторінки прочитати не може. Новий ключ у Render — старі входи не діють.
-const ADMC = 'zadm', admToken = () => crypto.createHmac('sha256', String(process.env.ADMIN_KEY)).update('вхід адміна карти').digest('hex');
-const admCookie = req => { if (String(process.env.ADMIN_KEY || '').length < 8) return false; const m = String(req.headers.cookie || '').match(/(?:^|;\s*)zadm=([a-f0-9]{64})(?:;|$)/); return !!m && crypto.timingSafeEqual(Buffer.from(m[1]), Buffer.from(admToken())); };
-const ADMF = new Map();   // невдалі спроби: 10 за 10 хв з однієї адреси — ключ не підібрати перебором
-const adminTry = (ip, k, now = Date.now()) => { const f = (ADMF.get(ip) || []).filter(t => now - t < 600e3); if (f.length >= 10) return null;
-  if (adminOK(k)) { ADMF.delete(ip); return true; } f.push(now); if (ADMF.size > 5000) ADMF.clear(); ADMF.set(ip, f); return false; };
-async function handleAdmin(req, res) {
-  const send = (h, c = 200) => { res.writeHead(c, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); res.end(h); };
-  if (!ONA) return send('не працює: немає onlain.js', 503);
-  const set = String(process.env.ADMIN_KEY || '').length >= 8, go = (v, age) => { res.writeHead(303, { location: '/admin', 'cache-control': 'no-store', 'set-cookie': `${ADMC}=${v}; Path=/admin; Max-Age=${age}; HttpOnly; Secure; SameSite=Lax` }); res.end(); };
-  if (req.method === 'POST') { const b = await readBody(req); if (b.out) return go('', 0); if (!set) return send(ONA.login({ set }), 403);
-    const ok = adminTry(ipOf(req), b.key); return ok ? go(admToken(), 30 * 86400) : send(ONA.login({ set, msg: ok === null ? 'Забагато невдалих спроб. Спробуйте за 10 хвилин.' : 'Ключ не підійшов.' }), ok === null ? 429 : 403); }
-  if (!admCookie(req)) return send(ONA.login({ set }));
-  const now = Date.now(); rekTick(now); const f = o => t => new Date(t).toLocaleString('uk-UA', { timeZone: TZ, ...o });
-  send(ONA.page({ r: REK, cur: admNow(now), day: isoDay(now), clock: f({ hour: '2-digit', minute: '2-digit' }), date: f({ day: '2-digit', month: '2-digit' }) }));
+// Адмін-панель за таємним посиланням (adminka.js): карта та сама, а поверх неї ці числа. Посилання сервер придумує сам і надсилає
+// власнику в «Збережені» Telegram; логін і пароль власник придумує при першому вході. Ніде в коді, журналі чи на відкритих сторінках посилання немає.
+const AMFILE = path.join(DIR, 'adminka.json');
+const admClock = o => t => new Date(t).toLocaleString('uk-UA', { timeZone: TZ, ...o });
+let ADMIN = null; try { ADMIN = !ONA ? null : require('./adminka')({ dir: DIR, log, base: () => process.env.RENDER_EXTERNAL_URL || 'https://zagrozy-map.onrender.com',
+  save: o => writeCache(AMFILE, o), send: async t => { if (!apiOK()) throw new Error('Telegram не готовий'); await TG.client.sendMessage('me', { message: t, parseMode: false, linkPreview: false }); },
+  when: t => admClock({ day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })(t),
+  numbers: () => { const now = Date.now(); rekTick(now); return ONA.cards({ r: REK, cur: admNow(now), day: isoDay(now), clock: admClock({ hour: '2-digit', minute: '2-digit' }), date: admClock({ day: '2-digit', month: '2-digit' }) }); } }); } catch (e) { log('адмін-панель:', e.message); }
+// «Файлу немає» перевіряємо ще тричі: нове посилання стерло б логін і пароль, тож помилитися тут не можна
+async function admLoad(o, n = 0) {
+  if (o === undefined) return; if (o) return ADMIN.load(o); if (!TG.session || !TG.lib) return ADMIN.off();
+  if (n >= 3) return ADMIN.load(null);
+  setTimeout(async () => { let x = null, k = n + 1; try { x = await cacheGet(AMFILE); } catch { k = n; } admLoad(x, k).catch(e => log('адмін-панель:', e.message)); }, 20000);
 }
+if (ADMIN) { CACHE_GET[AMFILE] = () => ADMIN.record(); CACHE_MERGE[AMFILE] = o => { admLoad(o).catch(e => log('адмін-панель:', e.message)); };
+  readCache(AMFILE, 120000).then(o => admLoad(o)).catch(e => log('адмін-панель:', e.message)); }
 function health() {
   const now = Date.now();
   const bad = CHANNELS.filter(c => apiOKch(c) ? false : (!chStat[c] || !chStat[c].ok || now - chStat[c].at > 90000));   // канал без API читається лише через сайт — і сайт теж має бути живим
@@ -3114,6 +3114,7 @@ const HANDLE = (req, res) => {
     res.write(`retry: 3000\nevent: events\ndata: ${evCache}\n\n`); res.zApp = isApp(req); streams.add(res);
     req.on('close', () => streams.delete(res)); return;
   }
+  if (ADMIN && ADMIN.match(p)) { ADMIN.serve(req, res, p, { ip: ipOf(req), readBody }).catch(e => { log('адмін-панель:', e.message); try { if (!res.headersSent) res.writeHead(500); res.end(); } catch { } }); return; }
   if (p === '/manifest.webmanifest') { res.writeHead(200, { 'content-type': 'application/manifest+json' }); return res.end(MANIFEST); }
   if (p === '/sw.js') { res.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-cache' }); return res.end(SW); }
   { const ic = p.slice(1); if (typeof ICONS !== 'undefined' && ICONS[ic]) { res.writeHead(200, { 'content-type': ic.endsWith('.svg') ? 'image/svg+xml' : 'image/png', 'cache-control': 'public, max-age=604800' }); return res.end(Buffer.from(ICONS[ic], 'base64')); } }
@@ -3210,7 +3211,6 @@ const HANDLE = (req, res) => {
   }
   if (p === '/found.xlsx') { const b = buildFoundXlsx(); res.writeHead(200, { 'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'content-disposition': "attachment; filename*=UTF-8''" + encodeURIComponent('Знайдене автоматично ' + new Date().toISOString().slice(0, 10) + '.xlsx'), 'cache-control': 'no-store' }); return res.end(b); }
   if (p === '/unknown.xlsx') { const b = buildXlsx(); res.writeHead(200, { 'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'content-disposition': "attachment; filename*=UTF-8''" + encodeURIComponent('Невідомі місця ' + new Date().toISOString().slice(0, 10) + '.xlsx'), 'cache-control': 'no-store' }); return res.end(b); }
-  if (p === '/admin') { handleAdmin(req, res).catch(e => { log('адмін', e.message); try { res.end(); } catch { } }); return; }
   if (p === '/nejronka') { handleNejronka(req, res, u); return; }
   if (p === '/api/nejronka') return json({ stat: cModel && cModel.stat, trustG: cModel && cModel.trustG, lo: CRS.pctRule(cModel), live: courseLive(), hist: CHIST, log: CLOG.slice(0, 100), n: Object.keys(CSMP).length, bad: Object.keys(CBAD).length });
   if (p === '/api/perevirka') return json(konState());
@@ -3266,7 +3266,7 @@ function guard(req, res) {
 }
 http.createServer((req, res) => {
   try { if (!guard(req, res)) return; HANDLE(req, res); }
-  catch (e) { log('HTTP', String(req.url).slice(0, 80), e.message); try { if (!res.headersSent) res.writeHead(500); res.end(); } catch { } }
+  catch (e) { log('HTTP', String(req.url).replace(/[\w-]{24,}/g, '…').slice(0, 80), e.message); try { if (!res.headersSent) res.writeHead(500); res.end(); } catch { } }
 }).on('error', e => { log('ПОМИЛКА сервера:', e.message, '— зупиняюсь'); process.exit(1); }).listen(process.env.PORT || 3000, () => log('карта: http://localhost:' + (process.env.PORT || 3000)));
 // остання лінія захисту: помилка в таймері чи обіцянці пишеться в журнал, а карта працює далі
 let flushing = false;

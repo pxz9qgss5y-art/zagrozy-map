@@ -69,18 +69,17 @@ test('вигаданими номерами лічильник не накрут
   assert.strictEqual(A.n(2), 201, 'іншим людям це не заважає');
 });
 
-// ---------- Числа лише для адміна: застосунки на зв'язку й максимуми (/admin) ----------
-const ONA = require('../onlain');
+// ---------- Числа лише для адміна: застосунки на зв'язку, максимуми й адмін-панель за таємним посиланням ----------
+const ONA = require('../onlain'), fs = require('node:fs'), path = require('node:path');
 const { EventEmitter } = require('node:events');
 const APP = 'ZagrozyApp/1 Android', WEBVIEW = PHONE + ' ZagrozyApp/1';
-const X = load(undefined, { exports: ['HANDLE', 'streams', 'process', 'REK', 'rekTick', 'rekSave', 'RKFILE', 'CACHE_STATE', 'CACHE_GET', 'isoDay', 'ADMF', 'debugPage'] });
+const X = load(undefined, { exports: ['HANDLE', 'streams', 'process', 'REK', 'rekTick', 'rekSave', 'RKFILE', 'CACHE_STATE', 'CACHE_GET', 'isoDay', 'ADMIN'] });
 // справжній запит до сервера без мережі: відповідь, коли вона завершилась (або одразу, якщо це потік)
-const ask = (url, { method = 'GET', headers = {}, body = '', ip = '9.9.9.9' } = {}) => new Promise(done => {
+const ask = (url, { method = 'GET', headers = {}, body = '', ip = '9.9.9.9', to = X.HANDLE } = {}) => new Promise(done => {
   const req = Object.assign(new EventEmitter(), { url, method, headers: { 'user-agent': PHONE, 'cf-connecting-ip': ip, host: 'x', ...headers }, socket: {}, destroy() { } });
   const r = { code: 0, head: {}, body: '', req }, res = Object.assign(new EventEmitter(), { headersSent: false, writableLength: 0, setHeader() { }, writeHead(c, h) { r.code = c; r.head = h || {}; }, write(s) { r.body += s; if (url === '/api/stream') done(r); }, end(s) { r.body += s || ''; done(r); }, destroy() { } });
-  X.HANDLE(req, res); if (method === 'POST') setImmediate(() => { req.emit('data', body); req.emit('end'); req.emit('close'); });
+  to(req, res); if (method === 'POST') setImmediate(() => { req.emit('data', body); req.emit('end'); req.emit('close'); });
 });
-const login = (key, ip) => ask('/admin', { method: 'POST', body: new URLSearchParams({ key }).toString(), ip });
 const DAY = 86400e3, h = (hh, mm = 0) => Date.UTC(2026, 11, 24, hh - 2, mm);   // 24 грудня за Києвом
 
 test('максимум: за день починається з нуля опівночі, за весь час — ні', () => {
@@ -112,26 +111,75 @@ test('максимум: доки збережене не прочитано, с�
   assert.strictEqual(X.CACHE_GET[X.RKFILE]().all.apps.n, 118, 'прочитане пізніше додається'); X.CACHE_STATE[X.RKFILE] = st || 'ok';
   assert.notStrictEqual(X.rekSave(), null, 'а тепер зберігає');
 });
+// ---------- адмін-панель: окремий екземпляр зі «Збереженими», які бачить лише тест ----------
+const ROOT = path.join(__dirname, '..'), makeAdmin = require('../adminka');
+const readBody = req => new Promise(r => { let b = ''; req.on('data', d => { b += d; }); req.on('end', () => r(Object.fromEntries(new URLSearchParams(b)))); });
+const desk = (o = {}) => { const D = { sent: [], saved: null, t: Date.UTC(2026, 11, 24, 13), fail: 0 };
+  D.make = () => D.A = makeAdmin({ dir: ROOT, base: () => 'https://karta', save: async r => { D.saved = JSON.stringify(r); }, send: async t => { if (D.fail) { D.fail--; throw new Error('немає зв’язку'); } D.sent.push(t); }, when: () => 'зараз', numbers: () => '<b>ЧИСЛА</b>', now: () => D.t, later: f => { D.retry = f; }, N: 1024, ...o });
+  D.make(); D.ask = (url, q = {}) => ask(url, { ...q, body: new URLSearchParams(q.form || {}).toString(), method: q.form ? 'POST' : 'GET', headers: { ...(q.cookie ? { cookie: q.cookie } : {}) }, to: (req, res) => { if (!D.A.match(url.split('?')[0])) { res.writeHead(404); return res.end('not found'); } D.A.serve(req, res, url.split('?')[0], { ip: q.ip || '9.9.9.9', readBody }); } });
+  D.link = () => { const m = D.sent.filter(x => x.includes('https://karta/')).pop(); return { root: '/' + m.match(/https:\/\/karta\/([\w-]+)/)[1], code: m.match(/входу: (\d{8})/)[1] }; };
+  return D; };
+const jar = r => String(r.head['set-cookie'] || '').split(';')[0], ME = { nl: 'Illia', np: 'дуже-довгий-пароль', np2: 'дуже-довгий-пароль' };
+const ready = async o => { const D = desk(o); await D.A.load(null); const { root, code } = D.link(); const r = await D.ask(root + '/pershyi', { form: { code, ...ME } }); return { D, root, code, cookie: jar(r), r }; };
+
 test('застосунки на зв’язку: фонова служба — застосунок, сторінка в застосунку й браузер — ні', async () => {
-  X.process.env.ADMIN_KEY = 'ключ-для-тесту-1234';
   for (const ua of [APP, APP, APP, WEBVIEW, PHONE]) await ask('/api/stream', { headers: { 'user-agent': ua } });
-  const c = (await login('ключ-для-тесту-1234')).head['set-cookie'].split(';')[0], p = (await ask('/admin', { headers: { cookie: 'a=1; ' + c } })).body;
-  const now = name => +p.split('<h2>' + name)[1].match(/зараз<\/span><b>(\d+)/)[1];
-  assert.strictEqual(now('Застосунки'), 3); assert.strictEqual(now('Усі'), 5);
+  X.rekTick(); assert.strictEqual([...X.streams].filter(r => r.zApp).length, 3); assert.strictEqual(X.streams.size, 5);
 });
-test('лише для адміна: у відкритих адресах цих чисел немає', async () => {
+test('лише для адміна: у відкритих адресах немає ні цих чисел, ні сліду панелі', async () => {
   const s = JSON.parse((await ask('/api/status?h')).body);
-  for (const k of ['clients', 'apps', 'conns', 'max', 'rek']) assert.ok(!(k in s), k); assert.ok('online' in s, 'число «онлайн» для всіх лишилось');
-  for (const body of [(await ask('/debug')).body, (await ask('/admin')).body, (await ask('/api/nejronka')).body, (await ask('/onlain-rekordy.json')).body]) assert.doesNotMatch(body, /за весь час<|на зв’язку<|"conns"/);
-  for (const cookie of ['zadm=', 'zadm=' + '0'.repeat(64), 'zadm=undefined']) assert.doesNotMatch((await ask('/admin', { headers: { cookie } })).body, /за весь час</);
+  for (const k of ['clients', 'apps', 'conns', 'max', 'rek', 'admin']) assert.ok(!(k in s), k); assert.ok('online' in s, 'число «онлайн» для всіх лишилось');
+  for (const url of ['/debug', '/api/nejronka', '/onlain-rekordy.json', '/adminka.json', '/adminka/icon-180.png', '/admin', '/manifest.webmanifest']) assert.doesNotMatch((await ask(url)).body, /за весь час<|на зв’язку<|"conns"|"th"|zadm|Адмін карти/, url);
+  assert.doesNotMatch(fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8'), /zadm|adminka|Адмін карти|Адмін-панель/, 'звичайна карта про панель не знає');
 });
-test('вхід адміна: чужий ключ не пускає, перебір зупиняється, новий ключ у Render скасовує старі входи', async () => {
-  const k = X.process.env.ADMIN_KEY = 'ключ-для-тесту-1234'; X.ADMF.clear();
-  const ok = await login(k); assert.strictEqual(ok.code, 303); assert.match(ok.head['set-cookie'], /HttpOnly; Secure/); assert.ok(!ok.head['set-cookie'].includes(k));
-  for (let i = 0; i < 10; i++) { const r = await login('не той ' + i); assert.strictEqual(r.code, 403); assert.ok(!r.head['set-cookie']); }
-  assert.strictEqual((await login(k)).code, 429, 'після 10 помилок — пауза'); assert.strictEqual((await login(k, '8.8.4.4')).code, 303, 'на інших це не діє');
-  const nej = await ask('/nejronka', { method: 'POST', body: 'key=x&act=retrain' }); assert.strictEqual(nej.code, 403, 'той самий ключ не можна підбирати й через сторінку мережі');
-  const cookie = ok.head['set-cookie'].split(';')[0]; assert.match((await ask('/admin', { headers: { cookie } })).body, /за весь час</);
-  X.process.env.ADMIN_KEY = 'інший-ключ-98765'; assert.doesNotMatch((await ask('/admin', { headers: { cookie } })).body, /за весь час</);
-  delete X.process.env.ADMIN_KEY; const none = await ask('/admin', { headers: { cookie } }); assert.match(none.body, /ще не задано/); assert.doesNotMatch(none.body, /за весь час</); assert.strictEqual((await login('')).code, 403);
+test('посилання: приходить лише в «Збережені», у записі — тільки відбитки, інші адреси — звичайний 404', async () => {
+  const D = desk(); assert.strictEqual(D.A.match('/' + 'a'.repeat(32)), 'wait', 'поки збережене не прочитано'); assert.strictEqual((await D.ask('/' + 'a'.repeat(32))).code, 503);
+  await D.A.load(null); const { root, code } = D.link(); assert.strictEqual(D.sent.length, 1); assert.match(root, /^\/[\w-]{32}$/);
+  assert.ok(!D.saved.includes(root.slice(1)) && !D.saved.includes(code)); assert.strictEqual(JSON.parse(D.saved).sent, true);
+  for (const p of ['/' + 'a'.repeat(32), root.slice(0, -1), root + 'a', '/admin', '/', root.toLowerCase()]) if (p !== root) assert.strictEqual(D.A.match(p), '', p);
+  const E = desk(); await E.A.load(null); assert.notStrictEqual(E.link().root, root, 'щоразу інше');
+});
+test('посилання, що не дійшло: надсилаємо ще раз, а після перезапуску робимо нове', async () => {
+  const D = desk(); D.fail = 1; await D.A.load(null); assert.strictEqual(D.sent.length, 0); assert.strictEqual(JSON.parse(D.saved).sent, false);
+  await D.retry(); assert.strictEqual(D.sent.length, 1); assert.strictEqual(D.A.match(D.link().root), 'yes');
+  const E = desk(); E.fail = 9; await E.A.load(null); const old = E.saved; E.fail = 0; E.make(); await E.A.load(JSON.parse(old)); assert.strictEqual(E.sent.length, 1); assert.strictEqual(E.A.match(E.link().root), 'yes');
+});
+test('перший вхід: без коду з Telegram пароля не створити, навіть знаючи посилання', async () => {
+  const D = desk(); await D.A.load(null); const { root, code } = D.link(); assert.match((await D.ask(root)).body, /Перший вхід/);
+  const wrong = String((+code + 1) % 1e8).padStart(8, '0');
+  assert.strictEqual((await D.ask(root + '/pershyi', { form: { code: wrong, ...ME } })).code, 403); assert.strictEqual((await D.ask(root + '/pershyi', { form: ME })).code, 403);
+  for (const bad of [{ np: 'короткий', np2: 'короткий' }, { np2: 'інший-довгий-пароль' }, { nl: 'ab' }, { np: 'мій-illia-пароль', np2: 'мій-illia-пароль' }]) { const r = await D.ask(root + '/pershyi', { form: { code, ...ME, ...bad } }); assert.strictEqual(r.code, 400); assert.strictEqual(jar(r), ''); }
+  assert.ok(!JSON.parse(D.saved).h);
+  const ok = await D.ask(root + '/pershyi', { form: { code: code.slice(0, 4) + ' ' + code.slice(4), ...ME } }); assert.strictEqual(ok.code, 303); assert.match(ok.head['set-cookie'], /HttpOnly; Secure; SameSite=Lax/);
+  assert.ok(!/Illia|illia|дуже-довгий/.test(D.saved), 'логіна й пароля в записі немає'); assert.ok(!JSON.parse(D.saved).ch, 'код більше не діє');
+});
+test('логін і пароль ніхто не поміняє: ні вдруге першим входом, ні без теперішніх', async () => {
+  const { D, root, code, cookie } = await ready(), was = JSON.parse(D.saved).h;
+  await D.ask(root + '/pershyi', { form: { code, nl: 'zlodii', np: 'пароль-злодія-1', np2: 'пароль-злодія-1' } });
+  const nova = { nl: 'zlodii', np: 'пароль-злодія-1', np2: 'пароль-злодія-1' };
+  assert.strictEqual((await D.ask(root + '/zmina', { form: { l: 'Illia', p: ME.np, ...nova } })).head.location, root, 'без входу форми зміни немає');
+  assert.strictEqual((await D.ask(root + '/zmina', { cookie, form: { l: 'Illia', p: 'не той пароль', ...nova } })).code, 403);
+  await D.A.load(null); assert.strictEqual(JSON.parse(D.saved).h, was, 'і повторне читання кешу їх не стирає');
+  const r = await D.ask(root + '/zmina', { cookie, form: { l: 'illia ', p: ME.np, nl: 'hospodar', np: 'зовсім новий пароль', np2: 'зовсім новий пароль' } });
+  assert.strictEqual(r.code, 303); assert.notStrictEqual(JSON.parse(D.saved).h, was);
+  assert.strictEqual((await D.ask(root + '/chysla', { cookie })).code, 401, 'старі входи не діють'); assert.strictEqual((await D.ask(root + '/chysla', { cookie: jar(r) })).code, 200);
+  assert.strictEqual((await D.ask(root + '/vhid', { form: { l: 'illia', p: ME.np } })).code, 403); assert.strictEqual((await D.ask(root + '/vhid', { form: { l: 'hospodar', p: 'зовсім новий пароль' } })).code, 303);
+});
+test('вхід: переживає перезапуск, чужа печатка не діє, перебір зупиняється', async () => {
+  const { D, root, cookie } = await ready(); D.make(); await D.A.load(JSON.parse(D.saved));
+  assert.match((await D.ask(root + '/chysla', { cookie })).body, /ЧИСЛА/, 'після перезапуску вхід той самий');
+  for (const c of ['', 'zadm=', cookie.slice(0, -1) + (cookie.endsWith('0') ? '1' : '0'), cookie.replace(/=\d/, '=9')]) assert.strictEqual((await D.ask(root + '/chysla', { cookie: c })).code, 401);
+  assert.match((await D.ask(root)).body, /Увійти/); assert.doesNotMatch((await D.ask(root)).body, /ЧИСЛА|id="map"/);
+  for (let i = 0; i < 10; i++) assert.strictEqual((await D.ask(root + '/vhid', { form: { l: 'illia', p: 'спроба ' + i } })).code, 403);
+  assert.strictEqual((await D.ask(root + '/vhid', { form: { l: 'illia', p: ME.np } })).code, 429); assert.strictEqual((await D.ask(root + '/vhid', { ip: '8.8.4.4', form: { l: 'ILLIA', p: ME.np } })).code, 303, 'з іншої адреси власник входить');
+  assert.ok(D.sent.some(x => /10 невдалих спроб/.test(x)), 'власника попереджено'); assert.strictEqual((await D.ask(root + '/chysla', { cookie })).code, 200, 'хто вже ввійшов, той працює');
+  D.t += 181 * 86400e3; assert.strictEqual((await D.ask(root + '/chysla', { cookie })).code, 401, 'за пів року без візитів — вхід заново');
+});
+test('сторінки з паролем — без карти й без жодного скрипта; карта з панеллю — та сама карта', async () => {
+  const { D, root, cookie } = await ready(), fresh2 = desk(); await fresh2.A.load(null);
+  for (const r of [await fresh2.ask(fresh2.link().root), await D.ask(root), await D.ask(root + '/zmina', { cookie })]) { assert.match(r.body, /type="password"/); assert.doesNotMatch(r.body, /<script|https?:\/\//); assert.match(r.head['content-security-policy'], /default-src 'none'/); assert.strictEqual(r.head['cache-control'], 'no-store'); }
+  const html = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8'), m = await D.ask(root, { cookie }); assert.strictEqual(m.code, 200);
+  const i = m.body.indexOf('<div id="zadm">'), j = m.body.lastIndexOf('</body>');
+  assert.strictEqual((m.body.slice(0, i) + m.body.slice(j)).replaceAll(root + '/app.webmanifest', '/manifest.webmanifest').replaceAll(root + '/icon-180.png', '/apple-touch-icon.png').replace('content="Адмін карти"', 'content="Загрози"'), html);
+  const man = JSON.parse((await D.ask(root + '/app.webmanifest')).body); assert.deepStrictEqual([man.start_url, man.short_name], [root, 'Адмін карти']); assert.strictEqual((await D.ask(root + '/icon-180.png')).head['content-type'], 'image/png');
 });
