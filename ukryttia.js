@@ -26,9 +26,15 @@ const num = s => { const v = tidy(s).replace(',', '.'); return /^-?\d+(\.\d+)?$/
 const kindOf = s => { s = low(s); return /протирад|^пру/.test(s) ? 'p' : /сховищ/.test(s) ? 's' : /найпрост|підвал|модул/.test(s) || !s ? 'n' : null; };
 // стан: g — готове, o — обмежено готове, x — не готове, ? — невідомо. Незрозуміле слово — помилка рядка, а не «готове»
 const stateOf = s => { s = low(s); return !s || /^невідом|^\?|^-$/.test(s) ? '?' : /^(не ?готов|непридат|закрит|не працю)/.test(s) ? 'x' : /обмеж|частков/.test(s) ? 'o' : /^готов/.test(s) ? 'g' : null; };
-function read(text) {
-  const list = [], bad = [];
+// ed — правки власника з адмін-панелі (pravky.js): ключ рядка → { del } або укриття цілком; 'a…' — додане вручну
+const keyOf = r => 'r' + require('crypto').createHash('sha1').update([r['вид'], r['назва'], r['адреса']].map(low).join('|')).digest('hex').slice(0, 10);
+const tag = (o, key) => Object.defineProperty(o, 'key', { value: key });   // ключ — лише для панелі, на сторінку не йде
+const mine = v => ({ k: v.k, n: v.n || '', a: v.a, la: v.la, lo: v.lo, s: v.s, ...(v.c > 0 ? { c: v.c } : {}), ...(v.m ? { m: v.m } : {}), ...(v.j ? { j: v.j } : {}) });
+function read(text, ed = {}) {
+  const list = [], bad = [], keys = {};
   for (const r of table(text)) {
+    const k0 = keyOf(r), key = k0 + (keys[k0] = (keys[k0] || 0) + 1, keys[k0] > 1 ? '~' + keys[k0] : ''), e = ed[key];
+    if (e) { if (!e.del) list.push(tag(mine(e), key)); continue; }
     const no = m => bad.push({ row: r['№'], a: r['адреса'] || r['назва'] || '', why: m });
     const la = num(r['широта']), lo = num(r['довгота']), k = kindOf(r['вид']), s = stateOf(r['стан']);
     if (!r['адреса']) { no('немає адреси'); continue; }
@@ -41,14 +47,15 @@ function read(text) {
     if (r['примітка']) o.m = r['примітка'];
     if (/адрес/.test(low(r['точка']))) o.g = 1;   // точку поставлено за адресою, а не вручну на місці
     if (r['джерело']) o.j = r['джерело'];
-    list.push(o);
+    list.push(tag(o, key));
   }
+  for (const [key, v] of Object.entries(ed)) if (key[0] === 'a' && v && !v.del) list.push(tag(mine(v), key));
   return { list, bad };
 }
 // те, що отримує сторінка: джерела окремим списком (у більшості рядків воно те саме), номер відповіді — щоб не слати незмінене вдруге
-function create({ file, fs = require('fs'), log = () => { } }) {
+function create({ file, fs = require('fs'), log = () => { }, ed = {} }) {
   let r = { list: [], bad: [] }, err = '';
-  try { r = read(fs.readFileSync(file, 'utf8')); } catch (e) { err = e.code === 'ENOENT' ? 'немає файла ukryttia.csv' : e.message; }
+  try { r = read(fs.readFileSync(file, 'utf8'), ed); } catch (e) { err = e.code === 'ENOENT' ? 'немає файла ukryttia.csv' : e.message; }
   const src = [...new Set(r.list.map(x => x.j || ''))], ver = require('crypto').createHash('sha1').update(JSON.stringify(r.list)).digest('hex').slice(0, 8);
   const out = { ver, src, list: r.list.map(({ j, ...x }) => { const i = src.indexOf(j || ''); return i ? { ...x, j: i } : x; }) };
   if (r.bad.length || err) log('укриття:', err || r.bad.length + ' рядків не показано', r.bad.slice(0, 5).map(b => 'рядок ' + b.row + ' — ' + b.why).join('; '));

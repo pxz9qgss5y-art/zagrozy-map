@@ -180,6 +180,7 @@ test('сторінки з паролем — без карти й без жод�
   for (const r of [await fresh2.ask(fresh2.link().root), await D.ask(root), await D.ask(root + '/zmina', { cookie })]) { assert.match(r.body, /type="password"/); assert.doesNotMatch(r.body, /<script|https?:\/\//); assert.match(r.head['content-security-policy'], /default-src 'none'/); assert.strictEqual(r.head['cache-control'], 'no-store'); }
   const html = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8'), m = await D.ask(root, { cookie }); assert.strictEqual(m.code, 200);
   const i = m.body.indexOf('<div id="zadm">'), j = m.body.lastIndexOf('</body>');
-  assert.strictEqual((m.body.slice(0, i) + m.body.slice(j)).replaceAll(root + '/app.webmanifest', '/manifest.webmanifest').replaceAll(root + '/icon-180.png', '/apple-touch-icon.png').replace('content="Адмін карти"', 'content="Загрози"'), html);
+  assert.strictEqual((m.body.slice(0, i) + m.body.slice(j)).replaceAll(root + '/app.webmanifest', '/manifest.webmanifest').replaceAll(root + '/icon-180.png', '/apple-touch-icon.png').replace('content="Адмін карти"', 'content="Загрози"')
+    .replaceAll(/ integrity=("|&quot;)sha384-[\w+/=]{64}\1 crossorigin=\1anonymous\1/g, '').replace('deck.gl@9.0.41', 'deck.gl@9.0').replace(/s\.integrity='sha384-[\w+/=]{64}';s\.crossOrigin='anonymous';/, ''), html);   // бібліотеки ті самі, лише з печаткою вмісту
   const man = JSON.parse((await D.ask(root + '/app.webmanifest')).body); assert.deepStrictEqual([man.start_url, man.short_name], [root, 'Адмін карти']); assert.strictEqual((await D.ask(root + '/icon-180.png')).head['content-type'], 'image/png');
 });

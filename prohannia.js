@@ -34,10 +34,11 @@ function create({ conf, events, subs, send, healthy, airAlert, hour, load, save,
   const again = Date.parse(c.again), start = again > from ? again : from, round = String(c.id) + (again > from ? '@' + c.again : '');
   let st = null, busy = false, wait = null;
   const hold = () => !healthy() || (c.tryvoha !== true && airAlert());
+  const text = { title: c.title || TEXT.title, body: c.body || TEXT.body };   // свої слова власника — з prohannia.json або адмін-панелі
   return {
     live, stat: () => ({ on: c.on === true, sent: st ? Object.keys(st.done).length : 0, wait }),   // wait — скільки людей ще чекає й чому, лише числа
     // те, що бачить сторінка: null — просити не час
-    view: (now = Date.now()) => live(now) && !hold() ? { id: String(c.id), until, push: c.push === true, ...TEXT } : null,
+    view: (now = Date.now()) => live(now) && !hold() ? { id: String(c.id), until, push: c.push === true, ...text } : null,
     async tick(now = Date.now()) {
       if (busy || !live(now) || now < start || c.push !== true || hold()) return 0;
       const h = hour(now); if (h < 10 || h >= 20) return 0;
@@ -53,7 +54,7 @@ function create({ conf, events, subs, send, healthy, airAlert, hour, load, save,
           if (inQuiet(p.quiet, h)) { w.quiet++; continue; }
           if (hold() || !free(events(), p.places, now)) { w.near++; continue; }   // перевіряємо перед кожним: поки надсилаємо, загроза могла з'явитися
           st.done[id] = 1; n++;   // позначаємо до надсилання: збій не дасть другого сповіщення
-          await send(id, { ...TEXT, tag: 'prohannia-' + c.id, url: '/?vidguk=1', quiet: true });
+          await send(id, { ...text, tag: 'prohannia-' + c.id, url: '/?vidguk=1', quiet: true });
         }
         wait = w;
         if (n) { log('прохання оцінити карту: надіслано ' + n); await save(st); }

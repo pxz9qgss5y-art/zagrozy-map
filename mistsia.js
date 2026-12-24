@@ -38,34 +38,44 @@ function labelOf(r) {
   const own = p[0] === 'Нікополь' ? 'Нікополь' : TOWNS.includes(p[1]) ? p[1] : p.length > 2 && vill(p[1]) ? bare(p[1]) : /^Марганецька/.test(p[0]) ? 'Марганець' : s === 'Панські кручі' ? 'Капулівка' : '';
   return own ? s + ', ' + own : s;
 }
-function read(text) {
+// ed — правки власника з адмін-панелі (pravky.js): { 'r<ID>': { del } або { s, t, lat, lon, l }, 'a…': додане місце }. Таблиця лишається як була, правка лягає поверх рядка
+function read(text, ed = {}) {
   const [h, ...rows] = parseCsv(text), k = (h || []).map(x => tidy(x).toLowerCase()), at = n => k.indexOf(n);
   const I = { id: at('id'), t: at('title'), s: at('short title'), y: at('location type'), la: at('lat'), lo: at('lng') }, list = [], bad = [];
+  const own = v => ({ lat: +(+v.lat).toFixed(6), lon: +(+v.lon).toFixed(6), own: true, ...(v.l ? { lab: tidy(v.l) } : {}) });
   rows.forEach((x, i) => {
+    const e = ed['r' + x[I.id]]; if (e && e.del) return;
+    if (e) { const s = tidy(e.s) || tidy(x[I.s]), t = tidy(e.t) || tidy(x[I.t]), path = t.split(/, (?=\S)/), r = { id: +x[I.id] || 0, title: t, short: s, path, reg: path[0], hrom: HROM[path[0]] || path[0], ...own(e) }; const p0 = tidy(x[I.t]).split(/, (?=\S)/); r.was = labelOf({ short: tidy(x[I.s]), path: p0 }); return push(r); }
     const title = tidy(x[I.t]), short = tidy(x[I.s]), la = parseFloat(String(x[I.la]).replace(',', '.')), lo = parseFloat(String(x[I.lo]).replace(',', '.'));
     const no = why => bad.push({ row: i + 2, a: title || short, why });
     if (!title || !short) return no('немає назви'); if (!isFinite(la) || !isFinite(lo)) return no('немає точки');
     if (tidy(x[I.y]) === 'region') return;   // «Марганецька МТГ», «Нікополь», транзит — не місце, а громада чи напрямок: для них у карти свої правила (старт від ЛБЗ, курс до міста)
     if (la < BOX.s || la > BOX.n || lo < BOX.w || lo > BOX.e) return no('точка не в нашому районі');
     const path = title.split(/, (?=\S)/), r = { id: +x[I.id] || 0, title, short, path, reg: path[0], hrom: HROM[path[0]] || path[0], lat: +la.toFixed(6), lon: +lo.toFixed(6) };
-    r.label = labelOf(r); r.vill = vill(short);
+    push(r);
+  });
+  for (const [k, v] of Object.entries(ed)) if (k[0] === 'a' && v && !v.del && !v.al) { const s = tidy(v.s), t = tidy(v.t) || s, path = t.split(/, (?=\S)/); push({ id: k, title: t, short: s, path, reg: path[0], hrom: HROM[path[0]] || path[0], ...own(v) }); }
+  function push(r) {
+    const short = r.short; r.label = r.lab || labelOf(r); r.vill = vill(short);
     r.acc = CITY.has(bare(short)) ? 'місто' : r.vill ? 'село' : DISTR.has(r.label) ? 'район' : /^траса /.test(short) ? 'траса' : 'точка';
     if (STRICT.has(short)) r.strict = true;
     list.push(r);
-  });
+  }
   const by = new Map(); for (const r of list) { const a = by.get(r.label); if (a) a.push(r); else by.set(r.label, [r]); }
-  for (const a of by.values()) if (a.length > 1 && !a[0].vill) for (const r of a) r.label = r.label.split(', ')[0] + ', ' + (r.path.length > 2 ? r.path[r.path.length - 2] : r.label.split(', ').pop());   // дві «Насосні» в Нікополі
+  for (const a of by.values()) if (a.length > 1 && !a[0].vill) for (const r of a) if (!r.lab) r.label = r.label.split(', ')[0] + ', ' + (r.path.length > 2 ? r.path[r.path.length - 2] : r.label.split(', ').pop());   // дві «Насосні» в Нікополі
   return { list, bad };
 }
 // norm — та сама нормалізація, що в розпізнаванні (server.js)
-function create(text, norm) {
-  const { list, bad } = read(text), ix = new Map(), add = (k, r) => { if (!k) return; const a = ix.get(k); if (!a) ix.set(k, [r]); else if (!a.includes(r)) a.push(r); };
+function create(text, norm, ed = {}) {
+  const { list, bad } = read(text, ed), ix = new Map(), add = (k, r) => { if (!k) return; const a = ix.get(k); if (!a) ix.set(k, [r]); else if (!a.includes(r)) a.push(r); };
   for (const r of list) { r.name = r.label; r.nreg = norm(r.reg); r.key = norm(r.short); add(r.key, r); add(norm(r.title), r); }
   const full = new Set(ix.keys());
   for (const r of list) {   // без уточнення в дужках: «Молодіжна (прив. сектор)» — «Молодіжна»; «с. Грушівка» без дужок розбирає parsePost (Іллінка чи Грушівка)
     const b = norm(r.short.replace(/\s*\([^)]*\)/g, '')); if (r.id !== 2 && !full.has(b)) add(b, r);
     if (r.label === 'Іллінка') add(norm('с. Іллінка'), r);
   }
+  // «Читати цю назву як…»: інше написання місця, яке карта вже знає (або готова точка з підписом)
+  for (const [k, v] of Object.entries(ed)) if (k[0] === 'a' && v && v.al && !v.del) { const r = list.find(x => x.label === v.l && Math.abs(x.lat - v.lat) < .002 && Math.abs(x.lon - v.lon) < .003); add(norm(v.s), r || { id: k, title: v.s, short: v.s, path: [v.s], reg: '', hrom: '', nreg: ' ', label: v.l, name: v.l, acc: v.acc || 'точка', lat: +v.lat, lon: +v.lon, own: true }); }
   // рядок допису → [місця з такою назвою]; допис про громаду, названу в ньому, — перший
   const find = (line, post, hroms) => {
     let a = ix.get(norm(line)); if (!a) return null; const t = ' ' + post + ' ';
@@ -76,7 +86,7 @@ function create(text, norm) {
   const one = k => { const a = ix.get(k); return a && a.length === 1 ? a[0] : null; };   // назва (нормалізована), що є в таблиці рівно раз
   const labels = new Map(); { const n = new Map(); for (const r of list) n.set(r.label, (n.get(r.label) || 0) + 1); for (const r of list) if (n.get(r.label) === 1) labels.set(r.label, r); }
   // для мережі курсу: [підпис, колишній підпис, широта, довгота]; однойменні села не пересуваємо — за назвою їх не розрізнити
-  const course = () => [...labels.values()].map(r => [r.label, OLD[r.id] || null, r.lat, r.lon]);
+  const course = () => [...labels.values()].map(r => [r.label, OLD[r.id] || (r.was && r.was !== r.label ? r.was.toLowerCase() : null), r.lat, r.lon]);
   return { list, bad, find, one, has: k => ix.has(k), labels, course };
 }
 module.exports = { create, read };

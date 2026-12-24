@@ -40,7 +40,7 @@ test('громади й транзит — не місця: старт від Л
   assert.strictEqual(last(parse(['16:41 Центр міста', '16:40 Нікополь'])).label.includes('Покров'), false, '«Центр міста» в дописі про Нікополь — не Покров');
 });
 test('точка, яку власник виправив сам у /debug, сильніша за таблицю', () => {
-  const src = fs.readFileSync(path.join(root, 'server.js'), 'utf8'); assert.match(src, /USER\.points\) \|\| \{\}\); if \(u\.length && u\.some/);
+  const src = fs.readFileSync(path.join(root, 'server.js'), 'utf8'); assert.match(src, /uPoints\(\)\) \|\| \{\}\); if \(u\.length && u\.some/);
 });
 test('назви з таблиці, що є і в local.json, стоять там само (інакше вільний текст і рядок каналу вели б у різні місця)', () => {
   const L = JSON.parse(fs.readFileSync(path.join(root, 'local.json'), 'utf8')), bad = [];

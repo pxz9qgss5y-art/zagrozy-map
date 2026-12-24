@@ -674,10 +674,11 @@ body.night{--night:1}
 .maplibregl-ctrl-attrib.maplibregl-compact-show:not(.u) .maplibregl-ctrl-attrib-inner{display:none}
 .maplibregl-ctrl-attrib.maplibregl-compact-show:not(.u){padding:0!important;min-height:24px}
 </style>
+<!--pravky-->
 <script>
 // Різдвяні прикраси меню (public/rizdvo.css): до кінця 7 січня 2027 за Києвом, далі зникають самі, і на відкритій карті теж.
 // Стиль вантажиться збоку й нічого не затримує: не прийшов — карта просто без прикрас.
-(function(){const K=Date.parse('2027-01-08T00:00:00+02:00'),h=document.documentElement;if(Date.now()>=K)return;
+(function(){const z=typeof __PR==='object'&&__PR?__PR.rz:null,K=z?z.on?z.till||8e15:0:Date.parse('2027-01-08T00:00:00+02:00'),h=document.documentElement;if(Date.now()>=K)return;
  const l=document.createElement('link');l.rel='stylesheet';l.href='rizdvo.css';document.head.append(l);h.classList.add('rz');
  const t=setInterval(()=>{if(Date.now()<K)return;h.classList.remove('rz');l.remove();clearInterval(t)},60000)})();
 </script></head><body><div id="nightV"></div>
@@ -956,7 +957,8 @@ const PRED={fpv:{min:50,typ:55,max:60,h:5},mavic:{min:20,typ:40,max:65,h:8},moln
 const $=s=>document.querySelector(s);
 // запит, що «завис» на поганому зв'язку, обриваємо — інакше нові запити стоять у черзі за ним
 const TO=ms=>{try{return AbortSignal.timeout(ms)}catch{return undefined}};
-const ls={get(k,d){try{const v=localStorage.getItem('tm_'+k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem('tm_'+k,JSON.stringify(v))}catch{}}};
+// __PR — вигляд, який задав власник карти (public/pravky.js): .def — що ввімкнено для людини, яка сама ще нічого не міняла; f — один раз для всіх
+const ls={get(k,d){try{const v=localStorage.getItem('tm_'+k),q=((window.__PR||{}).def||{})[k];if(q&&q.f&&localStorage.getItem('tm_prf_'+k)!==String(q.f)){localStorage.setItem('tm_prf_'+k,q.f);localStorage.setItem('tm_'+k,JSON.stringify(q.v));return q.v}return v==null?q?q.v:d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem('tm_'+k,JSON.stringify(v))}catch{}}};
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const TZ=(()=>{try{new Intl.DateTimeFormat('en',{timeZone:'Europe/Kyiv'});return 'Europe/Kyiv'}catch{return 'Europe/Kiev'}})();   /* старі телефони знають лише Europe/Kiev */
 // Година/дата за Києвом (а не за поясом телефона): людина за кордоном бачить київський час, календар біля півночі — правильний день
@@ -1382,7 +1384,7 @@ function motOf(e){if(REPLAY||!P.est||!e||(e.scatter&&e.type==='arty')||e.nopos||
  // ймовірного шляху з типовою швидкістю, але не далі межі (шахед ~10 км, FPV ~2,5 км від точки з каналу) — далі чекає підтвердження.
  // Нове повідомлення каналу: значок летить від того місця, де він зараз, до нової точки, і курс рахується наново.
  // Якщо мережа не впевнена або даних замало — курсу немає: коротка інерція за останніми точками, без кружляння.
- const NNT=ty==='drone'||ty==='fpv',nn=NNT&&e.course&&(e.course.src==='nn'||e.course.src==='place'||e.course.src==='toward'||e.course.src==='wave'||e.course.src==='kin')&&Array.isArray(e.course.path)&&e.course.path.length>1?e.course:null;let path=null;
+ const NNT=ty==='drone'||ty==='fpv',nn=e.course&&(e.course.src==='admin'||NNT&&(e.course.src==='nn'||e.course.src==='place'||e.course.src==='toward'||e.course.src==='wave'||e.course.src==='kin'))&&Array.isArray(e.course.path)&&e.course.path.length>1?e.course:null;let path=null;
  if(NNT&&!nn&&ty==='fpv')ch=null;   // FPV без курсу від мережі стоїть у точці з каналу: на журналі карти інерція «тим самим курсом» відводила значок далі від наступного місця частіше, ніж ближче (62 проти 29)
  let alt=null;if(nn){path=[[P_.lat,P_.lon]].concat(nn.path.slice(1).map(q=>[q[0]+of.la,q[1]+of.lo]));ch=bearing(P_,llp(path[1]));cmax=lenLL(path);
   if(nn.alt&&Array.isArray(nn.alt.path)&&nn.alt.path.length>1)alt={path:[[P_.lat,P_.lon]].concat(nn.alt.path.slice(1).map(q=>[q[0]+of.la,q[1]+of.lo])),conf:nn.alt.conf}}   // друга можлива траєкторія
@@ -1424,7 +1426,7 @@ function estLoop(t){if(!EST.size||document.hidden){estOn=false;return}
   const el=tr&&tr.mk&&tr.mk.getElement&&tr.mk.getElement();
   if(el){if(el.classList.contains('coast')!==!!m.coast)el.classList.toggle('coast',!!m.coast)
    if(g.src==='transit'){const gone=m.disp>=g.cmax-.01;if(el.classList.contains('tgone')!==gone)el.classList.toggle('tgone',gone);if(el.classList.contains('tghost')!==!!g.ended)el.classList.toggle('tghost',!!g.ended)}   // на межі міста зникає; після відбою — напівпрозорий
-   if(m.coast){if(!g._lb||!g._lb.isConnected)g._lb=el.querySelector('.lab,.agep');const pk=g.src==='transit'?(g.ended?'Орієнтовно · на '+g.tr+' · загрозу знято':'Транзит на '+g.tr+' · за каналом'):m.loit&&!(g.path&&m.disp<g.cmax-.01)?'Орієнтовно · кружляє':!g.src||g.approx?'Орієнтовно':'Попередній курс'+(g.src==='toward'?' · за каналом':g.conf!=null?' · '+Math.round(g.conf*100)+'%':'');if(g._lb&&g._lb.dataset.pk!==pk)g._lb.dataset.pk=pk}   // відсоток — у скількох таких прогнозах напрямок справджувався
+   if(m.coast){if(!g._lb||!g._lb.isConnected)g._lb=el.querySelector('.lab,.agep');const pk=g.src==='transit'?(g.ended?'Орієнтовно · на '+g.tr+' · загрозу знято':'Транзит на '+g.tr+' · за каналом'):m.loit&&!(g.path&&m.disp<g.cmax-.01)?'Орієнтовно · кружляє':!g.src||g.approx?'Орієнтовно':'Попередній курс'+(g.src==='toward'?' · за каналом':g.src==='admin'?' · вказано вручну':g.conf!=null?' · '+Math.round(g.conf*100)+'%':'');if(g._lb&&g._lb.dataset.pk!==pk)g._lb.dataset.pk=pk}   // відсоток — у скількох таких прогнозах напрямок справджувався
    if(g._el!==el){g._el=el;g._co=undefined;g._a=el.querySelector('.agep,.lage');g._ra=el.querySelector('.rim .ra');g._rv=''}   // елементи шукаємо раз, а не 20 разів на секунду
    const a=g._a;if(a){const tx=(a.classList.contains('lage')?' · ':'')+(age<8?'щойно':Math.floor(age/60)+':'+String(Math.floor(age%60)).padStart(2,'0')+' тому');if(a.textContent!==tx)a.textContent=tx}
    const ra=g._ra;if(ra&&g.exp>g.t0){const f=Math.max(0,Math.min(1,(g.exp-now)/(g.exp-g.t0))),C=135.1,v=(C*f).toFixed(1)+' 136';if(v!==g._rv){g._rv=v;ra.setAttribute('stroke-dasharray',v)}}}
@@ -1677,7 +1679,8 @@ function openDetail(id,refresh){
   else pbox=`<div class="sec">Прогноз</div><div class="note" style="padding:4px 6px">Замало точок для прогнозу — потрібно щонайменше два різні місця на маршруті.</div>`;
  }
  // попередній курс від нейромережі сервера (шахеди й FPV)
- if(!ended&&!e.nopos&&(e.type==='drone'||e.type==='fpv')){const c=e.course;
+ if(!ended&&e.course&&e.course.src==='admin')pbox=`<div class="sec">Попередній курс · вказано вручну</div><div class="note" style="padding:4px 6px">Курс${e.course.toward?' на '+esc(e.course.toward):' на '+dirOf(e.course.brg)} поставив адміністратор карти.</div>`+pbox;
+ else if(!ended&&!e.nopos&&(e.type==='drone'||e.type==='fpv')){const c=e.course;
   if(c&&c.src==='toward'){pbox=`<div class="sec">Попередній курс · за каналом</div><div class="note" style="padding:4px 6px">Канал написав напрямок: ${esc(c.toward||'')}. Значок рухається туди напівпрозорим, доки канал не назве нове місце.</div>`+pbox}
   else if(c&&c.approx&&c.path&&c.path.length>1){pbox=`<div class="sec">Орієнтовний курс</div><div class="note" style="padding:4px 6px">${c.src==='wave'?`Куди щойно полетіли ${c.wave} ${plural(c.wave,'ціль','цілі','цілей')} цього типу поруч: на ${dirOf(c.brg)}.`:c.src==='kin'?`За двома останніми точками: далі на ${dirOf(c.brg)}.`:`Нейромережа: найімовірніше на ${dirOf(c.brg)}.`} Поки не можна певно сказати, що такі прогнози справджуються хоча б у 80% випадків, тому без відсотка. Значок рухається цим напрямком напівпрозорим з підписом «Орієнтовно», доки канал не назве нове місце.</div>`+pbox}
   else if(c&&(c.src==='nn'||c.src==='place')&&c.path&&c.path.length>1){const ll=c.path.map(q=>({lat:q[0],lon:q[1]}));let L0=0;for(let i=1;i<ll.length;i++)L0+=km(ll[i-1],ll[i]);
@@ -1689,7 +1692,8 @@ function openDetail(id,refresh){
  $('#det').innerHTML=`<div class="hero" style="--c:${t.c}"><span class="badge${ended?'':' live'}">${svgT(t)}</span>
   <div><h3>${t.n}${e.count>1?' ×'+e.count:''}</h3><p>${e.stale?'Канал давно не оновлював — ймовірно, завершено':ended?'Загрозу завершено':e.nopos?'Канал повідомив без точного місця':(nowT()-e.t)/60000>10?'Оновлень немає '+Math.round((nowT()-e.t)/60000)+' хв — можливо, вже не летить':'Загроза триває'}${e.header&&!/^загроза/i.test(e.header)?' · '+esc(e.header):''}</p></div></div>
   <div class="facts">${facts.map((f,k)=>`<div class="fact" style="animation-delay:${80+k*60}ms"><small>${f[0]}</small><b>${esc(f[1])}</b></div>`).join('')}</div>
-  ${e.toward?`<div class="sec">Напрямок руху (за каналом)</div><div class="note" style="padding:4px 6px">→ <b>${esc(e.toward.label)}</b> · ${hm(e.toward.t)}${e.toward.transit?'<br><span style="color:var(--mu2)">Транзит — летить за межі району. Це напрямок, а не місце дрона.</span>':'<br><span style="color:var(--mu2)">Куди летить — не місце дрона. На карті тонкий пунктир.</span>'}</div>`:''}
+  ${e.note||e.adm===1||e.adm===2?`<div class="sec">Від адміністратора карти</div><div class="note" style="padding:4px 6px">${e.note?esc(e.note).replace(/\n/g,'<br>'):e.adm===2?'Цю ціль додано вручну.':'Дані цієї цілі виправлено вручну.'}</div>`:''}
+  ${e.toward&&!e.toward.adm?`<div class="sec">Напрямок руху (за каналом)</div><div class="note" style="padding:4px 6px">→ <b>${esc(e.toward.label)}</b> · ${hm(e.toward.t)}${e.toward.transit?'<br><span style="color:var(--mu2)">Транзит — летить за межі району. Це напрямок, а не місце дрона.</span>':'<br><span style="color:var(--mu2)">Куди летить — не місце дрона. На карті тонкий пунктир.</span>'}</div>`:''}
   ${e._off?`<div class="note" style="padding:4px 6px">Поруч ще ${e._lane.n-1} ${plural(e._lane.n-1,'загроза','загрози','загроз')} — на карті значки розведено до ${e._off.m} м, щоб не злипались.</div>`:''}
   <div class="sec">Стан цілі</div><div class="kv">${(()=>{const st=stateOf(e),v=speedOf(e),src0=(e.srcs||[e.src])[0];
    return [['Стан',st.t],v?['Швидкість',spdTxt(e,v)]:null,['Достовірність',relOf(e)],src0?['Веде канал','@'+src0]:null,
@@ -2006,7 +2010,7 @@ let es=null,pollT=null;
 let esBeat=0;
 function connect(){
  if(es)try{es.close()}catch{}
- if(window.EventSource){try{es=new EventSource('api/stream');esBeat=Date.now();es.addEventListener('events',m=>{esBeat=Date.now();try{apply(JSON.parse(m.data))}catch{}});es.addEventListener('ping',()=>{esBeat=Date.now()});
+ if(window.EventSource){try{es=new EventSource('api/stream');esBeat=Date.now();es.addEventListener('events',m=>{esBeat=Date.now();try{apply(JSON.parse(m.data))}catch{}});es.addEventListener('ping',()=>{esBeat=Date.now()});es.addEventListener('pravky',m=>{try{PRon(JSON.parse(m.data))}catch{}});
   es.onerror=()=>{if(!lastOk||Date.now()-lastOk>15000)banner(lastOk?offMsg(lastOk):navigator.onLine===false?offMsg(cacheT||Date.now()):'Сервер прокидається (до хвилини)…',!lastOk&&navigator.onLine!==false);if(!pollT)pollT=setInterval(poll,4000)};
   es.onopen=()=>{esBeat=Date.now();if(pollT){clearInterval(pollT);pollT=null}};return}catch{}}
  pollT=setInterval(poll,3000);poll();
@@ -2020,6 +2024,7 @@ async function status(){
    const go_=()=>{try{sessionStorage.setItem('tm_updated',s.version)}catch{}location.reload()};
    document.addEventListener('visibilitychange',()=>{if(!document.hidden)go_()});
    setTimeout(function chk(){const busy=view==='det'||view==='set'||document.querySelector('#fb.show,.mdl.show')||document.activeElement&&/INPUT|TEXTAREA/.test(document.activeElement.tagName);if(P.sound&&!document.hidden){msgT('Є нова версія карти — вона завантажиться, коли ви згорнете й знову відкриєте сторінку');return}if(!busy)go_();else setTimeout(chk,15000)},4000)}}
+  try{if(s.pravky!==undefined&&window.PRver)PRver(s.pravky)}catch{}
   stOk=Date.now();const ok=s.health&&s.health.ok;live.className='dotl '+(ok?'ok':'bad');
   if(!REPLAY)$('#stat').textContent=(!s.channels.length?'канали не вказані':ok?s.online?s.online+' онлайн':'наживо · '+s.channels.length+' '+plural(s.channels.length,'канал','канали','каналів'):'⚠ не всі канали');window.__st=s;
   stale=!ok&&s.channels.length>0;
@@ -2605,5 +2610,5 @@ loadAreas();loadPlaces();setInterval(loadPlaces,30*60000);
 chips();setSheet(lowS,false);drawPlaces();setTimeout(pushSync,4000);
 connect();status();setInterval(status,15000);setTimeout(pushCard,1500);document.addEventListener('visibilitychange',()=>{if(!document.hidden)pushCard()});setTimeout(()=>{if(!lastOk){hideSplash();banner('Сервер прокидається (до хвилини)…',true)}},6000);setInterval(()=>{drawAll();if(view==='det'&&sel)openDetail(sel,true)},30000);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
-</script><script src="merezhi.js" defer></script><script src="vidguk.js" defer></script><script src="peremyrya.js" defer></script><script>['#views','#sheet'].forEach(q=>{const el=document.querySelector(q);if(el)el.addEventListener('scroll',()=>{if(el.scrollLeft)el.scrollLeft=0},{passive:true})})</script>
+</script><script src="merezhi.js" defer></script><script src="vidguk.js" defer></script><script src="peremyrya.js" defer></script><script src="pravky.js" defer></script><script>['#views','#sheet'].forEach(q=>{const el=document.querySelector(q);if(el)el.addEventListener('scroll',()=>{if(el.scrollLeft)el.scrollLeft=0},{passive:true})})</script>
 </body></html>
