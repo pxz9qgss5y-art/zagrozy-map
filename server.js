@@ -89,7 +89,7 @@ const DIGEST = nre(/оперативна информаци|за минулу (?
 const isDigest = (text, lines) => DIGEST.test(norm(text)) ||
   lines.filter(l => /^\W*\d+ ?(?:х )?(?:fpv|фпв|шахед|бпла|дрон|каб|ракет)/.test(norm(l)) || /^\W*\d+ (?:fpv|фпв)/i.test(l.replace(/^[^\p{L}\p{N}]+/u, ''))).length >= 2;
 // Поради й звернення каналів («Не ігноруйте повідомлення про загрозу обстрілів…») — не загрози (porady.js). Без файлу карта працює, як раніше.
-let PORADY = { advicePost: () => false, adviceLine: () => false }; try { PORADY = require('./porady'); } catch (e) { log('поради вимкнено:', e.message); }
+let PORADY = { advicePost: () => false, adviceLine: () => false, digestPost: () => false }; try { PORADY = require('./porady'); } catch (e) { log('поради вимкнено:', e.message); }
 const VAGUE = nre(/сумижн|сумежн|по всьому району|по всему району|весь район/);
 const DIRW = nre(/курс|напрям|в бик|у бик|в сторону|летит|летить|рухаеть|движет|прямуе|з боку|со сторон/);
 const countOf = (nb, raw = '') => {
@@ -1170,6 +1170,7 @@ function parsePost(post, postT, text) {
       : l.replace(/(^|[\s.])грушівк(а|у|и|і|ою)(?=[\s,.;:!?)]|$)/i, (m, pre) => pre + (marg ? 'Іллінка' : 'Грушівка')));
   if (/обмин(у|ом)? полонен|обмин полон|повернул\S* додому|звильнен\S* з полону|з полону повернул/.test(norm(text))) return { tracks: [], dbg: [[lines[0] || '', 'новина (не загроза) — не показується']], unres: [], pending: false };
   if (isDigest(text, lines)) return { tracks: [], dbg: [[lines[0] || '', 'підсумок / статистика — не показується']], unres: [], pending: false };
+  if (PORADY.digestPost(text)) return { tracks: [], dbg: [[lines[0] || '', 'зведення про минуле (не загроза) — не показується']], unres: [], pending: false };
   if (PORADY.advicePost(text)) return { tracks: [], dbg: [[lines[0] || '', 'поради / звернення (не загроза) — не показується']], unres: [], pending: false };
   let ctx = null;
   for (const l of lines) { const tw = townOfLine(l); if (tw) { ctx = tw; break; } }

@@ -33,4 +33,11 @@ function advicePost(text) {
   const t = low(text); if (words(t) < 40 || NOW.test(t) || CALLS.filter(re => re.test(t)).length < 2) return false;
   return !L.some(l => THREAT.test(low(l)) && (MARK.test(l) || words(l) <= 7) && !adviceLine(l));
 }
-module.exports = { advicePost, adviceLine };
+// Зведення «Ніч на Нікопольщині минула під ворожими обстрілами…» — це вже минуле. Частину таких дописів відсіює DIGEST у server.js, решта ставала артобстрілом
+// по центру Нікополя чи Марганця на пів години. Впізнаємо за першим реченням; допис із часом, «зараз» чи рядком із 🔴🟠🟢 лишається загрозою.
+const PAST = /^[^\p{L}\p{N}]*(?:(?:минула?|ця|цей|сьогоднішн\S+|новий робочий|складний і напружений|\S*напружен\S+)\s+)?(?:ніч|день|вечір|ранок|доба)(?![\p{L}])[^.!?\n]{0,45}?(?:нікопольщин|нікопольськ\S+ район|(?:^|\s)район)[^.!?\n]{0,30}?(?:минул|минув|пройш|розпоч|була|був|не принес|зазнал)/u;
+function digestPost(text) {
+  const L = String(text || '').split('\n').map(s => s.trim()).filter(Boolean), t = low(text);
+  return L.length > 0 && PAST.test(low(L[0])) && words(t) >= 12 && !NOW.test(t) && !L.some(l => TIME.test(l) || MARK.test(l));
+}
+module.exports = { advicePost, adviceLine, digestPost };

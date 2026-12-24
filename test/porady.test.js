@@ -1,7 +1,7 @@
 'use strict';
 // Поради каналу — не загрози, а справжні загрози (короткі, без часу, разом із порадами) лишаються
 const test = require('node:test'), assert = require('node:assert');
-const { advicePost, adviceLine } = require('../porady');
+const { advicePost, adviceLine, digestPost } = require('../porady');
 const T = require('./harness').load(), PM = require('../peremyrya');
 let n = 0; const t0 = Date.parse('2026-12-24T10:21:00+02:00'), parse = text => T.parsePost('test/' + (++n), t0, text), types = text => [...parse(text).tracks].map(t => t.type + ':' + t.status).join();
 // справжній допис ShoKudaNik/221080 (те саме warningNK/203511 і huevuy_mn/140536), 24.12.2026
@@ -50,4 +50,11 @@ test('лічильник порушень перемир\'я: порада з «
   const from = t0 - 36e5, o = { from, to: t0 + 36e5, now: t0 + 6e4, rowTime: () => t0 }, adv = POST.replace(/^.*$/m, '⚠️ Через постійні ворожі обстріли та загрозу пошкодження об’єктів критичної інфраструктури зберігається висока ймовірність тривалих відключень.');
   assert.strictEqual(PM.kindOf(adv), 'arty'); assert.strictEqual(PM.count([[1, { t: t0, text: adv }], [2, { t: t0, text: POST }]], o).n, 0);
   assert.strictEqual(PM.count([[3, { t: t0, text: '🔴 Артобстріл\nВихід артилерії' }]], o).n, 1);
+});
+test('зведення за ніч і день — минуле, а не артобстріл по центру міста', () => {
+  for (const x of ['Ніч на Нікопольщині минула під ворожими обстрілами.\nПід ударом опинилися Нікополь, Марганець та Мирівська громада. Триває обстеження територій, фахівці встановлюють наслідки обстрілів.',
+    'День у Нікопольському районі знову минув під ворожим вогнем. Російські війська били по Нікополю й Марганецькій громаді артилерією та FPV-дронами.', 'Ніч у районі була неспокійною. Ворог обстрілював території району з артилерії, під ударом були Нікополь і Покровська громада.']) assert.strictEqual(types(x), '', x);
+  const d = 'Ніч на Нікопольщині минула під ворожими обстрілами.\nПід ударом опинилися Нікополь, Марганець та Мирівська громада.';
+  for (const x of ['Прямо зараз над Нікополем летить FPV.', '🔺 10:42 Нікополь', '🔴 Артобстріл Нікополь']) { assert.strictEqual(digestPost(d + '\n' + x), false, x); assert.ok(parse(d + '\n' + x).tracks.length, x); }
+  assert.strictEqual(digestPost('Ніч буде важкою для Нікопольського району, готуються пуски шахедів, будьте в укриттях і бережіть себе та рідних'), false);
 });
