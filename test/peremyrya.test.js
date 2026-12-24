@@ -5,7 +5,7 @@ const { load } = require('./harness'), PM = require('../peremyrya');
 const root = path.join(__dirname, '..'), MIN = 60000, HOUR = 3600e3, H = fs.readFileSync(path.join(root, 'public', 'index.html'), 'utf8'), JS = fs.readFileSync(path.join(root, 'public', 'peremyrya.js'), 'utf8');
 const CONF = { on: true, from: '2026-12-23T23:00:00+02:00', to: '2026-12-25T23:00:00+02:00', channel: 'ShoKudaNik', pislia: 12 }, A = Date.parse(CONF.from), Z = Date.parse(CONF.to);
 const at = (hm, d = 23) => Date.parse(`2026-12-${d}T${hm}:00+02:00`);
-const T = load(undefined, { exports: ['itemTime', 'PEREM', 'peremSeen', 'HIST', 'HFILE', 'CACHE_STATE', 'HANDLE', 'histNote', 'PAGE_VERSION'] });
+const T = load(undefined, { exports: ['itemTime', 'PEREM', 'peremSeen', 'HIST', 'HFILE', 'CACHE_STATE', 'HANDLE', 'histNote', 'PAGE_VERSION', 'chStat', 'evVer'] });
 const rowTime = (hm, t) => T.itemTime(t, +hm.slice(0, 2), +hm.slice(3, 5));
 const cnt = (P, now) => PM.count(P.map(([id, t, text, gone]) => [id, { t, text, gone }]), { from: A, to: Z, now, rowTime });
 
@@ -50,6 +50,8 @@ test('сервер: видалені дописи помічає лише в м�
   T.CACHE_STATE[T.HFILE] = 'ok'; for (const id of [1, 2, 3, 4]) T.HIST['ShoKudaNik/' + id] = { t: now, text: 'x' }; T.HIST['warningNK/2'] = { t: now, text: 'x' };
   assert.strictEqual(T.PEREM.view(now + 6000).n, null, 'канал ще не звірено'); T.peremSeen('ShoKudaNik', new Set([1, 3]), 1, 3);
   assert.deepStrictEqual([1, 2, 3, 4].map(i => !!T.HIST['ShoKudaNik/' + i].gone), [false, true, false, false]); assert.ok(!T.HIST['warningNK/2'].gone); assert.strictEqual(T.PEREM.view(now + 12000).n, 0);
+  T.chStat.ShoKudaNik = { ok: true, at: now, posts: 0 }; assert.strictEqual(T.evVer, 0, 'цілей від запуску ще не було');
+  assert.strictEqual(T.PEREM.view(now + 12000).ok, true, 'після перезапуску в спокійну ніч — «0», а не «≥ 0»'); delete T.chStat.ShoKudaNik; assert.strictEqual(T.PEREM.view(now + 12000).ok, false, 'канал не читається — «≥»');
   T.peremSeen('ShoKudaNik', new Set([1, 2, 3]), 0, 4); assert.ok(!T.HIST['ShoKudaNik/2'].gone, 'допис знову видно');
   for (const k of Object.keys(T.HIST)) delete T.HIST[k];
 });

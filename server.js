@@ -2694,7 +2694,7 @@ const PMFILE = path.join(DIR, 'peremyrya-stan.json');
 const peremT0 = Date.now(), peremHist = () => CACHE_STATE[HFILE] === 'ok', peremGo = () => peremHist() || Date.now() - peremT0 > 3 * 60000;   // Telegram із журналом довго не відповідає — рахуємо, що бачимо, але з «≥»
 let PEREM = null, peremSync = 0, peremArch = null, peremSaved = { n: -1, at: 0 };
 try { const PM = require('./peremyrya'); PEREM = PM.create({ conf: require('./peremyrya.json'), rowTime: (hm, t) => itemTime(t, +hm.slice(0, 2), +hm.slice(3, 5)),
-  fresh: () => evVer > 0 && peremHist() && !health().bad.includes(PEREM.channel),
+  fresh: () => peremSync > 0 && peremHist() && !health().bad.includes(PEREM.channel),   // канал уже прочитано після запуску. Не evVer: коли цілей немає, він лишається 0, і спокійна карта показувала б «≥ 0»
   posts: () => peremGo() && peremSync ? Object.entries(HIST).filter(([k]) => k.startsWith(PEREM.channel + '/')).map(([k, h]) => [+k.split('/')[1], h]) : null }); }   // поки журнал чи канал не прочитано — числа немає, а не «0»
 catch (e) { log('перемир\'я: не запустилось —', e.message); }
 // Які дописи каналу стоять, а які він уже видалив (оновлюючи ціль, канал видаляє попередній допис). ids — усі, що стоять між lo і hi
