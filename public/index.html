@@ -673,7 +673,14 @@ body.night{--night:1}
 /* підпис джерел карти згорнутий у «i»; розгортається натисканням */
 .maplibregl-ctrl-attrib.maplibregl-compact-show:not(.u) .maplibregl-ctrl-attrib-inner{display:none}
 .maplibregl-ctrl-attrib.maplibregl-compact-show:not(.u){padding:0!important;min-height:24px}
-</style></head><body><div id="nightV"></div>
+</style>
+<script>
+// Різдвяні прикраси меню (public/rizdvo.css): до кінця 7 січня 2027 за Києвом, далі зникають самі, і на відкритій карті теж.
+// Стиль вантажиться збоку й нічого не затримує: не прийшов — карта просто без прикрас.
+(function(){const K=Date.parse('2027-01-08T00:00:00+02:00'),h=document.documentElement;if(Date.now()>=K)return;
+ const l=document.createElement('link');l.rel='stylesheet';l.href='rizdvo.css';document.head.append(l);h.classList.add('rz');
+ const t=setInterval(()=>{if(Date.now()<K)return;h.classList.remove('rz');l.remove();clearInterval(t)},60000)})();
+</script></head><body><div id="nightV"></div>
 <div id="splash"><div class="sp"><div class="radar"><i></i><i></i></div><b id="spT">Нікопольщина</b><small>Карта загроз · наживо</small></div></div>
 <div id="map"></div><div id="vign"></div><div id="flash"></div>
 
