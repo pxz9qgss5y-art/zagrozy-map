@@ -229,8 +229,10 @@ body.lab-s .lab{font-size:10px!important}body.lab-l .lab{font-size:14px!importan
  #sheet{bottom:calc(64px + var(--bot))!important;height:calc(100% - var(--top) - 128px - var(--bot))!important}
  #setBtn{display:none!important}
  .maplibregl-ctrl-bottom-right{margin-bottom:calc(var(--bot) + 70px + var(--shp))}
- #radar{bottom:calc(var(--bot) + 84px + var(--shp))}
- #bigEta{bottom:calc(var(--bot) + 84px + var(--shp) + var(--eta))}
+ /* «body» спереду — навмисно: загальні правила цих блоків стоять у файлі нижче й інакше перебивали б телефонні
+    (таймлайн ховався під меню разом із повзунком, радар — за шторкою, час «до вас» накривав її край) */
+ body #radar{bottom:calc(var(--bot) + 84px + var(--shp))}
+ body #bigEta{bottom:calc(var(--bot) + 84px + var(--shp) + var(--eta))}
  /* шторку сховано: вся карта вільна, лишаються нижнє меню і ручка, за яку шторку повертають */
  body.sh-hide{--shp:8px;--eta:36px}
  body.sh-hide #sheet{visibility:hidden}
@@ -241,7 +243,8 @@ body.lab-s .lab{font-size:10px!important}body.lab-l .lab{font-size:14px!importan
  #shUp svg{width:18px;height:18px}
  body.sh-hide #shUp{display:grid}body.replay #shUp,body.pick #shUp,body.tv #shUp{display:none}
  #sheet.drag~#shUp{opacity:0}
- #tl{bottom:calc(var(--bot) + 72px)}
+ body #tl{bottom:calc(var(--bot) + 84px)}   /* над меню і над його круглою кнопкою */
+ body.bigui #tl{margin-bottom:14px}   /* великий інтерфейс: меню вище */
  #pm{bottom:calc(var(--bot) + 74px)}
  body.tv #tabbar{display:none}
 }
@@ -983,7 +986,7 @@ const I={chev:'<svg class="i chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/><
 
 const P={on:ls.get('on',{}),age:ls.get('age',60),ended:ls.get('ended',true),sound:ls.get('sound',false),vib:ls.get('vib',true),
  pred:ls.get('pred',false),est:ls.get('est',true),d3:ls.get('d3',false),comets:ls.get('comets',true),voice:ls.get('voice',false),hidden:ls.get('hidden',{}),pins:ls.get('pins',{}),hromF:ls.get('hromF',[]),chF:ls.get('chF',[]),fsets:ls.get('fsets',[]),views:ls.get('views',[]),sort:ls.get('sort','new'),group:ls.get('group',false),hc:ls.get('hc',false),bigui:ls.get('bigui',false),eco:ls.get('eco',false),elder:ls.get('elder',false),labSize:ls.get('labSize','m'),shel:ls.get('shel',false),ukr:ls.get('ukr',false),grid:ls.get('grid',false),iso:ls.get('iso',false),nearOnly:ls.get('nearOnly',false),conf2:ls.get('conf2',false),radF:ls.get('radF',0),preset:ls.get('preset',null),hpulse:ls.get('hpulse',true),heat:ls.get('heat',false),corr:ls.get('corr',false),radar:ls.get('radar',false),tv:false,heatH:ls.get('heatH',24),labels:ls.get('labels',true),style:ls.get('style',null)||'auto',unc:ls.get('unc',true),places:ls.get('places',[]),pushAll:ls.get('pushAll',false),pushPred:ls.get('pushPred',true),quietOn:ls.get('quietOn',false),qFrom:ls.get('qFrom',23),qTo:ls.get('qTo',7),night:ls.get('night','off'),front:ls.get('front',true),alarm:ls.get('alarm',false),tab:'now'};
-const save=()=>{for(const k of ['on','age','ended','sound','vib','pred','labels','style','unc','places','pushAll','pushPred','front','est','d3','comets','voice','hpulse','heat','corr','radar','hidden','pins','hromF','chF','fsets','views','sort','group','hc','bigui','eco','elder','labSize','shel','ukr','grid','iso','nearOnly','conf2','radF','preset','quietOn','qFrom','qTo','night'])ls.set(k,P[k])};
+const save=()=>{for(const k of ['on','age','ended','sound','vib','pred','labels','style','unc','places','pushAll','pushPred','front','est','d3','comets','voice','hpulse','heat','corr','radar','hidden','pins','hromF','chF','fsets','views','sort','group','hc','bigui','eco','elder','labSize','shel','ukr','grid','iso','nearOnly','conf2','radF','preset','quietOn','qFrom','qTo','night','alarm'])ls.set(k,P[k])};
 let REPLAY=false,RT=0;
 let data=[],cfg={},AREAS={},PLACES=[],me=null,meMk=null,watch=null,ac=null,lastOk=0,seen=null,listSeen=null,sel=null,view='list';
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;

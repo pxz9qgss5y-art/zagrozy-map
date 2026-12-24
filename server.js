@@ -5,7 +5,7 @@
 // (раніше номер вписувався вручну й цілий день стояв .39, тож зміни не доходили до людей без ручного перезавантаження).
 // Той самий вміст — та сама версія: звичайний перезапуск сервера нічого не перезавантажує.
 const VERSION = (() => { const base = '2026-12-22'; try { const h = require('crypto').createHash('sha1'), fs0 = require('fs'), p0 = require('path');
-  const files = ['server.js', 'perevirka.js', 'perevirka.json', 'course.js', 'time.js', 'alarms.js', 'ukryttia.js', 'ukryttia.csv', 'mistsia.js', 'mistsia.csv', 'prohannia.js', 'prohannia.json', 'peremyrya.js', 'peremyrya.json', 'local.json', 'channels.json', 'far-cities.json', 'alarm-regions.json', 'public/index.html', 'public/merezhi.js', 'public/vidguk.js', 'public/peremyrya.js', 'public/rizdvo.css', 'public/gl.html', 'public/alarm-geo.json']
+  const files = ['server.js', 'perevirka.js', 'perevirka.json', 'course.js', 'time.js', 'alarms.js', 'ukryttia.js', 'ukryttia.csv', 'mistsia.js', 'mistsia.csv', 'prohannia.js', 'prohannia.json', 'peremyrya.js', 'peremyrya.json', 'porady.js', 'local.json', 'channels.json', 'far-cities.json', 'alarm-regions.json', 'public/index.html', 'public/merezhi.js', 'public/vidguk.js', 'public/peremyrya.js', 'public/rizdvo.css', 'public/gl.html', 'public/alarm-geo.json']
     .concat((() => { try { return fs0.readdirSync(p0.join(__dirname, 'nets')).filter(f => /\.(js|json)$/.test(f)).sort().map(f => 'nets/' + f); } catch { return []; } })());
   for (const f of files) { try { h.update(f + '\n'); h.update(fs0.readFileSync(p0.join(__dirname, f))); } catch { } }
   return base + '.' + h.digest('hex').slice(0, 7); } catch { return base; } })();   // видно в /debug, у налаштуваннях карти й у відгуках
@@ -88,6 +88,8 @@ const ARTSEC = /артобстрил|артобстрел|обстрил|обс�
 const DIGEST = nre(/оперативна информаци|за минулу (?:нич|добу|ничь)|за минули|за добу|за ничь|за нич та ден|минулого дня|за вчора|статистик|пидсумк|итог|(?:^| )\d+ атак|зазнав\S* \d+|обстрили за|нич (?:у|в|на) \S+ (?:район|громад)\S* минул|(?:нич|доба|день|вечир) минул\S* (?:пид|неспок|спок|тривож|гучн)|пид (?:прицилом|обстрилами|ударами) перебувал|протягом (?:ноч|доби|дня|вечор)|впродовж (?:ноч|доби|дня)/);
 const isDigest = (text, lines) => DIGEST.test(norm(text)) ||
   lines.filter(l => /^\W*\d+ ?(?:х )?(?:fpv|фпв|шахед|бпла|дрон|каб|ракет)/.test(norm(l)) || /^\W*\d+ (?:fpv|фпв)/i.test(l.replace(/^[^\p{L}\p{N}]+/u, ''))).length >= 2;
+// Поради й звернення каналів («Не ігноруйте повідомлення про загрозу обстрілів…») — не загрози (porady.js). Без файлу карта працює, як раніше.
+let PORADY = { advicePost: () => false, adviceLine: () => false }; try { PORADY = require('./porady'); } catch (e) { log('поради вимкнено:', e.message); }
 const VAGUE = nre(/сумижн|сумежн|по всьому району|по всему району|весь район/);
 const DIRW = nre(/курс|напрям|в бик|у бик|в сторону|летит|летить|рухаеть|движет|прямуе|з боку|со сторон/);
 const countOf = (nb, raw = '') => {
@@ -1168,6 +1170,7 @@ function parsePost(post, postT, text) {
       : l.replace(/(^|[\s.])грушівк(а|у|и|і|ою)(?=[\s,.;:!?)]|$)/i, (m, pre) => pre + (marg ? 'Іллінка' : 'Грушівка')));
   if (/обмин(у|ом)? полонен|обмин полон|повернул\S* додому|звильнен\S* з полону|з полону повернул/.test(norm(text))) return { tracks: [], dbg: [[lines[0] || '', 'новина (не загроза) — не показується']], unres: [], pending: false };
   if (isDigest(text, lines)) return { tracks: [], dbg: [[lines[0] || '', 'підсумок / статистика — не показується']], unres: [], pending: false };
+  if (PORADY.advicePost(text)) return { tracks: [], dbg: [[lines[0] || '', 'поради / звернення (не загроза) — не показується']], unres: [], pending: false };
   let ctx = null;
   for (const l of lines) { const tw = townOfLine(l); if (tw) { ctx = tw; break; } }
   const cc = chanCtx.get(ch);
@@ -1197,6 +1200,7 @@ function parsePost(post, postT, text) {
     if (tm && s[tm[1].length] === '.' && isDateDM(+tm[1], +tm[2], postT)) tm = null;   // «21.12 Загроза FPV» — дата
     const body = (tm ? tm[3] : s).trim(), nb = norm(body);
     if (!nb) continue;
+    if (!tm && PORADY.adviceLine(body)) { dbg.push([raw, 'порада (не загроза) — не показується']); continue; }
     const ty = typeOf(nb), isEnd = END.test(nb) && !CONT.test(nb), isSkip = SKIP.test(nb);
     const at = (tm ? itemTime(postT, +tm[1], +tm[2]) : postT) + (lines.length - li) * 50;
     if (isEnd && !(ty && !tm)) { if (cur && !cur.skip) { cur.status = 'ended'; cur.endK = endKindOf(body); cur.lastT = Math.max(cur.lastT || 0, at); } dbg.push([raw, 'завершення загрози']); continue; }

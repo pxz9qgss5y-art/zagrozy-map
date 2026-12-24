@@ -9,7 +9,7 @@
 // Не рахуємо сумнівного: розвідників і БпЛА невідомого типу (їх видно окремо), «потенційну загрозу», «артдуель», «працюють наші», підсумки дня,
 // а також загрози, які канал сам прибрав без продовження. Група шахедів в одному дописі — одне порушення. Тож число — «не менше ніж».
 // Рахуємо один канал: решта пише про ті самі цілі, і одна ціль рахувалась би кілька разів.
-const { read } = require('./perevirka');
+const { read } = require('./perevirka'), { advicePost } = require('./porady');
 const MIN = 60000, HOUR = 3600e3;
 const GRACE = 90000;   // стільки часу старий і новий допис однієї цілі можуть стояти разом (або жодного з них немає)
 const STALE = 2 * HOUR;   // далі продовження вже не шукаємо
@@ -29,7 +29,7 @@ function count(posts, { from, to, now, rowTime }) {
   for (const [id, p] of posts) {
     if (!p || p.t < from - 30 * MIN || p.t > now + 5 * MIN) continue;   // давніші дописи — не про перемир'я
     const kind = kindOf(p.text); if (!kind) continue;
-    const r = read(p.text); if (!r.rows.length && kind !== 'arty') continue;   // «Артобстріл / Вихід артилерії» буває без часу
+    const r = read(p.text); if (!r.rows.length && (kind !== 'arty' || advicePost(p.text))) continue;   // «Артобстріл / Вихід артилерії» буває без часу; порада «Через постійні обстріли…» — не порушення
     const ts = r.rows.map(x => rowTime(x.hm, p.t)).filter(x => isFinite(x)), end = r.rows.find(x => x.kind === 'end'), pl = r.rows.filter(x => x.kind === 'place');
     L.push({ id: +id, t: p.t, gone: p.gone || 0, kind, core: r.core, ended: r.ended, t0: ts.length ? Math.min(...ts) : p.t, place: pl.length ? pl[0].x : '', first: pl.length ? pl[pl.length - 1].x : '', end: end ? end.x : '' });
   }
