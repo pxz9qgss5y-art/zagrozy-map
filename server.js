@@ -1306,6 +1306,16 @@ function parsePost(post, postT, text) {
     for (const p of tr.pts) if (p.acc === 'громада' || p.acc === 'місто') { const a = MIS.region(String(p.label).replace(/ \(громада\)$/, '')); if (a) p.aim = a;
       // місто-громада («Нікополь»): межа його громади — щоб сторінка вела ціль до найближчої межі, як і для громад
       if (a && p.acc === 'місто') { const h = HROMS.find(h => h.lines && h.kind === 'm' && norm(h.centreName || '') === norm(p.label)); if (h) p.hr = h.key; } }
+    // «Біля нашого берега» (25.12, власник): поки канал називає лише громаду, ціль кружляє біля нашого берега цієї громади — за 1 км від найближчого
+    // до неї місця громади з таблиці, з боку, звідки вона летить (від попередньої точки; для першого рядка — від старту над водою). Лише місця
+    // на правому березі. Ціль уже біля такого місця (ближче 1,5 км) — нічого не міняємо.
+    tr.pts.forEach((p, i) => { const st = i === 0 && / — (від ЛБЗ|над водосховищем)$/.test(String(p.label || ''));
+      if (!(st || (i > 0 && p.aim))) return;
+      const nm = String(p.label).replace(/ — (від ЛБЗ|над водосховищем)$/, '').replace(/ \(громада\)$/, ''), rg = MIS.region(nm); if (!rg) return;
+      const ref = st ? p : tr.pts[i - 1]; let q = null, bd = 1e9;
+      for (const r of MIS.members(nm)) { if (RIGHT && !pip(r, [RIGHT])) continue; const d = km(ref, r); if (d < bd) { bd = d; q = r; } }
+      if (!q || bd > 30 || bd < 1.5) return;
+      const f = 1 / bd; p.shore = { lat: +(q.lat + (ref.lat - q.lat) * f).toFixed(5), lon: +(q.lon + (ref.lon - q.lon) * f).toFixed(5), near: q.label }; });
     const doubt = (tr.doubt || []).map(({ seg, alts, hrom, raw, tb, ...p }) => p);
     return { id: post + '#' + k, type: tr.type, status: tr.status, count: tr.count, t: tr.status === 'ended' ? Math.max(tr.pts[tr.pts.length - 1].t, tr.lastT || 0) : tr.pts[tr.pts.length - 1].t, pts: tr.pts,
       header: tr.header, src: ch, link: 'https://t.me/' + post, ...(tr.endK ? { endK: tr.endK } : {}), ...(doubt.length ? { doubt } : {}), ...(tr.toward ? { toward: tr.toward } : {}) };

@@ -82,3 +82,17 @@ test('сторінка: перший рядок лише з громадою —
   assert.ok(/g\.src==='hrom'\?'Орієнтовно · у бік '\+g\.hn/.test(html), 'підпис «Орієнтовно · у бік …»');
   assert.ok(/snm==='Нікополь'&&AREAS\['Нікопольська МТГ'\]/.test(html), 'Нікополь — межа міської громади');
 });
+
+test('сервер: громада без місця — ціль кружляє біля нашого берега, за 1 км від найближчого місця громади з таблиці', () => {
+  const T = load(undefined, { exports: ['compile', 'parsePost'] }); T.compile({ admins: [], ...GZ });
+  const one = tx => T.parsePost('ShoKudaNik/1', Date.UTC(2026, 11, 25, 19, 36, 30), tx).tracks[0].pts;
+  const a = one('🔴 Загроза FPV\n🔺 21:36 Марганецька МТГ')[0];
+  assert.ok(a.shore && a.shore.near === 'Іллінка', JSON.stringify(a));
+  assert.ok(a.shore.lat > a.lat + 0.02, 'біля нашого берега, не над водою: ' + JSON.stringify(a));
+  const b = one('🔴 Загроза FPV\n🔺 21:36 Нікополь')[0];
+  assert.ok(b.shore && /Нікополь/.test(b.shore.near), JSON.stringify(b));
+  const c = one('🔴 Загроза FPV\n🔺 22:21 Червоногр. СТГ\n◻️ 22:19 Марганецька МТГ');
+  assert.ok(c[1].shore && c[1].c === undefined && Math.abs(km(c[1].shore, c[1]) ) > 2, JSON.stringify(c[1]));
+  const d = one('🔴 Загроза FPV\n🔺 21:36 с. Вищетарасівка')[0];
+  assert.strictEqual(d.shore, undefined, 'точне місце — без цього');
+});

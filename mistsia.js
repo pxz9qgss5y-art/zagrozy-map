@@ -89,6 +89,8 @@ function create(text, norm, ed = {}) {
   // для мережі курсу: [підпис, колишній підпис, широта, довгота]; однойменні села не пересуваємо — за назвою їх не розрізнити
   const course = () => [...labels.values()].map(r => [r.label, OLD[r.id] || (r.was && r.was !== r.label ? r.was.toLowerCase() : null), r.lat, r.lon]);
   const reg = new Map(Object.entries(regions || {}).map(([k, v]) => [norm(k), v]));
-  return { list, bad, find, one, has: k => ix.has(k), labels, course, region: name => reg.get(norm(name)) || null };
+  return { list, bad, find, one, has: k => ix.has(k), labels, course, region: name => reg.get(norm(name)) || null,
+    // місця цієї громади з таблиці (уся громада: «Марганецька МТГ», «Нікополь», «Червоногр. СТГ») — щоб знати, де її берег
+    members: name => { const n = norm(name); return list.filter(r => norm(r.reg) === n || norm(r.hrom) === n); } };
 }
 module.exports = { create, read };
