@@ -1,0 +1,42 @@
+'use strict';
+// Канал назвав лише громаду («🔺 22:21 Червоногр. СТГ»): ціль летить у бік громади й не стоїть над селом (25.12, ShoKudaNik/221307).
+const test = require('node:test'), assert = require('node:assert');
+const fs = require('fs'), path = require('path');
+const { load } = require('./harness');
+const GZ = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'gz-margantsi.json'), 'utf8'));
+const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+const R = Math.PI / 180, km = (a, b) => 6371 * Math.hypot((b.lon - a.lon) * R * Math.cos((a.lat + b.lat) / 2 * R), (b.lat - a.lat) * R);
+const grab = name => { const i = html.indexOf('function ' + name + '('); assert.ok(i >= 0, name); let d = 0, j = html.indexOf('{', i); for (let k = j; k < html.length; k++) { if (html[k] === '{') d++; else if (html[k] === '}' && !--d) return html.slice(i, k + 1); } };
+const pageHromTo = new Function('km', 'bearing', 'dest', grab('hromTo') + '; return hromTo;')(km,
+  (a, b) => (Math.atan2((b.lon - a.lon) * Math.cos(a.lat * R), b.lat - a.lat) / R + 360) % 360,
+  (p, brg, d) => { const la = p.lat + d / 111.2 * Math.cos(brg * R); return { lat: la, lon: p.lon + d / (111.2 * Math.cos(la * R)) * Math.sin(brg * R) }; });
+
+test('сервер: рядок лише з громадою отримує точку громади з таблиці (aim), центр лишається для сповіщень', () => {
+  const T = load(undefined, { exports: ['compile', 'parsePost'] }); T.compile({ admins: [], ...GZ });
+  const r = T.parsePost('ShoKudaNik/221307', Date.UTC(2026, 11, 25, 20, 21, 30), '🔴 Загроза FPV\n🔺 22:21 Червоногр. СТГ\n◻️ 22:19 Марганецька МТГ');
+  const last = r.tracks[0].pts[r.tracks[0].pts.length - 1];
+  assert.strictEqual(last.acc, 'громада');
+  assert.ok(last.aim && Math.abs(last.aim.lat - 47.556372) < 1e-6 && Math.abs(last.aim.lon - 34.51561) < 1e-6, JSON.stringify(last));
+});
+
+test('сторінка: ціль летить у бік Червоногригорівської громади й зупиняється до неї, а не над селом', () => {
+  const start = { lat: 47.54558, lon: 34.64919, acc: 'водосховище' }, centre = { lat: 47.62161, lon: 34.52453 };
+  const e = { type: 'fpv', pts: [start, { ...centre, acc: 'громада', label: 'Червоногригорівська СТГ', aim: { lat: 47.556372, lon: 34.51561 } }] };
+  const h = pageHromTo(e);
+  assert.ok(h, 'має бути точка «у бік громади»');
+  assert.ok(km(h, centre) > 6, 'значок не над селом: ' + km(h, centre).toFixed(1) + ' км від центру');
+  assert.ok(Math.abs(km(h, e.pts[1].aim) - 1.2) < .05, 'не долітає 1,2 км до точки громади');
+  assert.ok(km(start, h) < km(start, e.pts[1].aim), 'летить у бік громади, а не повз');
+});
+
+test('сторінка: перший рядок-громада (старт) і точне місце не змінюються', () => {
+  assert.strictEqual(pageHromTo({ type: 'fpv', pts: [{ lat: 47.5, lon: 34.5, acc: 'громада' }] }), null);
+  assert.strictEqual(pageHromTo({ type: 'fpv', pts: [{ lat: 47.5, lon: 34.5, acc: 'водосховище' }, { lat: 47.6, lon: 34.5, acc: 'село' }] }), null);
+});
+
+test('сторінка: сповіщення «поруч» і відстань до вас рахуються й від центру громади', () => {
+  assert.ok(/const nearOf=p=>p&&p\.c\?p\.c:p/.test(html));
+  assert.ok(/km\(me,nearOf\(last\)\)<=3/.test(html));
+  assert.ok(/L0\.label='у бік '\+/.test(html));
+  assert.ok(/if\(last\.hto\)nn=null/.test(html));
+});

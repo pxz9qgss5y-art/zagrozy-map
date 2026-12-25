@@ -1300,6 +1300,9 @@ function parsePost(post, postT, text) {
     // сумнівні «?» далеко від маршруту (інша громада, збіг назви) — не показуємо зовсім
     if (tr.doubt) tr.doubt = tr.doubt.filter(d => tr.pts.some(p => km(p, d) < 8));
     tr.pts = tr.pts.map(({ seg, alts, hrom, raw, tb, ...p }) => p);
+    // рядок лише з громадою («22:21 Червоногр. СТГ»): точка — центр громади (від неї рахуються старти й сповіщення), а aim — точка громади
+    // з таблиці власника; сторінка показує, що ціль летить у бік громади, а не стоїть над селом (25.12)
+    for (const p of tr.pts) if (p.acc === 'громада') { const a = MIS.region(String(p.label).replace(/ \(громада\)$/, '')); if (a) p.aim = a; }
     const doubt = (tr.doubt || []).map(({ seg, alts, hrom, raw, tb, ...p }) => p);
     return { id: post + '#' + k, type: tr.type, status: tr.status, count: tr.count, t: tr.status === 'ended' ? Math.max(tr.pts[tr.pts.length - 1].t, tr.lastT || 0) : tr.pts[tr.pts.length - 1].t, pts: tr.pts,
       header: tr.header, src: ch, link: 'https://t.me/' + post, ...(tr.endK ? { endK: tr.endK } : {}), ...(doubt.length ? { doubt } : {}), ...(tr.toward ? { toward: tr.toward } : {}) };

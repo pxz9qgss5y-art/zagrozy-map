@@ -41,7 +41,7 @@ function labelOf(r) {
 // ed — правки власника з адмін-панелі (pravky.js): { 'r<ID>': { del } або { s, t, lat, lon, l }, 'a…': додане місце }. Таблиця лишається як була, правка лягає поверх рядка
 function read(text, ed = {}) {
   const [h, ...rows] = parseCsv(text), k = (h || []).map(x => tidy(x).toLowerCase()), at = n => k.indexOf(n);
-  const I = { id: at('id'), t: at('title'), s: at('short title'), y: at('location type'), la: at('lat'), lo: at('lng') }, list = [], bad = [];
+  const I = { id: at('id'), t: at('title'), s: at('short title'), y: at('location type'), la: at('lat'), lo: at('lng') }, list = [], bad = [], regions = {};
   const own = v => ({ lat: +(+v.lat).toFixed(6), lon: +(+v.lon).toFixed(6), own: true, ...(v.l ? { lab: tidy(v.l) } : {}) });
   rows.forEach((x, i) => {
     const e = ed['r' + x[I.id]]; if (e && e.del) return;
@@ -49,7 +49,8 @@ function read(text, ed = {}) {
     const title = tidy(x[I.t]), short = tidy(x[I.s]), la = parseFloat(String(x[I.la]).replace(',', '.')), lo = parseFloat(String(x[I.lo]).replace(',', '.'));
     const no = why => bad.push({ row: i + 2, a: title || short, why });
     if (!title || !short) return no('немає назви'); if (!isFinite(la) || !isFinite(lo)) return no('немає точки');
-    if (tidy(x[I.y]) === 'region') return;   // «Марганецька МТГ», «Нікополь», транзит — не місце, а громада чи напрямок: для них у карти свої правила (старт від ЛБЗ, курс до міста)
+    // точка громади з таблиці («Червоногр. СТГ») — куди ціль летить, поки канал називає лише громаду (не місце й не старт)
+    if (tidy(x[I.y]) === 'region') { if (!/^Транзит/i.test(short) && la >= BOX.s && la <= BOX.n && lo >= BOX.w && lo <= BOX.e) regions[HROM[short] || short] = { lat: +la.toFixed(6), lon: +lo.toFixed(6) }; return; }   // «Марганецька МТГ», «Нікополь», транзит — не місце, а громада чи напрямок: для них у карти свої правила (старт від ЛБЗ, курс до міста)
     if (la < BOX.s || la > BOX.n || lo < BOX.w || lo > BOX.e) return no('точка не в нашому районі');
     const path = title.split(/, (?=\S)/), r = { id: +x[I.id] || 0, title, short, path, reg: path[0], hrom: HROM[path[0]] || path[0], lat: +la.toFixed(6), lon: +lo.toFixed(6) };
     push(r);
@@ -63,11 +64,11 @@ function read(text, ed = {}) {
   }
   const by = new Map(); for (const r of list) { const a = by.get(r.label); if (a) a.push(r); else by.set(r.label, [r]); }
   for (const a of by.values()) if (a.length > 1 && !a[0].vill) for (const r of a) if (!r.lab) r.label = r.label.split(', ')[0] + ', ' + (r.path.length > 2 ? r.path[r.path.length - 2] : r.label.split(', ').pop());   // дві «Насосні» в Нікополі
-  return { list, bad };
+  return { list, bad, regions };
 }
 // norm — та сама нормалізація, що в розпізнаванні (server.js)
 function create(text, norm, ed = {}) {
-  const { list, bad } = read(text, ed), ix = new Map(), add = (k, r) => { if (!k) return; const a = ix.get(k); if (!a) ix.set(k, [r]); else if (!a.includes(r)) a.push(r); };
+  const { list, bad, regions } = read(text, ed), ix = new Map(), add = (k, r) => { if (!k) return; const a = ix.get(k); if (!a) ix.set(k, [r]); else if (!a.includes(r)) a.push(r); };
   for (const r of list) { r.name = r.label; r.nreg = norm(r.reg); r.key = norm(r.short); add(r.key, r); add(norm(r.title), r); }
   const full = new Set(ix.keys());
   for (const r of list) {   // без уточнення в дужках: «Молодіжна (прив. сектор)» — «Молодіжна»; «с. Грушівка» без дужок розбирає parsePost (Іллінка чи Грушівка)
@@ -87,6 +88,7 @@ function create(text, norm, ed = {}) {
   const labels = new Map(); { const n = new Map(); for (const r of list) n.set(r.label, (n.get(r.label) || 0) + 1); for (const r of list) if (n.get(r.label) === 1) labels.set(r.label, r); }
   // для мережі курсу: [підпис, колишній підпис, широта, довгота]; однойменні села не пересуваємо — за назвою їх не розрізнити
   const course = () => [...labels.values()].map(r => [r.label, OLD[r.id] || (r.was && r.was !== r.label ? r.was.toLowerCase() : null), r.lat, r.lon]);
-  return { list, bad, find, one, has: k => ix.has(k), labels, course };
+  const reg = new Map(Object.entries(regions || {}).map(([k, v]) => [norm(k), v]));
+  return { list, bad, find, one, has: k => ix.has(k), labels, course, region: name => reg.get(norm(name)) || null };
 }
 module.exports = { create, read };
