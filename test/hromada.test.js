@@ -7,9 +7,11 @@ const GZ = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'gz-marga
 const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
 const R = Math.PI / 180, km = (a, b) => 6371 * Math.hypot((b.lon - a.lon) * R * Math.cos((a.lat + b.lat) / 2 * R), (b.lat - a.lat) * R);
 const grab = name => { const i = html.indexOf('function ' + name + '('); assert.ok(i >= 0, name); let d = 0, j = html.indexOf('{', i); for (let k = j; k < html.length; k++) { if (html[k] === '{') d++; else if (html[k] === '}' && !--d) return html.slice(i, k + 1); } };
-const pageHromTo = new Function('km', 'bearing', 'dest', grab('hromTo') + '; return hromTo;')(km,
+const AREAS = {}, TRK = new Map();
+const mkHromTo = () => new Function('km', 'bearing', 'dest', 'AREAS', 'TRK', 'R', 'const HTO = new Map();' + grab('inArea') + grab('areaNear') + grab('hromTo') + '; return hromTo;');
+const pageHromTo = mkHromTo()(km,
   (a, b) => (Math.atan2((b.lon - a.lon) * Math.cos(a.lat * R), b.lat - a.lat) / R + 360) % 360,
-  (p, brg, d) => { const la = p.lat + d / 111.2 * Math.cos(brg * R); return { lat: la, lon: p.lon + d / (111.2 * Math.cos(la * R)) * Math.sin(brg * R) }; });
+  (p, brg, d) => { const la = p.lat + d / 111.2 * Math.cos(brg * R); return { lat: la, lon: p.lon + d / (111.2 * Math.cos(la * R)) * Math.sin(brg * R) }; }, AREAS, TRK, R);
 
 test('сервер: рядок лише з громадою отримує точку громади з таблиці (aim), центр лишається для сповіщень', () => {
   const T = load(undefined, { exports: ['compile', 'parsePost'] }); T.compile({ admins: [], ...GZ });
@@ -55,4 +57,21 @@ test('голе «Нікополь» новим рядком — у бік Нік
   const s = T.parsePost('ShoKudaNik/3', Date.UTC(2026, 11, 25, 16, 21, 30), '🔴 Загроза FPV\n🔺 18:21 Нікополь');
   assert.strictEqual(s.tracks[0].pts[0].acc, 'водосховище', 'перший рядок «Нікополь» — старт від ЛБЗ, як і був');
   assert.ok(/replace\(\/\^Нікополь\$\/,'Нікополя'\)/.test(html));
+});
+
+test('сторінка: з межею громади ціль летить до найближчої точки межі, кружляє там, а точка не стрибає з кожним оновленням', () => {
+  // квадрат-громада 47.50–47.60 × 34.45–34.55; попередня точка — схід, за 7 км від межі
+  const sq = [[[47.50, 34.45], [47.60, 34.45], [47.60, 34.55], [47.50, 34.55], [47.50, 34.45]]];
+  const A = { 'Тестова СТГ': sq }, T2 = new Map();
+  const f = mkHromTo()(km, (a, b) => (Math.atan2((b.lon - a.lon) * Math.cos(a.lat * R), b.lat - a.lat) / R + 360) % 360,
+    (p, brg, d) => { const la = p.lat + d / 111.2 * Math.cos(brg * R); return { lat: la, lon: p.lon + d / (111.2 * Math.cos(la * R)) * Math.sin(brg * R) }; }, A, T2, R);
+  const e = { id: 'x1', type: 'fpv', pts: [{ lat: 47.55, lon: 34.645, t: 1, acc: 'точно', label: 'Схід' }, { lat: 47.55, lon: 34.50, t: 2, acc: 'громада', label: 'Тестова СТГ', area: 'Тестова СТГ', aim: { lat: 47.51, lon: 34.46 } }] };
+  const q = f(e);
+  assert.ok(q, 'має бути точка');
+  assert.ok(Math.abs(q.lat - 47.55) < 0.003 && q.lon < 34.55 && q.lon > 34.54, 'біля східної межі: ' + JSON.stringify(q));
+  assert.ok(km(q, e.pts[1]) > 3, 'не в центрі громади');
+  T2.set('x1', { D: { lat: 47.45, lon: 34.5 }, at: Date.now() });   // значок зрушив — та сама точка, поки рядок той самий
+  assert.deepStrictEqual(f(e), q);
+  const e2 = { ...e, id: 'x2' }; T2.set('x2', { D: { lat: 47.56, lon: 34.52 }, at: Date.now() });   // значок уже в громаді — лишається, де є
+  const q2 = f(e2); assert.ok(km(q2, { lat: 47.56, lon: 34.52 }) < 0.01, JSON.stringify(q2));
 });

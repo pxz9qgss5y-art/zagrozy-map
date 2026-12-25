@@ -1303,7 +1303,9 @@ function parsePost(post, postT, text) {
     // рядок лише з громадою («22:21 Червоногр. СТГ»): точка — центр громади (від неї рахуються старти й сповіщення), а aim — точка громади
     // з таблиці власника; сторінка показує, що ціль летить у бік громади, а не стоїть над селом (25.12)
     // те саме для голого «Нікополь»: у таблиці це теж рядок громади (region), а не місце; Марганець і Покров у таблиці — місця, вони точні
-    for (const p of tr.pts) if (p.acc === 'громада' || p.acc === 'місто') { const a = MIS.region(String(p.label).replace(/ \(громада\)$/, '')); if (a) p.aim = a; }
+    for (const p of tr.pts) if (p.acc === 'громада' || p.acc === 'місто') { const a = MIS.region(String(p.label).replace(/ \(громада\)$/, '')); if (a) p.aim = a;
+      // місто-громада («Нікополь»): межа його громади — щоб сторінка вела ціль до найближчої межі, як і для громад
+      if (a && p.acc === 'місто') { const h = HROMS.find(h => h.lines && h.kind === 'm' && norm(h.centreName || '') === norm(p.label)); if (h) p.hr = h.key; } }
     const doubt = (tr.doubt || []).map(({ seg, alts, hrom, raw, tb, ...p }) => p);
     return { id: post + '#' + k, type: tr.type, status: tr.status, count: tr.count, t: tr.status === 'ended' ? Math.max(tr.pts[tr.pts.length - 1].t, tr.lastT || 0) : tr.pts[tr.pts.length - 1].t, pts: tr.pts,
       header: tr.header, src: ch, link: 'https://t.me/' + post, ...(tr.endK ? { endK: tr.endK } : {}), ...(doubt.length ? { doubt } : {}), ...(tr.toward ? { toward: tr.toward } : {}) };

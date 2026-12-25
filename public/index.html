@@ -2020,13 +2020,29 @@ function fxDiff(snap,arr){if(!snap.size||document.hidden)return;const by=new Map
 // Канал назвав лише громаду («🔺 22:21 Червоногр. СТГ»): ціль ще летить у її бік і не стоїть над селом. Від попередньої точки — до точки
 // громади з таблиці (сервер дає її в aim), не долітаючи 1,2 км; без точки в таблиці — до центру громади, не долітаючи 3 км. Далі кружляє там (25.12).
 // Центр громади лишається в p.c: від нього — сповіщення «поруч із вами» й відстань до вас, як і раніше.
+// Межа громади (з /api/areas): найближча до точки p точка на межі
+function areaNear(p,lines){let b=null,bd=1e9;const kx=Math.cos(p.lat*R)*111.2,ky=111.2;
+ for(const ln of lines)for(let i=1;i<ln.length;i++){const ax=(ln[i-1][1]-p.lon)*kx,ay=(ln[i-1][0]-p.lat)*ky,bx=(ln[i][1]-p.lon)*kx,by=(ln[i][0]-p.lat)*ky,dx=bx-ax,dy=by-ay,L2=dx*dx+dy*dy;
+  const f=L2?Math.max(0,Math.min(1,-(ax*dx+ay*dy)/L2)):0,x=ax+dx*f,y=ay+dy*f,d=Math.hypot(x,y);if(d<bd){bd=d;b={lat:p.lat+y/ky,lon:p.lon+x/kx}}}
+ return b?{...b,d:bd}:null}
+// Канал назвав лише громаду («🔺 22:21 Червоногр. СТГ») чи «Нікополь»: ціль підлітає до найближчої точки цієї громади — до її межі — і кружляє
+// там, поки канал не назве місце; тоді летить туди одразу від того місця, де вона є (25.12, за словом власника). Найближча — від того місця,
+// де значок був, коли прийшов рядок (або від попередньої точки каналу); раз порахована для цього рядка, вона не стрибає з кожним оновленням.
+// Якщо межі громади немає — до точки громади з таблиці (aim), не долітаючи 1,2 км; без неї — до центру, не долітаючи 3 км.
+// Ціль уже в громаді — лишається, де є, і кружляє. Центр громади лишається в p.c: від нього — сповіщення «поруч із вами» й відстань до вас.
+const HTO=new Map();
 function hromTo(e){const n=(e.pts||[]).length,last=n&&e.pts[n-1];if(n<2||!last||!(last.acc==='громада'||last.acc==='місто'&&last.aim)||last.hto||e.scatter||e.type==='arty'||e.nopos)return null;
- let prev=null;for(let i=n-2;i>=0;i--)if(km(e.pts[i],last)>.3){prev=e.pts[i];break}if(!prev||km(prev,last)<4)return null;   // уже в громаді (місце в ній) — не відводимо назад до води
- const aim=last.aim&&isFinite(last.aim.lat)?last.aim:last,d=km(prev,aim),stop=aim===last?3:1.2;if(d<.3)return null;
- const q=dest(prev,bearing(prev,aim),d>stop+.5?d-stop:d*.5);return{lat:q.lat,lon:q.lon}}
+ const key=e.id+'|'+last.t;if(HTO.has(key))return HTO.get(key);
+ let prev=null;for(let i=n-2;i>=0;i--)if(km(e.pts[i],last)>.3){prev=e.pts[i];break}if(!prev)return null;
+ let from=prev;try{const k=typeof TRK!=='undefined'&&TRK.get(e.id);if(k&&k.D&&Date.now()-k.at<5*60000)from=k.D}catch{}
+ const ar=AREAS[last.area||last.hr];let q=null;
+ if(ar&&ar.length){if(inArea(from,ar))q={lat:from.lat,lon:from.lon,in:1};else{const b=areaNear(from,ar);if(b){const g=km(from,b);q=g>.4?dest(from,bearing(from,b),g+.3):{lat:b.lat,lon:b.lon}}}}   // 300 м за межу — уже над громадою
+ if(!q){if(km(prev,last)<4)return null;const aim=last.aim&&isFinite(last.aim.lat)?last.aim:last,d=km(from,aim),stop=aim===last?3:1.2;if(d<.3)return null;
+  const z=dest(from,bearing(from,aim),d>stop+.5?d-stop:d*.5);q={lat:z.lat,lon:z.lon}}
+ HTO.set(key,q);if(HTO.size>300)HTO.delete(HTO.keys().next().value);return q}
 const nearOf=p=>p&&p.c?p.c:p;
 function apply(arr){for(const e of arr){for(const p of e.pts||[])p.label=nice(p.label);for(const p of e.doubt||[])p.label=nice(p.label);
-  try{const h=hromTo(e);if(h){const L0=e.pts[e.pts.length-1];L0.c={lat:L0.lat,lon:L0.lon};L0.lat=h.lat;L0.lon=h.lon;L0.hto=1;L0.label='у бік '+String(L0.label).replace(/ська (СТГ|МТГ|ТГ)$/,'ської $1').replace(/^Нікополь$/,'Нікополя')}}catch{}}if(REPLAY){liveData=arr;lastOk=Date.now();try{alerts(arr,true)}catch{}return}const fxS=fxSnap();data=arr;lastOk=Date.now();
+  try{const h=hromTo(e);if(h){const L0=e.pts[e.pts.length-1];L0.c={lat:L0.lat,lon:L0.lon};L0.lat=h.lat;L0.lon=h.lon;L0.hto=1;if(!h.in)L0.label='у бік '+String(L0.label).replace(/ська (СТГ|МТГ|ТГ)$/,'ської $1').replace(/^Нікополь$/,'Нікополя')}}catch{}}if(REPLAY){liveData=arr;lastOk=Date.now();try{alerts(arr,true)}catch{}return}const fxS=fxSnap();data=arr;lastOk=Date.now();
  if(lastOk-cacheT>20000){cacheT=lastOk;ls.set('last',{t:lastOk,d:arr})}
  if(qcId)quickCard(qcId,true);hideSplash();if(!stale)banner('');alerts();drawAll();try{fxDiff(fxS,arr)}catch{}
  if(wantOpen&&data.find(x=>x.id===wantOpen)){const w=wantOpen;wantOpen=null;setTimeout(()=>openDetail(w),400)}
