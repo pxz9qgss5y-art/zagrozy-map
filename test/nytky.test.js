@@ -87,18 +87,18 @@ test('сторінка: «Нова загроза» — раз на ціль, р
   f([e('b', far), e('a', far2, near)]); assert.deepStrictEqual(take(), []);
 });
 
-test('сторінка: значок не перескакує — різницю долітає рівно, а після згорнутої вкладки стає одразу на місце', () => {
-  const glide = new Function('km', `const VTOP={fpv:120},reduce=false;${grab('glide')};return glide;`)(km), g = { ty: 'fpv', v: 55 }, A = { lat: 47.55, lon: 34.6 }, B = { lat: 47.555, lon: 34.6 };
+test('сторінка: значок не перескакує — різницю долітає рівно, а після згорнутої вкладки швидко наздоганяє', () => {
+  const glide = new Function('km', `const VTOP={fpv:120},EST_MS=180000,PAGE0=-1e9,reduce=false;${grab('glide')};return glide;`)(km), g = { ty: 'fpv', v: 55 }, A = { lat: 47.55, lon: 34.6 }, B = { lat: 47.555, lon: 34.6 };
   const k = {}; const at = (p, t) => { const s = glide(k, p, g, t); k.D = s; k.at = t; return s; };
   let q = at(A, 1000), worst = 0, t = 1000; for (let i = 0; i < 2000; i++) { t += 50; const s = at(B, t), v = km(q, s) / 50 * 3.6e6; worst = Math.max(worst, v); q = s; }
-  assert.ok(worst < 200, 'швидкість ' + worst.toFixed(0)); assert.ok(km(q, B) < 1e-6); assert.ok(km(at(A, t + 60000), A) < 1e-6);
+  assert.ok(worst < 200, 'швидкість ' + worst.toFixed(0)); assert.ok(km(q, B) < 1e-6); let w = t + 60000; const s0 = at(A, w); assert.ok(km(s0, B) < 1e-6, 'повернулись до вкладки: з того місця, де був'); for (; w < t + 62700;) at(A, w += 50); assert.ok(km(k.D, A) < 1e-6, 'і за 2,5 с — на справжньому'); assert.ok(km(at(B, w + 200000), B) < 1e-6, 'згорнуто понад 3 хв — одразу на місці');
 });
 
-const page = () => { const TRK = new Map(), AREAS = { 'Марганецька МТГ': [[[47.60, 34.55], [47.60, 34.75], [47.75, 34.75], [47.75, 34.55], [47.60, 34.55]]] };
+const page = (fr = null) => { const TRK = new Map(), AREAS = { 'Марганецька МТГ': [[[47.60, 34.55], [47.60, 34.75], [47.75, 34.75], [47.75, 34.55], [47.60, 34.55]]] };
   const alongLL = (ll, f) => { const a = { lat: ll[0][0], lon: ll[0][1] }, b = { lat: ll[1][0], lon: ll[1][1] }; return { lat: a.lat + (b.lat - a.lat) * f, lon: a.lon + (b.lon - a.lon) * f, b: bearing(a, b), i: 0 }; }, llp = p => ({ lat: p[0], lon: p[1] }), lenLL = ll => km(llp(ll[0]), llp(ll[1]));
-  const f = new Function('km', 'bearing', 'dest', 'R', 'TRK', 'AREAS', 'alongLL', 'llp', 'lenLL', 'clock', `const Date={now:()=>clock.t},REPLAY=false,P={est:1},EST_MS=600000,reduce=false,isTransit=()=>false,predict=()=>null,speedOf=()=>0,frontNear=()=>null,apprOf=()=>2.2,angd=(a,b)=>Math.abs((a-b+540)%360-180);
-${line(/const PRED=[\s\S]*?\}\};/)}${line(/const COAST=.*/)}\n${line(/const INTRO_MS=.*/)}\n${line(/const VTOP=.*/)}\n${line(/const LEGMAX=[\s\S]*?\};/)}${line(/const VCO=\{.*?\};/)}${line(/const shortPl=.*/)}\n${line(/const genPl=.*/)}\n${grab('nice')}${grab('inArea')}${grab('areaNear')}${grab('motOf')}${grab('motQ')}${grab('motPos0')};return{motOf,motPos0,nice};`);
-  const clock = { t: Date.UTC(2026, 11, 25, 21, 12, 30) }; return { TRK, clock, ...f(km, bearing, dest, R, TRK, AREAS, alongLL, llp, lenLL, clock) }; };
+  const f = new Function('km', 'bearing', 'dest', 'R', 'TRK', 'AREAS', 'alongLL', 'llp', 'lenLL', 'clock', 'FRONT_', `const Date={now:()=>clock.t},APPLN=1,REPLAY=false,P={est:1},EST_MS=600000,reduce=false,isTransit=()=>false,predict=()=>null,speedOf=()=>0,frontNear=p=>FRONT_?{...FRONT_,d:km(p,FRONT_)}:null,apprOf=()=>2.2,angd=(a,b)=>Math.abs((a-b+540)%360-180);
+${line(/const PRED=[\s\S]*?\}\};/)}${line(/const COAST=.*/)}\n${line(/const LOIT=.*/)}\n${line(/const VTOP=.*/)}\n${line(/const LEGMAX=[\s\S]*?\};/)}${line(/const VCO=\{.*?\};/)}${line(/const shortPl=.*/)}\n${line(/const genPl=.*/)}\n${grab('nice')}${grab('inArea')}${grab('areaNear')}${grab('motOf')}${grab('motQ')}${grab('motPos0')};return{motOf,motPos0,nice};`);
+  const clock = { t: Date.UTC(2026, 11, 25, 21, 12, 30) }; return { TRK, clock, ...f(km, bearing, dest, R, TRK, AREAS, alongLL, llp, lenLL, clock, fr) }; };
 
 test('сторінка: перший рядок лише з громадою — від ЛБЗ до нашого берега, курс мережі над водою цьому не заважає', () => {
   const S = page(), shore = { lat: 47.5782, lon: 34.6574 }, t0 = S.clock.t - 10000, P0 = { lat: 47.54584, lon: 34.64917 };
@@ -114,4 +114,10 @@ test('сторінка: нове місце в дорозі — летить в�
   const e = { id: 'a', type: 'fpv', status: 'active', pts: [{ lat: 47.546, lon: 34.649, t: t0 - 3e5, acc: 'водосховище', label: 'від ЛБЗ · Марганецька МТГ' }, { ...to, t: t0 - 40000, acc: 'село', label: 'Іллінка' }] };
   let q = from, worst = 0, still = 0; for (let t = t0; t < t0 + 3e5; t += 200) { S.clock.t = t; const p = S.motPos0(S.motOf(e), t).p, d = km(q, p); if (t > t0) { worst = Math.max(worst, d / 200 * 3.6e6); if (d < 1e-6) still++; } q = p; }
   assert.ok(worst < 125, 'найбільша швидкість ' + worst.toFixed(0)); assert.strictEqual(still, 0); assert.ok(km(q, to) < .6);
+});
+
+test('сторінка: нова FPV, для якої канал одразу назвав місце, рівно летить туди від ЛБЗ, а не з’являється на місці', () => {
+  const F = { lat: 47.50, lon: 34.86 }, S = page(F), t0 = S.clock.t, to = { lat: 47.5487, lon: 34.8892 }, e = { id: 'n', type: 'fpv', status: 'active', pts: [{ ...to, t: t0 - 30000, acc: 'село', label: 'Вищетарасівка' }] };
+  let q = null, worst = 0; for (let t = t0; t < t0 + 2e5; t += 200) { S.clock.t = t; const p = S.motPos0(S.motOf(e), t).p; if (!q) assert.ok(km(p, F) < .05, 'старт від ЛБЗ'); else worst = Math.max(worst, km(q, p) / 200 * 3.6e6); q = p; }
+  assert.ok(worst < 220, 'найбільша швидкість ' + worst.toFixed(0)); assert.ok(km(q, to) < .6);
 });

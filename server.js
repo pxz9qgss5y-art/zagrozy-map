@@ -1094,6 +1094,20 @@ const rightBank = () => { const l = Array.isArray(loc.reservoir) && loc.reservoi
   if (!l) return null; const f = l[0], e = l[l.length - 1];
   const poly = [[f[0] - 1, f[1]], ...l, [e[0], e[1] + 1], [N + 1, e[1] + 1], [N + 1, W - 1], [f[0] - 1, W - 1]]; poly.push(poly[0]); return poly; };
 let RIGHT = rightBank();
+// Лінія нашого берега, яку власник виставив у панелі (25.12). Канал назвав лише громаду — FPV летить до цієї лінії навпроти громади й кружляє там,
+// доки новий допис не назве місце. Точка — де шлях від дрона (from) до громади (m) перетинає лінію; шлях її не перетинає — найближча до громади
+// точка лінії, якщо до неї не більш як 8 км. Лінії немає чи вона не дістає до громади — діє загальне правило (1 км від найближчого місця громади).
+let BEREH = null;
+function onBereh(from, m) {
+  if (!BEREH || !m) return null; const c = Math.cos(m.lat * R), X = q => [(q.lon - m.lon) * c * 111.32, (q.lat - m.lat) * 111.2], P = BEREH.map(q => X({ lat: q[0], lon: q[1] }));
+  const back = (x, y) => ({ lat: +(m.lat + y / 111.2).toFixed(5), lon: +(m.lon + x / (c * 111.32)).toFixed(5) });
+  if (from) { const [fx, fy] = X(from), dx = -fx, dy = -fy; let bt = 2, b = null;   // дрон — (fx, fy), громада — початок координат
+    for (let i = 1; i < P.length; i++) { const [ax, ay] = P[i - 1], ex = P[i][0] - ax, ey = P[i][1] - ay, det = dx * ey - dy * ex; if (Math.abs(det) < 1e-9) continue;
+      const t = ((ax - fx) * ey - (ay - fy) * ex) / det, u = ((ax - fx) * dy - (ay - fy) * dx) / det; if (t >= 0 && t <= 1 && u >= 0 && u <= 1 && t < bt) { bt = t; b = [fx + dx * t, fy + dy * t]; } }
+    if (b) return back(...b); }
+  let bd = 8, b = null; for (let i = 1; i < P.length; i++) { const [ax, ay] = P[i - 1], ex = P[i][0] - ax, ey = P[i][1] - ay, L2 = ex * ex + ey * ey, u = L2 ? Math.max(0, Math.min(1, -(ax * ex + ay * ey) / L2)) : 0, x = ax + ex * u, y = ay + ey * u, d = Math.hypot(x, y); if (d <= bd) { bd = d; b = [x, y]; } }
+  return b ? back(...b) : null;
+}
 function leftBank(x) {   // на південь від середини водосховища більш ніж на ~2,5 км
   if (!x || x.acc === 'водосховище' || typeof RIVER === 'undefined' || !RIVER.length) return false;
   const q = nearestOnRiver(x); if (!q || q.d >= 25 || q.d <= 2.8) return false;
@@ -1173,6 +1187,13 @@ function dropOutliers(tr, dbg, unres) {
 // Формат: «🔴 Загроза FPV» + рядки «⬜ 14:46 с. Добра Надія» (нові зверху), «🔺» — поточне місце,
 // «🟢 … Впав / Сигнал зник» — загроза завершена. Також розуміє звичайний текст («3 шахеди курсом на Марганець»).
 const posts = new Map(), chanCtx = new Map();
+// куди летить ціль, коли канал назвав лише громаду nm: ref — де дрон зараз (null — ще не відомо: від ЛБЗ навпроти), mid — точка самої громади
+function shoreOf(nm, type, ref, mid) {
+  let from = ref, q = null, bd = 1e9; for (const r of MIS.members(nm)) { if (RIGHT && !pip(r, [RIGHT])) continue; const w = ref || startPoint(type, r); if (!w) continue; const d = km(w, r); if (d < bd) { bd = d; q = r; from = w; } }
+  if (BEREH && FRONT_START[type]) { const m = q || mid, b = onBereh(from || (m && startPoint(type, m)), m); if (b) return { ...b, near: q ? q.label : '', bl: 1 }; }
+  if (!q || bd > 30 || bd < 1.5) return null;
+  const f = 1 / bd; return { lat: +(q.lat + (from.lat - q.lat) * f).toFixed(5), lon: +(q.lon + (from.lon - q.lon) * f).toFixed(5), near: q.label };
+}
 function parsePost(post, postT, text) {
   const ch = post.split('/')[0];
   // Дві різні «Грушівки»: «Грушівка (Іллінка)» — Іллінка біля Марганця; «Грушівка (Ленінське)» — село Грушівської громади біля Покрова.
@@ -1335,10 +1356,7 @@ function parsePost(post, postT, text) {
     tr.pts.forEach((p, i) => { const st = i === 0 && / — (від ЛБЗ|над водосховищем)$/.test(String(p.label || '')), one = i === 0 && !st && tr.pts.length === 1 && p.acc === 'громада' && FRONT_START[tr.type];
       if (!(st || one || (i > 0 && p.aim))) return;
       const nm = String(p.label).replace(/ — (від ЛБЗ|над водосховищем)$/, '').replace(/ \(громада\)$/, ''), rg = MIS.region(nm); if (!rg && !one) return;
-      let ref = st ? p : tr.pts[i - 1], q = null, bd = 1e9;
-      for (const r of MIS.members(nm)) { if (RIGHT && !pip(r, [RIGHT])) continue; const w = one ? startPoint(tr.type, r) : ref; if (!w) continue; const d = km(w, r); if (d < bd) { bd = d; q = r; if (one) ref = w; } }
-      if (!q || bd > 30 || bd < 1.5) return;
-      const f = 1 / bd; p.shore = { lat: +(q.lat + (ref.lat - q.lat) * f).toFixed(5), lon: +(q.lon + (ref.lon - q.lon) * f).toFixed(5), near: q.label }; });
+      const z = shoreOf(nm, tr.type, st ? p : one ? null : tr.pts[i - 1], p.aim || p); if (z) p.shore = z; });
     const doubt = (tr.doubt || []).map(({ seg, alts, hrom, raw, tb, ...p }) => p);
     return { id: post + '#' + k, type: tr.type, status: tr.status, count: tr.count, t: tr.status === 'ended' ? Math.max(tr.pts[tr.pts.length - 1].t, tr.lastT || 0) : tr.pts[tr.pts.length - 1].t, pts: tr.pts,
       header: tr.header, src: ch, link: 'https://t.me/' + post, ...(tr.pot ? { pot: 1 } : {}), ...(tr.endK ? { endK: tr.endK } : {}), ...(doubt.length ? { doubt } : {}), ...(tr.toward ? { toward: tr.toward } : {}) };
@@ -3220,9 +3238,10 @@ const misMake = () => { try { MIS = require('./mistsia').create(fs.readFileSync(
 function prApply(secs, first) {
   const on = (...k) => k.some(x => secs.includes(x) && (!first || Object.keys(PR.s[x]).length));
   const L = on('loc', 'front'); if (L) prLoc(); if (on('loc')) KON = null; if (on('mis')) misMake();
-  if (on('mis', 'loc', 'usr')) compile(lastG || {}); if (on('mis', 'loc', 'usr', 'off', 'front')) prReparse(true); else if (on('ryadky', 'skip', 'ignore')) prReparse(); if (on('pmx', 'cili', 'skip')) thMemo.k = '';
+  if (on('bereh') || first) { const b = PR.s.bereh.l; BEREH = b && Array.isArray(b.pts) && b.pts.length > 1 ? b.pts : null; }
+  if (on('mis', 'loc', 'usr')) compile(lastG || {}); if (on('mis', 'loc', 'usr', 'off', 'front', 'bereh')) prReparse(true); else if (on('ryadky', 'skip', 'ignore')) prReparse(); if (on('pmx', 'cili', 'skip')) thMemo.k = '';
   if (on('ukr')) try { ukrMake(PR.s.ukr); } catch (e) { log('укриття громади:', e.message); }
-  if (on('set')) prSet(); if (on('ui', 'obj', 'front', 'ukr', 'mis', 'loc')) prView(); if (!first || on('cili', 'own', 'mis', 'loc', 'usr', 'off', 'front', 'ryadky', 'skip', 'ignore', 'set', 'ui')) bump();
+  if (on('set')) prSet(); if (on('ui', 'obj', 'front', 'ukr', 'mis', 'loc')) prView(); if (!first || on('cili', 'own', 'mis', 'loc', 'usr', 'off', 'front', 'bereh', 'ryadky', 'skip', 'ignore', 'set', 'ui')) bump();
 }
 // Збереження: за півтори секунди після зміни; не вийшло — кожні 20 с, доки не вийде. Панель показує, чи вже збережено
 const prSoon = (ms = 1500) => { prDirty = true; clearTimeout(prT); prT = setTimeout(prGo, ms); };
@@ -3239,13 +3258,27 @@ async function prGo() {
   finally { prBusy = false; if (prDirty && !prT) prT = setTimeout(prGo, prErr ? 20000 : 1500); }
 }
 const prFlush = () => PR && PR.ready && (prDirty || prBusy) ? writeCache(PRFILE, PR.record()) : null;
+// Для панелі: лінія, чернетка (де дрони зупиняються без неї — щоб було що посунути) і куди прилетять FPV для кожної громади
+function berehInfo() {
+  // куди прилетить: читаємо справжній рядок каналу з назвою громади, тож відповідь та сама, що й на карті
+  const t = Date.now(), hh = new Date(t).toLocaleTimeString('uk-UA', { timeZone: TZ, hour: '2-digit', minute: '2-digit' }), seen = new Set(), list = [];
+  for (const n of ['Нікополь', ...Object.keys(MIS.regions()), ...HROMS.map(h => h.key)]) { if (seen.has(norm(n)) || /район/i.test(n)) continue; seen.add(norm(n)); let p = null; try { const x = parsePost('proba/0', t, '🔴 Загроза FPV\n🔺 ' + hh + ' ' + n).tracks[0]; p = x && x.pts[0]; } catch { }
+    const lab = p && String(p.label).replace(/ — (від ЛБЗ|над водосховищем).*$/, '').replace(/ \(громада\)$/, ''); if (!p || seen.has('=' + lab)) continue; seen.add('=' + lab); const z = p.shore; list.push(z ? { n: lab, lat: z.lat, lon: z.lon, near: z.near, bl: !!z.bl } : { n: lab }); }
+  chanCtx.delete('proba'); for (const [k, e] of Object.entries(QLOG)) if (e.posts.includes('proba/0')) { e.posts = e.posts.filter(q => q !== 'proba/0'); if (!e.posts.length) delete QLOG[k]; }
+  list.sort((a, b) => (a.lon || 99) - (b.lon || 99)); const was = BEREH; let def = [];
+  try { BEREH = null; const ln = (Array.isArray(loc.reservoir) ? loc.reservoir : []).map(q => ({ lat: +q[0], lon: +q[1] })), L = MIS.list.filter(r => !RIGHT || pip(r, [RIGHT])), v = [];
+    for (let i = 1; i < ln.length; i++) { const a = ln[i - 1], b = ln[i], k = Math.max(1, Math.round(km(a, b) / 3)); for (let j = i === 1 ? 0 : 1; j <= k; j++) v.push({ lat: a.lat + (b.lat - a.lat) * j / k, lon: a.lon + (b.lon - a.lon) * j / k }); }
+    for (const q of v) { let r = null, d = 12; for (const x of L) { const y = km(q, x); if (y < d) { d = y; r = x; } } if (!r || d < 1.2) continue; const f = 1 / d, p = { lat: +(r.lat + (q.lat - r.lat) * f).toFixed(5), lon: +(r.lon + (q.lon - r.lon) * f).toFixed(5) }, e = def[def.length - 1]; if (!e || km(e, p) > 1.5) def.push(p); }
+  } finally { BEREH = was; }
+  return { pts: BEREH || [], def: def.map(q => [q.lat, q.lon]), list };
+}
 const PRM = (() => { try { return require('./pravky'); } catch (e) { log('правки:', e.message); return null; } })();
 const PRDEF = { channels: CHANNELS.slice(), defType: cfg.defaultType || 'other', poll: POLL / 1000, ttl: TTL / 60000, maxA: { ...MAX_ACTIVE }, vmax: { ...VMAX }, konTg: KON_TG, ask: askConf, askText: (() => { try { return require('./prohannia').TEXT; } catch { return { title: '', body: '' }; } })(), perem: peremConf };
 if (PRM) try {
   PR = PRM.create({ now: () => Date.now(), norm, km, maxActive: t => MAX_ACTIVE[t] || 30, chain: chainOf, extra: () => { const h = k => { const v = PR ? JSON.stringify(PR.s[k]) : '{}'; return v === '{}' ? '' : crypto.createHash('sha1').update(v).digest('hex').slice(0, 8); }; return { vf: h('front'), vu: h('ukr'), vm: h('mis') + h('loc') }; }, changed: (s, first) => prApply(s, first), save: () => { prNeed = true; prSoon(); }, saveLater: () => { if (!prT) prSoon(60000); } }); PRV = PR.view(); PRV0 = PRV.ver; PRV.ver = '';
   const text = f => fs.readFileSync(path.join(__dirname, f), 'utf8'); let misB = null, ukrB = null;
   PRAPI = require('./pravky-api')({ PR, now: () => Date.now(), norm, km, log, posts, loc, LOC0, def: PRDEF, nets: NETS && { ...NETS.on }, HIST: () => HIST, EVLOG: () => EVLOG, SUBS: () => SUBS, USER: () => USER, QLOG: () => QLOG, GZ: () => GZ, MIS: () => MIS, UKRT: () => UKRT,
-    misBase: () => misB || (misB = require('./mistsia').create(text('mistsia.csv'), norm).list), ukrBase: () => ukrB || (ukrB = require('./ukryttia').read(text('ukryttia.csv')).list), resolved: userResolved, townAt, sha: x => crypto.createHash('sha1').update(x).digest('hex'),
+    misBase: () => misB || (misB = require('./mistsia').create(text('mistsia.csv'), norm).list), ukrBase: () => ukrB || (ukrB = require('./ukryttia').read(text('ukryttia.csv')).list), resolved: userResolved, townAt, bereh: berehInfo, sha: x => crypto.createHash('sha1').update(x).digest('hex'),
     nearName: q => { const n = q && isFinite(q.lat) && isFinite(q.lon) ? nearName({ lat: +q.lat, lon: +q.lon }) : null; return n ? 'біля: ' + n : 'місце на карті'; }, hm: t => new Date(t).toLocaleTimeString('uk-UA', { timeZone: TZ, hour: '2-digit', minute: '2-digit' }),
     preview: tx => { const t0 = Date.now(); try { return parsePost('proba/0', t0, tx); } finally { chanCtx.delete('proba'); for (const [k, e] of Object.entries(QLOG)) if (e.posts.includes('proba/0')) { e.posts = e.posts.filter(q => q !== 'proba/0'); if (!e.posts.length) delete QLOG[k]; } } },
     tryLoc: (k, v) => { const was = loc[k]; loc[k] = JSON.parse(JSON.stringify(v)); try { compile(lastG || {}); } catch (e) { loc[k] = was; if (was === undefined) delete loc[k]; compile(lastG || {}); throw PRM.err('Карта не змогла прочитати такий словник: ' + String(e.message).slice(0, 120)); } },

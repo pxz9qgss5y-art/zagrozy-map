@@ -133,6 +133,13 @@ module.exports = function (S) {
     return one('front', base || has(PR.s.front, k) ? k : id(), { pts }, base || has(PR.s.front, k) ? 'Лінію фронту виправлено' : 'Додано відрізок лінії фронту');
   }
 
+  // лінія нашого берега: одна ламана; порожня — діє загальне правило
+  function berehSave(b) {
+    if (b.pts == null) { if (!has(PR.s.bereh, 'l')) throw err('Лінії ще немає'); return one('bereh', 'l', null, 'Лінію нашого берега прибрано'); }
+    if (!Array.isArray(b.pts) || b.pts.length > 400) throw err('Лінія: не більше 400 точок'); const pts = b.pts.map((q, i) => { const p = ll({ lat: (q || [])[0], lon: (q || [])[1] }, 'Точка ' + (i + 1)); return [p.lat, p.lon]; }); if (pts.length < 2) throw err('Лінія: потрібно щонайменше дві точки');
+    return one('bereh', 'l', { pts }, has(PR.s.bereh, 'l') ? 'Лінію нашого берега виправлено' : 'Накреслено лінію нашого берега');
+  }
+
   // ---------- Вигляд, написи, оголошення, рівень ----------
   const life = b => { const m = b.min == null || b.min === '' ? 0 : num(b.min, 1, 60 * 24 * 60, 'Скільки хвилин показувати'); return m ? { till: now() + m * MIN } : {}; };
   const UI = {
@@ -186,6 +193,7 @@ module.exports = function (S) {
     cili: () => PR.targets(), stari: oldEv, dopysy, chytaty: b => read(b.text), rozbir: b => { const k = norm(b.p || ''); const h = k.length >= 8 ? hits(k) : []; return { k, n: h.length, thr: h.filter(([, x]) => (x.route || []).length).length, ex: h.slice(0, 3).map(([, x]) => String(x.orig ?? x.text).slice(0, 160)) }; },
     mistsia: b => places(b), nevidomi: () => ({ list: unknown(), off: Object.entries(PR.s.off).map(([k, v]) => ({ k, n: v.n })) }), ukr: shelters, obj: () => ({ list: Object.entries(PR.s.obj).map(([k, v]) => ({ id: k, ...v })), OBJ }),
     front: b => frontNow(b.box), zalyvka: () => ({ pts: (S.loc.front || {}).occ || [] }), voda: () => ({ pts: S.loc.reservoir || [], ed: has(PR.s.loc, 'reservoir') }),
+    bereh: () => S.bereh(),
     ui: () => { const U = PR.s.ui; return { title: U.title || '', title0: S.title0, center: U.center || null, center0: S.center0(), types: Object.fromEntries(Object.keys(TYPES).map(k => [k, { n0: TYPES[k], ...(U['type.' + k] || {}) }])), defs: Object.entries(DEFS).map(([k, n]) => ({ k, n, ...(U['def.' + k] ? { set: 1, ...U['def.' + k] } : {}) })), rz: U.rz || null, rzEnd: S.rzEnd, online: U.online !== false, fb: U.fb !== false, pid: U.pid || {}, pid0: S.pid0, ogol: U.ogol || null, riven: U.riven || null, texts: Object.entries(U).filter(([k]) => k.startsWith('text.')).map(([k, v]) => ({ k, ...v })) }; },
     nal: () => ({ list: SET.map(({ k, g, l, d, t, opt, min, max, def, warn }) => ({ k, g, l, d, t, opt, min, max, def, warn, v: val(k), ed: has(PR.s.set, k) })), ch: S.chans() }),
     slovnyky: b => b.k ? { k: b.k, json: JSON.stringify(S.loc[b.k] ?? S.LOC0[b.k] ?? null, null, 1), ed: has(PR.s.loc, b.k) } : { list: LOCK.map(k => ({ k, n: S.loc[k] && typeof S.loc[k] === 'object' ? Object.keys(S.loc[k]).length : null, ed: has(PR.s.loc, k) })) },
@@ -206,6 +214,7 @@ module.exports = function (S) {
     'mis.nemistse': b => { const n = str(b.n, 80), k = norm(n); if (k.length < 2) throw err('Порожня назва'); return one('off', k, PR.s.off[k] ? null : { n, at: now() }, PR.s.off[k] ? 'Назва знову показується: ' + n : 'Не показувати як місце: ' + n); },
     'ukr.zberehty': shelterSave, 'ukr.prybraty': b => { const x = S.UKRT().list.find(q => q.key === b.key); if (!x) throw err('Такого укриття немає'); return one('ukr', b.key, b.key[0] === 'a' ? null : { del: 1 }, 'Укриття прибрано: ' + x.a); }, 'ukr.yakbulo': b => { if (!has(PR.s.ukr, b.key)) throw err('Тут правок немає'); return one('ukr', b.key, null, 'Укриття — як у таблиці'); },
     'obj.zberehty': objSave, 'obj.prybraty': b => { const x = PR.s.obj[b.id]; if (!x) throw err('Цього вже немає'); return one('obj', b.id, null, 'Прибрано: ' + OBJ[x.k].toLowerCase() + (x.n ? ' «' + x.n + '»' : '')); },
+    'bereh.zberehty': berehSave,
     'front.zberehty': frontSave, 'front.yakbulo': () => PR.reset(['front'], 'Лінія фронту — як була'),
     vyh: b => uiPut(String(b.k), b.v), napys: textPut, set: b => setPut(b.v), slovnyk: locPut,
     'perem.ne': b => { const k = String(b.id); return one('pmx', k, PR.s.pmx[k] ? null : now(), PR.s.pmx[k] ? 'Знову рахується як порушення' : 'Не рахувати як порушення: ' + str(b.n, 60)); },

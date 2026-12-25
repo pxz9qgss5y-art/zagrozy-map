@@ -14,8 +14,8 @@ const MIN = 60000, HOUR = 3600e3, DAY = 24 * HOUR;
 const TYPES = { fpv: 'FPV', drone: 'Шахед', molniya: 'Молнія', lancet: 'Ланцет', orlan: 'Орлан', zala: 'ZALA', supercam: 'Supercam', mavic: 'Мавік/скиди', recon: 'Розвідник', uav: 'Невизначений БпЛА', missile: 'Ракета', kab: 'КАБ', arty: 'Артобстріл', other: 'Загроза' };
 const ENDS = { lost: 'сигнал зник', down: 'знешкоджено', fell: 'впала', water: 'впала у воду', open: 'впала на відкритій території', out: 'вилетіла за межі району', clear: 'відбій загрози' };
 // cili — правки цілей каналу, own — додані цілі, evx — сховане з перегляду; ryadky, skip, ignore — дописи; mis, off, usr — місця; ukr — укриття;
-// obj — свої позначки, front — лінія фронту; ui — вигляд, написи, оголошення, рівень; set — налаштування; loc — ключі local.json; pmx — не порушення перемир'я
-const SECT = ['cili', 'own', 'evx', 'ryadky', 'skip', 'ignore', 'mis', 'off', 'usr', 'ukr', 'obj', 'front', 'ui', 'set', 'loc', 'pmx'];
+// obj — свої позначки, front — лінія фронту; bereh — лінія нашого берега (куди летять FPV, коли канал назвав лише громаду); ui — вигляд, написи, оголошення, рівень; set — налаштування; loc — ключі local.json; pmx — не порушення перемир'я
+const SECT = ['cili', 'own', 'evx', 'ryadky', 'skip', 'ignore', 'mis', 'off', 'usr', 'ukr', 'obj', 'front', 'bereh', 'ui', 'set', 'loc', 'pmx'];
 const HOLD = 10000;   // стільки чекають сповіщення після ручної зміни: скасували за цей час — нікому нічого не прийшло
 const empty = () => ({ v: 1, n: 0, at: 0, s: Object.fromEntries(SECT.map(k => [k, {}])), log: [] });
 const copy = x => x === undefined ? undefined : JSON.parse(JSON.stringify(x));
@@ -168,7 +168,7 @@ function create(o = {}) {
     return r;
   }
   const nameOf = (e, p) => { const q = p && p.type || e && e.type, l = e && e.pts && e.pts[e.pts.length - 1]; return (TYPES[q] || 'Ціль') + (e && e.num ? ' №' + e.num : '') + (l ? ', ' + str(String(l.label).split(' — ')[0], 40) : ''); };
-  const find = id => LAST.find(x => x.e.id === id || x.id && 'admin/' + x.id + '#0' === id);
+  const find = id => LAST.find(x => x.e.id === id || x.e.k === id || x.id && 'admin/' + x.id + '#0' === id);
   function editTarget(b) {
     const t = now(), id = String(b.id || ''), own = id.match(/^admin\/([\w-]+)#0$/);
     if (own) { const p = S.s.own[own[1]]; if (!p) throw err('Цієї цілі вже немає'); const r = fields(b, p, t); r.at = t; if (b.pts !== undefined && b.status === undefined && r.status !== 'ended' && b.minutes === undefined && p.exp && p.exp < t + MIN) delete r.exp;
@@ -197,7 +197,7 @@ function create(o = {}) {
   const FLD = { type: 'тип', count: 'кількість', status: 'стан', pts: 'маршрут', kurs: 'курс', num: 'номер', note: 'примітка', quiet: 'без сповіщень', exp: 'час на карті' };
   function targets() {
     const act = LAST.filter(x => x.e.status !== 'ended' && !x.own), list = LAST.map(({ e, raw, id, own }) => { const p = own ? S.s.own[id] : id ? S.s.cili[id] : null, c = raw || e;
-      return { id: e.id, pid: id, own: !!own, type: e.type, count: e.count || 1, status: e.status, endK: e.endK || '', num: e.num ?? null, t: e.t, exp: e.exp || 0, nopos: !!e.nopos, lines: e.lines || [], srcs: e.srcs || [], links: e.links || [], video: !!e.video, stale: !!e.stale,
+      return { id: e.id, k: e.k || '', pid: id, own: !!own, type: e.type, count: e.count || 1, status: e.status, endK: e.endK || '', num: e.num ?? null, t: e.t, exp: e.exp || 0, nopos: !!e.nopos, lines: e.lines || [], srcs: e.srcs || [], links: e.links || [], video: !!e.video, stale: !!e.stale,
         pts: (e.pts || []).map(q => ({ lat: q.lat, lon: q.lon, t: q.t, label: q.label, acc: q.acc })), kurs: p && p.kurs || null, to: e.toward ? e.toward.label : '', course: e.course && e.course.path ? e.course.path : null, note: p && p.note || '', quiet: !!(p && p.quiet), mark: !(p && p.mark === false), numA: p && p.num !== undefined ? p.num : null, expA: p && p.exp || 0,
         ch: own ? [] : Object.keys(FLD).filter(k => p && p[k] !== undefined).map(k => FLD[k]), fresh: p && p.fresh || 0, kn: own ? null : knownOf(c.pts), up: own ? 0 : uptoOf(c.pts), say: raw ? { status: raw.status, type: raw.type, count: raw.count, last: raw.pts.length ? raw.pts[raw.pts.length - 1].label : '' } : null,
         // та сама ціль, яку вже веде канал: підказка, сама карта нічого не зливає
