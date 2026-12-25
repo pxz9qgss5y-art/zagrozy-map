@@ -759,7 +759,7 @@ body.night{--night:1}
  const hmk=t=>{try{return new Date(t).toLocaleTimeString('uk-UA',{hour:'2-digit',minute:'2-digit',timeZone:tz})}catch{return new Date(t).toTimeString().slice(0,5)}};
  async function draw(){if(window.__mapOK){const b=document.getElementById('nomap');if(b)b.remove();clearInterval(iv);return}let box=document.getElementById('nomap');if(!box){box=document.createElement('div');box.id='nomap';box.style.cssText='position:fixed;inset:0;z-index:99999;background:#0b0f17;color:#e8ecf3;font:16px system-ui,sans-serif;padding:18px;overflow:auto';box.innerHTML='<h2 style="margin:0 0 6px">Нікопольщина — загрози</h2><p style="color:#ffb020">Карта не завантажилась. Отримую список загроз…</p>';document.body.appendChild(box)}
   const get=u=>Promise.race([fetch(u,{cache:'no-store'}).then(r=>r.ok?r.json():null),new Promise(r=>setTimeout(()=>r(null),12000))]).catch(()=>null);
-  const [ev,st]=await Promise.all([get('api/events'),get('api/status')]);
+  const [ev,st]=await Promise.all([get('api/events'),get('api/status?k')]);
   const healthy=st&&st.health&&st.health.ok&&st.channels&&st.channels.length;   /* сервер щойно прокинувся або канали не читаються — це не «спокійно» */
   const act=Array.isArray(ev)&&healthy?ev.filter(e=>e.status!=='ended'):Array.isArray(ev)&&ev.some(e=>e.status!=='ended')?ev.filter(e=>e.status!=='ended'):null;
   box.innerHTML='<h2 style="margin:0 0 6px">Нікопольщина — загрози</h2><p style="color:#ffb020;margin:0 0 14px">Карта на цьому пристрої не завантажилась (немає зв’язку з сервером карти або телефон не підтримує WebGL). Нижче — список загроз без карти.</p>'+
@@ -1012,7 +1012,7 @@ function drawFront(){frontL.clearLayers();if(!FRONT||!P.front){map.removeLayer(f
  if(FRONT.occ)L.polygon(FRONT.occ,{pane:'front',stroke:false,fillColor:'#ff2d3f',fillOpacity:.13,interactive:false}).addTo(frontL);
  for(const l of FRONT.lines||[])L.polyline(l,{pane:'front',color:'#ff2d3f',weight:2.2,opacity:.85,interactive:false}).addTo(frontL);
  frontL.addTo(map)}
-fetch('api/front').then(r=>r.json()).then(f=>{if(f&&f.lines&&f.lines.length){FRONT=f;drawFront()}}).catch(()=>{});
+const frontGet=fetch('api/front').then(r=>r.json());frontGet.then(f=>{if(f&&f.lines&&f.lines.length){FRONT=f;drawFront()}}).catch(()=>{});
 const borders=L.layerGroup().addTo(map),hotL=L.layerGroup().addTo(map),predL=L.layerGroup().addTo(map),layer=L.layerGroup().addTo(map);
 const plL=L.layerGroup().addTo(map);
 const HOME='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg>';
@@ -1778,13 +1778,14 @@ function tabUI(){const tb=$('#tabbar');if(!tb)return;const act=visible().filter(
  c.innerHTML=dz?'<svg viewBox="0 0 24 24"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/></svg>':'<svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>';
  const on={list:'tbList',det:'tbList',lay:'tbLay',set:'tbMore'}[view]||'tbMap',mapOn=(view==='list'&&low())||(sheetState==='hide'&&!wideUI());
  tb.querySelectorAll(':scope>button').forEach(b=>b.classList.toggle('on',b.id===(mapOn?'tbMap':on)))}
+const srcHtml=c=>c?`<div class="sec">Джерела</div><div class="grp">${Object.entries(c).map(([c,x])=>`<div class="row"><span>@${esc(c)}<br><small>${x&&x.ok?'працює':'⚠ '+esc((x&&x.err)||'не відповідає')}${x&&x.at?' · '+hm(x.at):''}</small></span></div>`).join('')}</div>`:'';
 function drawSettings(){
  const tg=(k,label,hint,col,ic,cls)=>`<div class="row">${ic?`<span class="ri" style="--rc:${col}">${ic}</span>`:''}<span>${label}${hint?'<br><small>'+hint+'</small>':''}</span><button class="sw${cls?' '+cls:''}${P[k]?' on':''}" data-k="${k}" aria-label="${label}"></button></div>`;
  const ic=p=>`<svg class="i" viewBox="0 0 24 24">${p}</svg>`;
  $('#set').innerHTML=`<div class="sec">Інструменти</div><div class="acts"><button id="aTl">⏱ Таймлайн 72 год</button><button id="aSum">📊 Підсумок ночі</button><button id="aSh">🛡 Укриття поруч</button><button id="aTv">📺 Режим ТВ</button><button id="aHelp">❓ Як читати карту</button><button id="aQR">🔳 QR-код карти</button><button id="aElder">🧓 Простий режим</button><button id="aNews">✨ Що нового</button><button id="aSnap">📸 Знімок карти</button><button id="aCal">📅 Календар активності</button></div>
  <div class="sec">Зручність</div><div class="grp">${tg('hc','Висока контрастність','товсті й яскраві підписи','#ffffff',ic('<circle cx="12" cy="12" r="8"/><path d="M12 4v16"/>'))}${tg('bigui','Великий інтерфейс','більші кнопки й значки','#4fb3ff',ic('<path d="M4 20l6-16 6 16M6.5 14h7"/>'))}${tg('eco','Економ-режим','без анімацій і комет — береже батарею','#3ddc84',ic('<rect x="3" y="7" width="16" height="10" rx="2"/><path d="M21 11v2"/>'))}
  <div class="row"><span>Розмір підписів</span><div class="seg" id="labSeg">${[['s','Малі'],['m','Звичайні'],['l','Великі']].map(([k,n])=>`<button data-l="${k}" class="${(P.labSize||'m')===k?'on':''}">${n}</button>`).join('')}</div></div></div>
- ${window.__st&&window.__st.chStat?`<div class="sec">Джерела</div><div class="grp">${Object.entries(window.__st.chStat).map(([c,x])=>`<div class="row"><span>@${esc(c)}<br><small>${x&&x.ok?'працює':'⚠ '+esc((x&&x.err)||'не відповідає')}${x&&x.at?' · '+hm(x.at):''}</small></span></div>`).join('')}</div>`:''}
+ <div id="srcG">${srcHtml(window.__st&&window.__st.chStat)}</div>
  <div class="sec">Бета-тест</div><div class="grp"><button class="addb fbOpen">💬 Залишити відгук або пропозицію</button></div>
   <div class="sec">Озвучка</div><div class="grp">
   ${tg('voice','Озвучка','телефон голосом каже тип, номер, місце, куди рухається і скільки до вас. Працює, поки карта відкрита','#3ddc84',ic('<path d="M4 10v4h4l5 4V6L8 10z"/><path d="M16 9a4 4 0 0 1 0 6"/>'))}
@@ -1815,7 +1816,7 @@ function drawSettings(){
   <div class="row"><span>Канали</span><small>${(cfg.channels||[]).map(c=>'@'+esc(c)).join(', ')}</small></div></div>
   <div class="note">Карта збирає повідомлення відкритих каналів і показує їх наживо. Влучання, наслідки, роботу ППО та наших сил вона свідомо не показує.
   Можливі помилки й затримка — у разі тривоги дійте за офіційними сигналами й одразу йдіть в укриття.<br><br>Щоб карта була як застосунок: «Поділитися» → «На початковий екран».</div>`;
- fetch('api/status?h').then(r=>r.json()).then(s=>{const v=$('#verS');if(v)v.textContent=s.server||s.version||'стара'}).catch(()=>{});   // повна версія сервера; сторінка оновлюється за версією своїх файлів (version)
+ fetch('api/status?h').then(r=>r.json()).then(s=>{const v=$('#verS');if(v)v.textContent=s.server||s.version||'стара';if(s.chStat){if(window.__st)window.__st.chStat=s.chStat;const g=$('#srcG');if(g)g.innerHTML=srcHtml(s.chStat)}}).catch(()=>{});   // повна версія сервера; сторінка оновлюється за версією своїх файлів (version)
  bindSw($('#set'));
  $('#addMe').onclick=()=>{if(me)addPlace(me.lat,me.lon,'Дім');else{tip('Спершу натисніть кнопку «Моє місце» вгорі або виберіть місце на карті');}};
  $('#pickMe').onclick=pickPlace;
@@ -2006,19 +2007,36 @@ let detSig='';
 let VID='';const vid=()=>{const ok=v=>/^[a-f0-9]{16}$/.test(v),s=ls.get('vid','');if(ok(s))return VID=s;if(!ok(VID))VID=Array.from(crypto.getRandomValues(new Uint8Array(8)),b=>b.toString(16).padStart(2,'0')).join('');ls.set('vid',VID);return VID};
 // число «онлайн» старше за 45 с (телефон прокинувся, запит завис) не показуємо як живе
 const onlOld=()=>{if(!REPLAY&&stOk&&Date.now()-stOk>45000&&/онлайн/.test($('#stat').textContent))$('#stat').textContent='підключення…'};
+// Список цілей: сервер надсилає його цілим один раз, далі — лише змінені цілі (potik.js). Тут — цілий список текстом: id → [час, JSON].
+// Після кожної зміни сторінка дістає той самий повний список, що й раніше. Пропустили зміну (не та версія) — одразу добираємо в сервера.
+const EV={v:'',want:'',m:new Map()},evNo=v=>{const i=String(v).indexOf('.');return i<0?['',0]:[v.slice(0,i),+v.slice(i+1)]};
+function evPut(d){
+ if(!d||!d.v)return false;const [b,n]=evNo(d.v),[b0,n0]=evNo(EV.v);
+ if(EV.v&&b===b0&&n<n0)return true;   // запізніла відповідь: у нас уже новіше
+ if(d.e){EV.m=new Map(d.e.map(e=>[e.id,[+e.t||0,JSON.stringify(e)]]));if(EV.m.size!==d.e.length){EV.v='';EV.m.clear();apply(d.e);return true}}   // двоє з одним номером: показуємо, але змін до такого списку не приймаємо
+ else if(d.f===EV.v){if(d.v===EV.v){lastOk=Date.now();if(!stale)banner('');return true}
+  for(const id of d.x||[])EV.m.delete(id);for(const e of d.s||[])EV.m.set(e.id,[+e.t||0,JSON.stringify(e)]);
+  let L=[...EV.m].sort((x,y)=>y[1][0]-x[1][0]);if(d.o)L=d.o.map(i=>L[i]);if(L.some(x=>!x)){EV.v='';return false}EV.m=new Map(L)}
+ else if(d.v===EV.v)return true;
+ else return false;
+ EV.v=d.v;apply(JSON.parse('['+[...EV.m.values()].map(x=>x[1]).join(',')+']'));return true}
 let es=null,pollT=null;
 let esBeat=0;
 function connect(){
  if(es)try{es.close()}catch{}
- if(window.EventSource){try{es=new EventSource('api/stream');esBeat=Date.now();es.addEventListener('events',m=>{esBeat=Date.now();try{apply(JSON.parse(m.data))}catch{}});es.addEventListener('ping',()=>{esBeat=Date.now()});es.addEventListener('pravky',m=>{try{PRon(JSON.parse(m.data))}catch{}});
+ if(window.EventSource){try{es=new EventSource('api/stream?d=1&v='+EV.v);esBeat=Date.now();es.addEventListener('d',m=>{esBeat=Date.now();try{const d=JSON.parse(m.data);if(!evPut(d)){EV.want=d.v;poll()}}catch{poll()}});es.addEventListener('ping',()=>{esBeat=Date.now()});es.addEventListener('pravky',m=>{try{PRon(JSON.parse(m.data))}catch{}});
   es.onerror=()=>{if(!lastOk||Date.now()-lastOk>15000)banner(lastOk?offMsg(lastOk):navigator.onLine===false?offMsg(cacheT||Date.now()):'Сервер прокидається (до хвилини)…',!lastOk&&navigator.onLine!==false);if(!pollT)pollT=setInterval(poll,4000)};
   es.onopen=()=>{esBeat=Date.now();if(pollT){clearInterval(pollT);pollT=null}};return}catch{}}
  pollT=setInterval(poll,3000);poll();
 }
-async function poll(){if(poll.busy&&Date.now()-poll.busy<15000)return;poll.busy=Date.now();try{const r=await fetch('api/events',{cache:'no-store',signal:TO(12000)});if(r.ok)apply(await r.json())}catch{}finally{poll.busy=0}}
+async function poll(){if(poll.busy&&Date.now()-poll.busy<15000)return;poll.busy=Date.now();let ok=false;try{const v=EV.v,r=await fetch('api/events?d=1&v='+v,{cache:'no-store',signal:TO(12000)});if(r.status===204){if(v===EV.v){lastOk=Date.now();if(!stale)banner('')}}else if(r.ok&&!evPut(await r.json())&&v===EV.v)EV.v='';ok=true}catch{}finally{poll.busy=0;
+ // поки питали, потоком прийшла ще новіша зміна, яку не було до чого додати — питаємо ще раз, а не чекаємо наступної цілі
+ if(EV.want){const[b,n]=evNo(EV.want),[b0,n0]=evNo(EV.v);if(EV.v&&(b!==b0||n0>=n))EV.want='';else setTimeout(poll,ok?50:2000)}}}
 try{const u=sessionStorage.getItem('tm_updated');if(u){sessionStorage.removeItem('tm_updated');setTimeout(()=>msgT('Карту оновлено до нової версії'+(P.sound&&!sndOK()?'. Торкніться екрана, щоб увімкнути звук тривог':'')),2500)}}catch{}
-async function status(){
- try{const s=await(await fetch('api/status?'+(document.hidden?'h':'v='+vid()),{cache:'no-store',signal:TO(10000)})).json(),live=$('#live');
+async function status(){status.at=Date.now();   // згорнута сторінка питає раз на 5 хв: загрози йдуть потоком, а стан вона дізнається, щойно її відкриють
+ try{const r=await fetch('api/status?k&e='+(window.__st&&window.__st.e||'')+(document.hidden?'&h':'&v='+vid()),{cache:'no-store',signal:TO(10000)}),was=window.__st,live=$('#live');
+  // 204 — нічого не змінилось: той самий стан, лише годинник сервера йде далі
+  const t1=Date.now(),s=r.status===204&&was?{...was,now:t1+(status.skew||0)}:await r.json();if(r.status!==204)status.skew=isFinite(s.now)?s.now-t1:0;if(was&&was.chStat&&!s.chStat)s.chStat=was.chStat;
   // нова версія карти на сервері: оновлюємось самі, коли сторінку згорнули й відкрили знову (або одразу, якщо нічого не відкрито)
   if(s.version){if(!status.v0)status.v0=s.version;else if(s.version!==status.v0&&!status.upd){status.upd=1;
    const go_=()=>{try{sessionStorage.setItem('tm_updated',s.version)}catch{}location.reload()};
@@ -2397,7 +2415,7 @@ $('#tbMore').onclick=()=>{if(view==='set'&&!low()){go('list');setSheet(lowS);ret
 $('#tbC').onclick=()=>{if($('#tbC').classList.contains('hot'))openShelter();else openSum()};
 setInterval(()=>{try{tabUI()}catch{}},2000);
 // ===================== Хвиля 2: список, «Що тут?», лінійка, закладки, сітка, ізохрони, фільтри громад і каналів, довідка, QR, простий режим =====================
-let FRONTD=null;try{fetch('api/front').then(r=>r.json()).then(f=>{if(f&&f.lines)FRONTD=f}).catch(()=>{})}catch{}
+let FRONTD=null;frontGet.catch(()=>fetch('api/front').then(r=>r.json())).then(f=>{if(f&&f.lines)FRONTD=f}).catch(()=>{});   // та сама відповідь, що й для шару; вдруге не качаємо
 const hromOf=pt=>{for(const [k,lines] of Object.entries(AREAS))if(lines&&lines.length&&inArea(pt,lines))return k;return null}   // межі громад — це шматки ліній, не замкнені кільця: рахуємо перетини по всіх шматках;
 const nearestPlace=pt=>{let b=null,bd=1e9;for(const p of PLACES){const d=km(pt,{lat:p[1],lon:p[2]});if(d<bd){bd=d;b=p}}return b?{n:b[0],d:bd}:null};
 function frontDist(pt){if(!FRONTD)return null;let bd=1e9;for(const l of FRONTD.lines||[])for(let i=1;i<l.length;i++){const a={lat:l[i-1][0],lon:l[i-1][1]},b={lat:l[i][0],lon:l[i][1]},c=Math.cos(pt.lat*Math.PI/180);
@@ -2608,7 +2626,7 @@ function loadAreas(){fetch('api/areas').then(r=>r.json()).then(a=>{
 function loadPlaces(){fetch('api/places').then(r=>r.json()).then(a=>{PLACES=a;drawAll(true)}).catch(()=>{})}
 loadAreas();loadPlaces();setInterval(loadPlaces,30*60000);
 chips();setSheet(lowS,false);drawPlaces();setTimeout(pushSync,4000);
-connect();status();setInterval(status,15000);setTimeout(pushCard,1500);document.addEventListener('visibilitychange',()=>{if(!document.hidden)pushCard()});setTimeout(()=>{if(!lastOk){hideSplash();banner('Сервер прокидається (до хвилини)…',true)}},6000);setInterval(()=>{drawAll();if(view==='det'&&sel)openDetail(sel,true)},30000);
+connect();status();setInterval(()=>{if(!document.hidden||Date.now()-(status.at||0)>290000)status()},15000);setTimeout(pushCard,1500);document.addEventListener('visibilitychange',()=>{if(!document.hidden)pushCard()});setTimeout(()=>{if(!lastOk){hideSplash();banner('Сервер прокидається (до хвилини)…',true)}},6000);setInterval(()=>{drawAll();if(view==='det'&&sel)openDetail(sel,true)},30000);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
 </script><script src="merezhi.js" defer></script><script src="vidguk.js" defer></script><script src="peremyrya.js" defer></script><script src="pravky.js" defer></script><script>['#views','#sheet'].forEach(q=>{const el=document.querySelector(q);if(el)el.addEventListener('scroll',()=>{if(el.scrollLeft)el.scrollLeft=0},{passive:true})})</script>
 </body></html>

@@ -4,7 +4,7 @@ const test = require('node:test'), assert = require('node:assert'), fs = require
 const { load } = require('./harness');
 const root = path.join(__dirname, '..');
 function copy() { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'zagrozy-ver-'));
-  for (const f of ['server.js', 'course.js', 'time.js', 'mistsia.js', 'mistsia.csv', 'ukryttia.js', 'channels.json', 'local.json', 'far-cities.json']) if (fs.existsSync(path.join(root, f))) fs.copyFileSync(path.join(root, f), path.join(d, f));
+  for (const f of ['server.js', 'potik.js', 'course.js', 'time.js', 'mistsia.js', 'mistsia.csv', 'ukryttia.js', 'channels.json', 'local.json', 'far-cities.json']) if (fs.existsSync(path.join(root, f))) fs.copyFileSync(path.join(root, f), path.join(d, f));
   fs.cpSync(path.join(root, 'public'), path.join(d, 'public'), { recursive: true }); fs.cpSync(path.join(root, 'nets'), path.join(d, 'nets'), { recursive: true }); return d; }
 test('версія: той самий вміст — та сама, змінена сторінка — нова', () => {
   const a = copy(), b = copy();

@@ -5,7 +5,7 @@
 // (раніше номер вписувався вручну й цілий день стояв .39, тож зміни не доходили до людей без ручного перезавантаження).
 // Той самий вміст — та сама версія: звичайний перезапуск сервера нічого не перезавантажує.
 const VERSION = (() => { const base = '2026-12-22'; try { const h = require('crypto').createHash('sha1'), fs0 = require('fs'), p0 = require('path');
-  const files = ['server.js', 'perevirka.js', 'perevirka.json', 'course.js', 'time.js', 'alarms.js', 'ukryttia.js', 'ukryttia.csv', 'mistsia.js', 'mistsia.csv', 'prohannia.js', 'prohannia.json', 'peremyrya.js', 'peremyrya.json', 'local.json', 'channels.json', 'far-cities.json', 'alarm-regions.json', 'public/index.html', 'public/merezhi.js', 'public/vidguk.js', 'public/peremyrya.js', 'public/rizdvo.css', 'public/gl.html', 'public/alarm-geo.json']
+  const files = ['server.js', 'potik.js', 'perevirka.js', 'perevirka.json', 'course.js', 'time.js', 'alarms.js', 'ukryttia.js', 'ukryttia.csv', 'mistsia.js', 'mistsia.csv', 'prohannia.js', 'prohannia.json', 'peremyrya.js', 'peremyrya.json', 'local.json', 'channels.json', 'far-cities.json', 'alarm-regions.json', 'public/index.html', 'public/merezhi.js', 'public/vidguk.js', 'public/peremyrya.js', 'public/rizdvo.css', 'public/gl.html', 'public/alarm-geo.json']
     .concat((() => { try { return fs0.readdirSync(p0.join(__dirname, 'nets')).filter(f => /\.(js|json)$/.test(f)).sort().map(f => 'nets/' + f); } catch { return []; } })());
   files.push('onlain.js', 'adminka.js', 'pravky.js', 'pravky-api.js', 'public/pravky.js');
   for (const f of files) { try { h.update(f + '\n'); h.update(fs0.readFileSync(p0.join(__dirname, f))); } catch { } }
@@ -119,7 +119,7 @@ async function overpassJSON(ep, q) {
 }
 // Кеш бази: файл на диску + копія в «Збережених» акаунта Telegram (диск безкоштовного Render стирається при кожному оновленні,
 // а Overpass часто перевантажений — тож після перезапуску база береться з Telegram за кілька секунд).
-const zlib = require('zlib');
+const zlib = require('zlib'), POT = require('./potik');
 const tgReady = () => { try { return !!TG.ok; } catch { return false; } };   // TG оголошено нижче — до ініціалізації звертання до нього кидає помилку
 const waitTG = ms => new Promise(r => { const t0 = Date.now(); const k = () => tgReady() || Date.now() - t0 > ms ? r() : setTimeout(k, 500); k(); });
 // Кеш у «Збережених» Telegram. Важливо розрізняти «файлу там немає» і «Telegram ще не підключився»:
@@ -127,7 +127,7 @@ const waitTG = ms => new Promise(r => { const t0 = Date.now(); const k = () => t
 // ним старий (усі підписки мовчки переставали працювати), а журнали/номери перезаписувались порожніми.
 // запис через тимчасовий файл і перейменування: зупинка посеред запису не лишає зіпсований файл
 const writeAtomic = (file, data) => { const t = file + '.tmp' + process.pid; fs.writeFile(t, data, e => { if (!e) fs.rename(t, file, () => { }); }); };
-const CACHE_STATE = {}, CACHE_MERGE = {}, CACHE_RETRY = new Map(), CACHE_GET = {};
+const CACHE_STATE = {}, CACHE_MERGE = {}, CACHE_RETRY = new Map(), CACHE_GET = {}, CACHE_SUM = {};   // CACHE_SUM — відбиток того, що вже лежить у Telegram: те саме вдруге не надсилаємо
 const cacheTag = file => '#zagrozy_cache ' + path.basename(file);
 async function cacheFind(file) {   // пошуком, а не «останні 100 повідомлень» — старий файл міг опинитися глибше
   const tag = cacheTag(file);
@@ -177,12 +177,13 @@ async function writeCache(file, o) {
       return;
     }
     if (CACHE_RETRY.has(file)) CACHE_RETRY.set(file, o);
-    const tag = cacheTag(file), buf = zlib.gzipSync(JSON.stringify(o));
+    const tag = cacheTag(file), json = JSON.stringify(o), sum = crypto.createHash('sha1').update(json).digest('hex'); if (CACHE_SUM[file] === sum) return true;
+    const buf = zlib.gzipSync(json);
     const old = (await cacheFind(file)).map(x => x.id);
     const { CustomFile } = require('telegram/client/uploads');
     await TG.client.sendFile('me', { file: new CustomFile(path.basename(file) + '.gz', buf.length, '', buf), caption: tag, forceDocument: true });
     if (old.length) await TG.client.deleteMessages('me', old, { revoke: true });
-    log('кеш збережено в Telegram:', path.basename(file)); return true;
+    CACHE_SUM[file] = sum; log('кеш збережено в Telegram:', path.basename(file)); return true;
   } catch (e) { log('кеш у Telegram', file, e.message); }
 }
 const BB = `(${S},${W},${N},${E})`;
@@ -1422,7 +1423,8 @@ function thDaystat() {   // календар — із ниток (за дні, �
 }
 setInterval(() => { try { thDaystat(); } catch (e) { log('календар: ' + e.message); } }, 5 * 60000);
 const histSave = () => { const lim = Date.now() - 72 * 3600e3; for (const k of Object.keys(HIST)) if (HIST[k].t < lim) delete HIST[k]; return writeCache(HFILE, HIST); };
-setInterval(() => { if (hDirty) { hDirty = false; histSave(); } }, 15 * 60000);
+// раз на годину (і при зупинці): останні 2 години після збою сервер однаково перечитує з каналів; поки йде перемир'я — кожні 15 хв, бо з журналу рахуються порушення
+let hTick = 0; setInterval(() => { if (!hDirty || (++hTick % 4 && !(PEREM && PEREM.live(Date.now())))) return; hDirty = false; histSave(); }, 15 * 60000);
 // ---------- Нумерація цілей за добу і журнал подій для перегляду (таймлайн, теплова карта, підсумок) ----------
 const NFILE = path.join(DIR, 'nums.json'), EVFILE = path.join(DIR, 'evlog.json');
 let NUMS = { day: '', n: 0, ids: {} }, EVLOG = {}, DAYSTAT = {}, rDirty = false;
@@ -1532,7 +1534,8 @@ function numberEvents(evs) {
   for (const k of Object.keys(EVLOG)) if (EVLOG[k].t < lim) { for (const x of EVLOG[k].mem || []) if (ALIAS.get(x) === k) ALIAS.delete(x); delete EVLOG[k]; }
 }
 const rSave = () => Promise.allSettled([writeCache(NFILE, NUMS), writeCache(EVFILE, EVLOG), writeCache(DSFILE, DAYSTAT)]);
-setInterval(() => { if (rDirty) { rDirty = false; rSave(); } }, 10 * 60000);
+// номери цілей — кожні 10 хв (вони не повинні збитись після збою), великий журнал — кожні 30 хв
+let rTick = 0; setInterval(() => { if (!rDirty) return; if (++rTick % 3) writeCache(NFILE, NUMS); else { rDirty = false; rSave(); } }, 10 * 60000);
 // Записати допис (з веб-сторінки або з Telegram API). Повертає true, якщо щось змінилось.
 // raw — текст каналу; text — те, що читає карта: власник може сказати не читати допис чи виправити рядок (pravky.js)
 function ingest(ch, id, t, raw, via) {
@@ -1549,10 +1552,11 @@ function ingest(ch, id, t, raw, via) {
 }
 async function poll(ch) {
   try {
-    const r = await fetch('https://t.me/s/' + ch + '?_=' + Date.now(), { cache: 'no-store', headers: { 'user-agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15', 'accept-language': 'uk,ru;q=0.8', 'cache-control': 'no-cache', pragma: 'no-cache' },
+    let html; try { html = await POT.tme(ch); } catch (e) { if (e.http === 429) throw e; }   // короткий запит (potik.js); не вийшло — одразу звичайним способом, щоб не втратити жодної перевірки
+    if (html === undefined) { const r = await fetch('https://t.me/s/' + ch + '?_=' + Date.now(), { cache: 'no-store', headers: { 'user-agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15', 'accept-language': 'uk,ru;q=0.8', 'cache-control': 'no-cache', pragma: 'no-cache' },
       signal: AbortSignal.timeout(20000) });
     if (!r.ok) throw new Error('HTTP ' + r.status);
-    const html = await r.text();
+    html = await r.text(); }
     if (!/tgme_widget_message/.test(html)) throw new Error('канал не знайдено або в нього вимкнено веб-перегляд');
     let n = 0; const seenIds = [];
     for (const part of html.split('data-post="').slice(1)) {
@@ -1860,7 +1864,7 @@ function noteQ(post, list) {
     qDirty = true;
   }
 }
-setInterval(() => { if (qDirty) { qDirty = false; qSave(); } }, 5 * 60000);
+setInterval(() => { if (qDirty) { qDirty = false; qSave(); } }, 30 * 60000);
 const mainName = s => String(s).replace(/\s*\([^)]*\)/g, '').replace(/\s+/g, ' ').trim() || String(s).trim();
 function townAt(ll) {   // місто для точки — за координатами (місто до 7 км має перевагу над селом поруч, далі найближче до 8 км, інакше село до 3 км)
   let c = null, dc = 1e9; for (const t of GZ.towns) { if (t.r < 4) continue; const x = km({ lat: ll[0], lon: ll[1] }, t); if (x < dc) { dc = x; c = t; } }
@@ -2074,7 +2078,7 @@ const LFILE = path.join(DIR, 'learn.json');
 // Раніше ключі жили лише в пам'яті: після перезапуску сервер перечитував ті самі дописи з каналів і додавав переходи вдруге
 // (злиття складало старі лічильники з новими), а при 20 000 ключів пам'ять очищалась — і все рахувалось знову.
 // lRun — що порахував цей запуск до того, як прочиталось збережене: при злитті додаємо лише те, чого там ще немає.
-let lDirty = false; const lRun = new Map(), L_START = Date.now(), L_KEEP = 4 * 864e5;
+let lDirty = false, lTick = 0; const lRun = new Map(), L_START = Date.now(), L_KEEP = 4 * 864e5;
 const lSeenHas = k => !!(LEARN.seen && LEARN.seen[k]);
 const lMark = (k, op) => { (LEARN.seen || (LEARN.seen = {}))[k] = Date.now(); lRun.set(k, op); };
 const VAGUE_ACC = new Set(['місто', 'громада', 'водосховище', 'центр', 'неточно']);
@@ -2186,7 +2190,7 @@ function buildAuto() {
   LEARN.auto = out;
   if (changed) { lDirty = true; compile(lastG || {}); for (const p of posts.values()) p.dirty = true; }
 }
-setInterval(() => { try { buildAuto(); } catch (e) { log('автоточки', e.message); } if (lDirty) { lDirty = false; writeCache(LFILE, LEARN); } }, 5 * 60000);
+setInterval(() => { try { buildAuto(); } catch (e) { log('автоточки', e.message); } if (lDirty && !(++lTick % 6)) { lDirty = false; writeCache(LFILE, LEARN); } }, 5 * 60000);   // зберігаємо раз на пів години (і при зупинці)
 CACHE_GET[LFILE] = () => LEARN;
 // і пізнє відновлення з Telegram, і звичайне читання на старті йдуть через learnMerge: нічого не губиться і нічого не рахується двічі
 CACHE_MERGE[LFILE] = l => { if (l === null) lRun.clear(); if (learnMerge(l)) { compile(lastG || {}); for (const p of posts.values()) p.dirty = true; } };
@@ -2437,7 +2441,11 @@ function courseFor(e) {
   if (!mine) try { courseLog(e, vm && (vm.src === 'nn' || vm.src === 'place' || vm.src === 'wave') ? vm : null); } catch { }
   if (cCache.size > 500) cCache.clear(); cCache.set(e.id, { sig, v }); return v;
 }
-CACHE_GET[CFILE] = () => ({ v: 1, sv: CSEED.sv, s: CSMP, bad: CBAD, log: CLOG, pend: [...CPEND.values()] });
+// Перельоти з історії (course-seed.json.gz) уже лежать поруч із сервером, тож у кеш ідуть лише новіші. Раніше щоразу надсилались усі — майже 2 МБ.
+const CKEYS = new Set();   // ключі перельотів з історії
+const courseDump = () => { const s = {}; for (const [k, v] of Object.entries(CSMP)) if (!CKEYS.has(k)) s[k] = v; return { v: 1, sv: CSEED.sv, s, bad: CBAD, log: CLOG, pend: [...CPEND.values()] }; };
+const courseSave = () => { cDirty = false; return writeCache(CFILE, courseDump()); };
+CACHE_GET[CFILE] = courseDump;
 const courseLoad = o => { if (!o) return 0; if (o.bad) Object.assign(CBAD, o.bad); if (Array.isArray(o.log) && !CLOG.length) CLOG = o.log;
   // очікувані прогнози переживають перезапуск (раніше сервер, що перезапускався з кожним оновленням, стирав їх, і перевірка «наживо» майже не працювала)
   if (Array.isArray(o.pend)) for (const x of o.pend) if (x && x.id && !CPEND.has(x.id) && Date.now() - (x.at || 0) < 3600e3) CPEND.set(x.id, x);
@@ -2447,10 +2455,10 @@ const courseLoad = o => { if (!o) return 0; if (o.bad) Object.assign(CBAD, o.bad
   return o.s ? courseAdd(o.s) : 0; };
 CACHE_MERGE[CFILE] = o => { if (courseLoad(o)) courseTrain(); };
 // перельоти з історії каналу з січня 2026 (tools/tg-history.js → tools/replay-history.js → tools/make-seed.js), щоб мережа знала маршрути з першого запуску
-try { const sf = path.join(DIR, 'course-seed.json.gz'); if (fs.existsSync(sf)) { const o = JSON.parse(zlib.gunzipSync(fs.readFileSync(sf)).toString('utf8')); CSEED = { sv: o.sv || '', to: o.to || 0 }; const n = courseAdd(o.s); log('курс: з історії каналу', n, 'перельотів'); } } catch (e) { log('курс: історія', e.message); }
+try { const sf = path.join(DIR, 'course-seed.json.gz'); if (fs.existsSync(sf)) { const o = JSON.parse(zlib.gunzipSync(fs.readFileSync(sf)).toString('utf8')); CSEED = { sv: o.sv || '', to: o.to || 0 }; const n = courseAdd(o.s); for (const k of Object.keys(o.s)) CKEYS.add(k); cDirty = false; log('курс: з історії каналу', n, 'перельотів'); } } catch (e) { log('курс: історія', e.message); }
 (async () => { const o = await readCache(CFILE, 120000); courseLoad(o); setTimeout(() => { try { courseCollect(); } catch { } courseTrain(); }, 20000); })().catch(e => log('курс: кеш', e.message));
 setInterval(() => { try { courseCollect(); } catch (e) { log('курс: приклади', e.message); } }, 60000);
-setInterval(() => { if (cDirty) { cDirty = false; writeCache(CFILE, { v: 1, sv: CSEED.sv, s: CSMP, bad: CBAD, log: CLOG, pend: [...CPEND.values()] }); } }, 10 * 60000);
+setInterval(() => { if (cDirty) courseSave(); }, 3 * 3600e3);   // раз на 3 год (і при зупинці): після збою нові перельоти за 72 год сервер сам збирає з журналу цілей
 setInterval(() => courseTrain(), 3600e3);   // перевірка щогодини; вчиться лише після 200 нових перельотів
 const courseStat = () => { const m = cModel, st = m && m.stat;
   if (!st) return 'ще не навчалась · ' + Object.keys(CSMP).length + ' перельотів';
@@ -2492,8 +2500,8 @@ async function handleNejronka(req, res, u, adm = false) {   // adm — відк�
     const b = await readBody(req);
     if (!adm && !adminOK(b.key)) return send(nejPage(u, process.env.ADMIN_KEY ? '❌ Невірний ключ.' : '❌ Ключ адміна не задано: додайте ADMIN_KEY (щонайменше 8 символів) у Render → Environment.'), 403);
     let msg = '';
-    if (b.act === 'bad' && b.k) { const k = String(b.k); CBAD[k] = { at: Date.now(), s: CSMP[k] || null, note: String(b.note || '').slice(0, 200) }; delete CSMP[k]; cDirty = true; msg = '✅ Переліт вилучено з навчання. Мережа врахує це під час наступного навчання (після 200 нових перельотів або кнопкою «Перенавчити»).'; }
-    else if (b.act === 'unbad' && b.k && CBAD[b.k]) { const x = CBAD[b.k]; delete CBAD[b.k]; if (x.s) CSMP[b.k] = x.s; cDirty = true; msg = '✅ Переліт повернуто в навчання.'; }
+    if (b.act === 'bad' && b.k) { const k = String(b.k); CBAD[k] = { at: Date.now(), s: CSMP[k] || null, note: String(b.note || '').slice(0, 200) }; delete CSMP[k]; courseSave(); msg = '✅ Переліт вилучено з навчання. Мережа врахує це під час наступного навчання (після 200 нових перельотів або кнопкою «Перенавчити»).'; }
+    else if (b.act === 'unbad' && b.k && CBAD[b.k]) { const x = CBAD[b.k]; delete CBAD[b.k]; if (x.s) CSMP[b.k] = x.s; courseSave(); msg = '✅ Переліт повернуто в навчання.'; }
     else if (b.act === 'retrain') { courseTrain(true); msg = '✅ Перенавчання запущено (якщо з часу чинної версії прибуло щонайменше 50 нових перельотів) — оновіть сторінку за кілька хвилин.'; }
     return send(nejPage(u, msg, adm));
   }
@@ -2912,6 +2920,8 @@ function events() {
 }
 // Миттєві оновлення: сторінки підписуються на потік (Server-Sent Events) і отримують дані одразу, як вони змінились.
 let evCache = '[]', evVer = 0; const streams = new Set();
+// Кожному — лише потрібне (potik.js): сторінці — зміни, застосунку — його поля, решті — повний список
+const DLT = POT.create(), APPS = POT.app();
 // Маршрут, що кидається туди-назад на десятки км (кілька шахедів в одному дописі або просто перелік сіл під загрозою),
 // не можна малювати однією лінією — показуємо точки окремо, без лінії і без прогнозу.
 function brg(a, b) { const R = Math.PI / 180, y = Math.sin((b.lon - a.lon) * R) * Math.cos(b.lat * R),
@@ -2984,7 +2994,8 @@ function refreshEvents() {
   try { kontrol(evs, memOf, s !== evCache); } catch (e) { log('перевіряльник', e.message); }
   if (s === evCache) return;
   evCache = s; evVer++;
-  for (const res of streams) sseWrite(res, `event: events\ndata: ${s}\n\n`);
+  const dj = DLT.set(evs, s), d = `event: d\nid: ${DLT.ver}\ndata: ${dj}\n\n`, a = APPS.set(evs), am = a && `event: events\ndata: ${a}\n\n`; let f = '';
+  for (const res of streams) if (res.zD) sseWrite(res, d); else if (res.zApp) { if (am) sseWrite(res, am); } else sseWrite(res, f || (f = `event: events\ndata: ${s}\n\n`));
 }
 // ---------- Перевіряльник: готову карту звіряє з сирим текстом каналу. Нічого не малює й не ховає, лише записує розбіжності (/debug, /api/perevirka) ----------
 let KON = null, konJ = null, konAt = 0, konMs = 0;
@@ -3013,7 +3024,8 @@ function konHtml() {
 }
 bump = refreshEvents;
 setInterval(refreshEvents, 1000);
-setInterval(() => { for (const res of streams) sseWrite(res, `event: ping\ndata: ${Date.now()}\n\n`); }, 20000);
+// «Я тут»: сторінка чекає ping до 50 с, служба застосунку — будь-який рядок до 75 с (їй вистачає порожнього коментаря раз на 40 с)
+let pingN = 0; setInterval(() => { pingN++; for (const res of streams) if (!res.zApp) sseWrite(res, 'event: ping\ndata: 1\n\n'); else if (pingN % 2) sseWrite(res, ':\n\n'); }, 20000);
 // Скільки людей зараз дивиться карту. Сторінка кожні 15 с питає /api/status і називає випадковий номер свого браузера (?v=), але лише поки карта на екрані:
 // дві вкладки одного браузера мають один номер — це одна людина; закрита чи згорнута сторінка перестає називатись і за 45 с зникає з лічби.
 // Потоки (streams) для цього не годяться: їх тримають і фонова служба застосунку, і забуті вкладки. Номери ніде не зберігаються.
@@ -3116,7 +3128,7 @@ async function prJoin(ch) {   // новий канал — і через Telegra
     if (e.left !== false) await TG.client.invoke(new TG.lib.Api.channels.JoinChannel({ channel: e })); } catch (e) { (TG.bad = TG.bad || {})[ch] = e.message; log('Telegram API: канал', ch, '—', e.message); }
 }
 // ver '' — власник нічого не міняв, сторінці нічого перечитувати
-function prView() { const v = PR.view(); if (v.ver === PRV0) v.ver = ''; if (v.ver === PRV.ver) return; PRV = v; const m = `event: pravky\ndata: ${JSON.stringify(v)}\n\n`; for (const r of streams) sseWrite(r, m); }
+function prView() { const v = PR.view(); if (v.ver === PRV0) v.ver = ''; if (v.ver === PRV.ver) return; PRV = v; const m = `event: pravky\ndata: ${JSON.stringify(v)}\n\n`; for (const r of streams) if (!r.zApp) sseWrite(r, m); }
 const prPage = d => !PRV.ver ? d : Buffer.from(String(d).replace('<!--pravky-->', () => `<script>window.__PR=${JSON.stringify(PRV).replace(/</g, '\\u003c')}</script>`));
 const misMake = () => { try { MIS = require('./mistsia').create(fs.readFileSync(path.join(__dirname, 'mistsia.csv'), 'utf8'), norm, PR.s.mis); CRS.setPlaces(MIS.course()); } catch (e) { log('місця каналу:', e.message); } };
 function prApply(secs, first) {
@@ -3225,23 +3237,31 @@ const PUB = path.join(DIR, 'public');
 const HANDLE = (req, res) => {
   const u = new URL(req.url, 'http://x'), p = u.pathname;
   const json = o => { res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); res.end(JSON.stringify(o)); };
-  if (p === '/api/events') { res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); return res.end(evCache); }
+  const JH = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }, big = o => POT.send(req, res, JSON.stringify(o), JH);   // великі відповіді — стиснені
+  const ref = o => POT.send(req, res, JSON.stringify(o), { ...JH, 'cache-control': 'no-cache' }, { keep: true });   // довідкові: браузер питає «чи змінилось» і не качає вдруге
+  if (p === '/api/events') {
+    if (u.searchParams.get('d') !== '1') return POT.send(req, res, evCache, JH);
+    const v = u.searchParams.get('v'); if (DLT.fresh(v)) { res.writeHead(204, { 'cache-control': 'no-store' }); return res.end(); } return POT.send(req, res, DLT.since(v), JH);
+  }
   if (p === '/api/stream') {
     res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store', connection: 'keep-alive', 'x-accel-buffering': 'no' });
-    res.write(`retry: 3000\nevent: events\ndata: ${evCache}\n\n`); res.zApp = isApp(req); streams.add(res); if (PRV.ver) res.write(`event: pravky\ndata: ${JSON.stringify(PRV)}\n\n`);
+    res.zApp = isApp(req); res.zD = !res.zApp && u.searchParams.get('d') === '1';
+    if (res.zD) res.write(`retry: 3000\nevent: d\nid: ${DLT.ver}\ndata: ${DLT.since(req.headers['last-event-id'] || u.searchParams.get('v'))}\n\n`);   // що пропустила, поки не було зв'язку
+    else res.write(`retry: 3000\nevent: events\ndata: ${res.zApp ? APPS.all() : evCache}\n\n`);
+    streams.add(res); if (PRV.ver && !res.zApp) res.write(`event: pravky\ndata: ${JSON.stringify(PRV)}\n\n`);
     req.on('close', () => streams.delete(res)); return;
   }
   if (ADMIN && ADMIN.match(p)) { ADMIN.serve(req, res, p, { ip: ipOf(req), readBody, readRaw }).catch(e => { log('адмін-панель:', e.message); try { if (!res.headersSent) res.writeHead(500); res.end(); } catch { } }); return; }
   if (p === '/manifest.webmanifest') { res.writeHead(200, { 'content-type': 'application/manifest+json' }); return res.end(MANIFEST()); }
-  if (p === '/sw.js') { res.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-cache' }); return res.end(SW); }
+  if (p === '/sw.js') return POT.send(req, res, SW, { 'content-type': 'text/javascript', 'cache-control': 'no-cache' }, { keep: true });
   { const ic = p.slice(1); if (typeof ICONS !== 'undefined' && ICONS[ic]) { res.writeHead(200, { 'content-type': ic.endsWith('.svg') ? 'image/svg+xml' : 'image/png', 'cache-control': 'public, max-age=604800' }); return res.end(Buffer.from(ICONS[ic], 'base64')); } }
-  if (p === '/api/alarm') return json(ALM.view(u.searchParams.get('v')));
-  if (p === '/api/ukryttia') return json(UKRT.view(u.searchParams.get('v')));
-  if (p === '/api/river') return json(RIVER);
-  if (p === '/api/front') return json(loc.front && Array.isArray(loc.front.lines) ? { date: loc.front.date || '', lines: loc.front.lines, occ: loc.front.occ || null } : { lines: [] });
+  if (p === '/api/alarm') return big(ALM.view(u.searchParams.get('v')));
+  if (p === '/api/ukryttia') return big(UKRT.view(u.searchParams.get('v')));
+  if (p === '/api/river') return ref(RIVER);
+  if (p === '/api/front') return ref(loc.front && Array.isArray(loc.front.lines) ? { date: loc.front.date || '', lines: loc.front.lines, occ: loc.front.occ || null } : { lines: [] });
   if (p === '/api/pravky') return json(PRV);   // написи, вигляд, оголошення й позначки власника (без секретів: те саме бачить кожна карта)
-  if (p === '/api/areas') return json(HROMS.filter(h => h.lines).map(h => ({ key: h.key, label: h.label, lines: h.lines, centre: h.centre ? [h.centre.lat, h.centre.lon] : null })));
-  if (p === '/api/hromadas') return json(HROMS.map(h => ({ name: h.label, centre: h.centre ? h.centre.name : null, boundary: !!h.lines,
+  if (p === '/api/areas') return ref(HROMS.filter(h => h.lines).map(h => ({ key: h.key, label: h.label, lines: h.lines, centre: h.centre ? [h.centre.lat, h.centre.lon] : null })));
+  if (p === '/api/hromadas') return ref(HROMS.map(h => ({ name: h.label, centre: h.centre ? h.centre.name : null, boundary: !!h.lines,
     settlements: GZ.places.filter(q => q.hrom === h.key && q.r >= 2).map(q => q.name) })));
   if (p === '/api/places') {   // для прогнозу руху на телефоні: населені пункти й відомі точки (компактно)
     const seen = new Set(), out = [];
@@ -3250,24 +3270,24 @@ const HANDLE = (req, res) => {
       const k = norm(nm) + Math.round(q.lat * 50) + ',' + Math.round(q.lon * 50); if (seen.has(k)) continue; seen.add(k);
       out.push([nm, +q.lat.toFixed(5), +q.lon.toFixed(5), q.kind === 'point' ? 1 : q.r || 3]);
     }
-    return json(out);
+    return ref(out);
   }
   if (p === '/api/replay') {   // події за останні h годин (до 72) — для таймлайну, теплової карти, коридорів і підсумку
     const h = Math.max(1, Math.min(72, +(u.searchParams.get('h')) || 24)), lim = Date.now() - h * 3600e3;
-    return json(Object.values(EVLOG).filter(e => e.t >= lim && !(PR && PR.hiddenRec(e))).sort((a, b) => a.t - b.t));
+    return big(Object.values(EVLOG).filter(e => e.t >= lim && !(PR && PR.hiddenRec(e))).sort((a, b) => a.t - b.t));
   }
   if (p === '/api/threats') {   // справжні загрози (нитки каналу) за h годин — для підсумку
     const h = Math.max(1, Math.min(72, +(u.searchParams.get('h')) || 24)), lim = Date.now() - h * 3600e3, th = threatChains();
     const own = Object.values(EVLOG).filter(e => e.t >= lim && /^admin\//.test(e.id) && !(PR && PR.hiddenRec(e))).map(e => ({ type: e.type, t0: e.t0, t1: e.t, num: e.num ?? null, end: e.status === 'ended', lat: e.pts[e.pts.length - 1].lat, lon: e.pts[e.pts.length - 1].lon, places: e.pts.map(q => q.label).slice(0, 30) }));   // додані власником
     const ty = c => { const q = PR && c.posts.map(PR.ofPost).find(Boolean); return q && q.type || c.type; };
-    return json({ src: th.prim || '', list: own.concat(th.list.filter(c => c.t1 >= lim && !(PR && c.posts.some(PR.hiddenPost)))).map(c => c.places ? c : ({ type: ty(c), t0: c.t0, t1: c.t1, num: c.num, end: c.end, lat: c.pt ? c.pt[2] : null, lon: c.pt ? c.pt[3] : null,
+    return big({ src: th.prim || '', list: own.concat(th.list.filter(c => c.t1 >= lim && !(PR && c.posts.some(PR.hiddenPost)))).map(c => c.places ? c : ({ type: ty(c), t0: c.t0, t1: c.t1, num: c.num, end: c.end, lat: c.pt ? c.pt[2] : null, lon: c.pt ? c.pt[3] : null,
       places: [...c.lines].map(x => x.replace(/^\d{1,2}:\d\d\s*/, '').replace(/^(с|сел|смт|м)\.\s*/, '')).filter(isThPlace).slice(0, 30) })) });
   }
   if (p === '/api/days') {   // календар активності: до 60 днів
     const d = Math.max(1, Math.min(60, +(u.searchParams.get('d')) || 35));
-    return json(Object.keys(DAYSTAT).sort().slice(-d).map(k => ({ day: k, n: DAYSTAT[k].n, ty: DAYSTAT[k].ty, h: DAYSTAT[k].h })));
+    return ref(Object.keys(DAYSTAT).sort().slice(-d).map(k => ({ day: k, n: DAYSTAT[k].n, ty: DAYSTAT[k].ty, h: DAYSTAT[k].h })));
   }
-  if (p === '/api/config') return json({ center: PRV.center ? [PRV.center.lat, PRV.center.lon] : [DEF.lat, DEF.lon], zoom: PRV.center ? PRV.center.zoom : loc.zoom || 12, title: mapTitle(), channels: CHANNELS, tiles: TILES, visicom: !!VKEY && vtStat.ok !== false });
+  if (p === '/api/config') return ref({ center: PRV.center ? [PRV.center.lat, PRV.center.lon] : [DEF.lat, DEF.lon], zoom: PRV.center ? PRV.center.zoom : loc.zoom || 12, title: mapTitle(), channels: CHANNELS, tiles: TILES, visicom: !!VKEY && vtStat.ok !== false });
   // Тайли Visicom через наш сервер — ключ не потрапляє в браузер. Кеш у пам'яті + браузер кешує на тиждень.
   const vt = p.match(/^\/vt\/(\d{1,2})\/(\d+)\/(\d+)\.png$/);
   if (vt) {
@@ -3291,7 +3311,14 @@ const HANDLE = (req, res) => {
       .catch(e => { vtStat.err = e.message; res.writeHead(502); res.end(); });
     return;
   }
-  if (p === '/api/status') { onlineSeen(u.searchParams, ipOf(req), String(req.headers['user-agent'] || '').slice(0, 300)); return json({ version: PAGE_VERSION, server: VERSION, api: { ok: apiOK(), err: TG.err }, now: Date.now(), channels: CHANNELS, chStat, gz: gzInfo, geoQueue: gq.size, health: health(), online: PRV.online ? onlineN() : null, ask: ASK.view(), peremyrya: peremAdj(PEREM ? PEREM.view() : null), pravky: PRV.ver }); }
+  if (p === '/api/status') {
+    onlineSeen(u.searchParams, ipOf(req), String(req.headers['user-agent'] || '').slice(0, 300));
+    const st = { version: PAGE_VERSION, channels: CHANNELS, health: health(), online: PRV.online ? onlineN() : null, ask: ASK.view(), peremyrya: peremAdj(PEREM ? PEREM.view() : null), pravky: PRV.ver };
+    if (!u.searchParams.has('k')) return big({ ...st, server: VERSION, api: { ok: apiOK(), err: TG.err }, now: Date.now(), chStat, gz: gzInfo, geoQueue: gq.size });
+    // відкрита сторінка питає раз на 15 с: e — відбиток того, що вона вже має; нічого нового — порожня відповідь
+    const e = crypto.createHash('sha1').update(JSON.stringify(st)).digest('base64url').slice(0, 10); if (u.searchParams.get('e') === e) { res.writeHead(204, { 'cache-control': 'no-store' }); return res.end(); }
+    return big({ ...st, now: Date.now(), e });
+  }
   if (p === '/api/unresolved') {
     const c = {}; for (const x of posts.values()) for (const n of x.unres) c[n] = (c[n] || 0) + 1;
     return json(Object.entries(c).sort((a, b) => b[1] - a[1]).map(([name, count]) => ({ name, count })));
@@ -3327,25 +3354,25 @@ const HANDLE = (req, res) => {
   if (p === '/api/points-upload') { handlePointsUpload(req, res); return; }
   if (p === '/api/history') {   // журнал дописів: ?h=2 — за останні 2 години (до 72)
     const h = Math.min(72, Math.max(1, +(u.searchParams.get('h') || 24))), lim = Date.now() - h * 3600e3;
-    return json(Object.entries(HIST).filter(([, v]) => v.t >= lim).sort((a, b) => b[1].t - a[1].t).map(([k, v]) => ({ post: k, time: new Date(v.t).toLocaleString('uk-UA', { timeZone: TZ }), ...v })));
+    return big(Object.entries(HIST).filter(([, v]) => v.t >= lim).sort((a, b) => b[1].t - a[1].t).map(([k, v]) => ({ post: k, time: new Date(v.t).toLocaleString('uk-UA', { timeZone: TZ }), ...v })));
   }
   if (p === '/found.xlsx') { const b = buildFoundXlsx(); res.writeHead(200, { 'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'content-disposition': "attachment; filename*=UTF-8''" + encodeURIComponent('Знайдене автоматично ' + new Date().toISOString().slice(0, 10) + '.xlsx'), 'cache-control': 'no-store' }); return res.end(b); }
   if (p === '/unknown.xlsx') { const b = buildXlsx(); res.writeHead(200, { 'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'content-disposition': "attachment; filename*=UTF-8''" + encodeURIComponent('Невідомі місця ' + new Date().toISOString().slice(0, 10) + '.xlsx'), 'cache-control': 'no-store' }); return res.end(b); }
   if (p === '/nejronka') { handleNejronka(req, res, u); return; }
-  if (p === '/api/nejronka') return json({ stat: cModel && cModel.stat, trustG: cModel && cModel.trustG, lo: CRS.pctRule(cModel), live: courseLive(), hist: CHIST, log: CLOG.slice(0, 100), n: Object.keys(CSMP).length, bad: Object.keys(CBAD).length });
+  if (p === '/api/nejronka') return big({ stat: cModel && cModel.stat, trustG: cModel && cModel.trustG, lo: CRS.pctRule(cModel), live: courseLive(), hist: CHIST, log: CLOG.slice(0, 100), n: Object.keys(CSMP).length, bad: Object.keys(CBAD).length });
   if (p === '/api/perevirka') return json(konState());
   if (p === '/api/peremyrya') { const r = PEREM ? peremAdj(PEREM.full()) : { off: true }; return json(r.off && peremArch ? { ...peremArch, off: true, arkhiv: true } : r); }
-  if (p === '/api/merezhi') return json(NETS ? { ...NETS.state(), on: NETS.on, ...(u.searchParams.has('stat') ? { stats: NETS.stats() } : {}) } : { off: true });
+  if (p === '/api/merezhi') return ref(NETS ? { ...NETS.state(), on: NETS.on, ...(u.searchParams.has('stat') ? { stats: NETS.stats() } : {}) } : { off: true });
   if (p === '/merezhi') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); return res.end(NETS ? require('./nets/storinka')(NETS.stats()) : 'вимкнено'); }
-  if (p === '/debug') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); return res.end(debugPage()); }
+  if (p === '/debug') return POT.send(req, res, debugPage(), { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
   if (p === '/healthz') { res.writeHead(200); return res.end('ok'); }
   if (p === '/old') {   // попередня карта на Leaflet — запасна, на час переходу
     let html = typeof OLD_HTML !== 'undefined' ? OLD_HTML : null; if (!html) try { html = fs.readFileSync(path.join(DIR, 'public', 'old.html'), 'utf8'); } catch { html = 'немає public/old.html'; }
-    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' }); return res.end(html);
+    return POT.send(req, res, html, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' }, { keep: true });
   }
   if (p === '/gl') {   // тестова карта на MapLibre GL (як у ЗСУ HUB): /gl
     let html = typeof GL_HTML !== 'undefined' ? GL_HTML : null; if (!html) try { html = fs.readFileSync(path.join(DIR, 'public', 'gl.html'), 'utf8'); } catch { html = 'немає public/gl.html'; }
-    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' }); return res.end(html);
+    return POT.send(req, res, html, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' }, { keep: true });
   }
   let dp; try { dp = decodeURIComponent(p); } catch { res.writeHead(404); return res.end('not found'); }   // зіпсоване кодування адреси — 404, а не помилка в журналі
   const f = path.join(PUB, p === '/' ? 'index.html' : path.normalize(dp));
@@ -3354,7 +3381,9 @@ const HANDLE = (req, res) => {
     if (e) { res.writeHead(404); return res.end('not found'); }
     if (f === path.join(PUB, 'index.html')) d = prPage(d);
     const img = /\.(png|svg)$/.test(f) || path.basename(f) === 'alarm-geo.json';   // іконки й межі для шару тривог (в адресі меж — їхня версія) телефон кешує на тиждень; сторінку — завжди свіжу
-    res.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream', 'cache-control': img ? 'public, max-age=604800' : 'no-cache' }); res.end(d);
+    const h = { 'content-type': MIME[path.extname(f)] || 'application/octet-stream', 'cache-control': img ? 'public, max-age=604800' : 'no-cache' };
+    if (/\.png$/.test(f)) { res.writeHead(200, h); return res.end(d); }
+    POT.send(req, res, d, h, { keep: true });   // стиснене; телефон, який уже має цей файл, дістає «не змінилось» замість самого файла
   });
 };
 // ---------- Захист ----------
@@ -3368,7 +3397,7 @@ const RATE = new Map(), STRM = new Map(); let STRM_ALL = 0;
 const ipOf = req => String(req.headers['cf-connecting-ip'] || req.headers['true-client-ip'] || String(req.headers['x-forwarded-for'] || '').split(',').map(x => x.trim()).filter(Boolean).pop() || req.socket.remoteAddress || '').trim().slice(0, 64);
 setInterval(() => { const now = Date.now(); for (const [k, r] of RATE) if (now - r.t > 120000) RATE.delete(k); }, 120000);
 function guard(req, res) {
-  for (const k in SEC_HDR) res.setHeader(k, SEC_HDR[k]);
+  if (/^\/api\//.test(req.url || '')) res.setHeader('x-content-type-options', 'nosniff'); else for (const k in SEC_HDR) res.setHeader(k, SEC_HDR[k]);   // решта — про сторінки, а не про дані; для запитів раз на 15 с це була половина відповіді
   if ((req.url || '').length > 4096) { res.writeHead(414); res.end(); return false; }
   if (!['GET', 'HEAD', 'POST', 'OPTIONS'].includes(req.method)) { res.writeHead(405, { allow: 'GET, HEAD, POST' }); res.end(); return false; }
   const p = String(req.url || '').split('?')[0], ip = ipOf(req), now = Date.now();
