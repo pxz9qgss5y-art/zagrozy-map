@@ -5,12 +5,12 @@ const test = require('node:test'), assert = require('node:assert'), fs = require
 const { load } = require('./harness'), PRM = require('../pravky'), ROOT = path.join(__dirname, '..'), MIN = 60000;
 const clock = { t: Date.UTC(2026, 11, 24, 14, 0) };
 class D extends Date { constructor(...x) { if (x.length) super(...x); else super(clock.t); } static now() { return clock.t; } }
-const EXP = ['PR', 'PRAPI', 'posts', 'ingest', 'refreshEvents', 'CHANNELS', 'HIST', 'HANDLE', 'SUBS', 'prGo', 'prConf', 'peremAdj', 'loc', 'PRFILE', 'CACHE_GET', 'CACHE_MERGE', 'MAX_ACTIVE', 'SETS', 'threatChains', 'prNotViol'];
+const EXP = ['PR', 'PRAPI', 'posts', 'ingest', 'refreshEvents', 'CHANNELS', 'HIST', 'HANDLE', 'SUBS', 'prGo', 'prConf', 'peremAdj', 'loc', 'PRFILE', 'CACHE_GET', 'CACHE_MERGE', 'MAX_ACTIVE', 'SETS', 'threatChains', 'prNotViol', 'histTouch'];
 const make = () => { clock.t = Date.UTC(2026, 11, 24, 14, 0); const T = load(undefined, { Date: D, exports: EXP }); T.PR.load(null);
   T.hm = m => new Date(clock.t - m * MIN).toLocaleTimeString('uk-UA', { timeZone: 'Europe/Kyiv', hour: '2-digit', minute: '2-digit' });
   // рядки каналу з готовим часом: [['16:00', 'Острів'], …], найновіший перший; допис id
   T.post = (id, rows, head = '🔴 Загроза FPV') => { T.ingest('ShoKudaNik', id, clock.t, head + '\n' + rows.map((r, i) => (i ? '◻️ ' : '🔺 ') + r.join(' ')).join('\n'), 'web'); T.refreshEvents(); };
-  T.del = id => { T.posts.delete('ShoKudaNik/' + id); T.refreshEvents(); };
+  T.del = id => { T.posts.delete('ShoKudaNik/' + id); const h = T.HIST['ShoKudaNik/' + id]; if (h) h.del = clock.t; T.histTouch(); T.refreshEvents(); };
   T.go = m => { clock.t += m * MIN; T.refreshEvents(); };
   T.get = async url => { const out = { code: 200, body: '' }; await new Promise(ok => { const res = { headersSent: false, writeHead(c) { out.code = c; return res; }, setHeader() { }, write() { }, end(b) { out.body = String(b ?? ''); ok(); } }; T.HANDLE({ url, method: 'GET', headers: {}, on() { }, socket: {} }, res); }); return out; };
   T.ev = async () => JSON.parse((await T.get('/api/events')).body); T.json = async u => JSON.parse((await T.get(u)).body);

@@ -4,6 +4,7 @@
 // (заголовок, час, місце, кінець) і питає: чи кожна загроза каналу є на карті окремою ціллю, чи жодна не стоїть і не летить
 // неможливо швидко, чи назва на карті та сама, що в каналі. Нічого не змінює сам: повертає список розбіжностей.
 // Рух рахує код самої сторінки (public/index.html), тож помилку в ньому теж видно.
+const NYT = require('./nytky');
 const vm = require('vm');
 const MIN = 60000, R = Math.PI / 180;
 const km = (a, b) => 6371 * Math.hypot((b.lon - a.lon) * R * Math.cos((a.lat + b.lat) / 2 * R), (b.lat - a.lat) * R);
@@ -130,9 +131,6 @@ function create(o = {}) {
   }
   return { check, motion: !!mot };
 }
-// новий допис продовжує старий: усі рядки старого на місці; у довшому канал інколи виправляє хвилину (±2 хв), та лише в одному рядку
-const mins = k => +k.slice(0, 2) * 60 + +k.slice(3, 5);
-const goesOn = (a, b) => { if (within(a, b)) return true; if (a.size < 2) return false; let ex = 0; for (const x of a) { if (b.has(x)) { ex++; continue; } const n = x.slice(6), t = mins(x); let ok = false; for (const y of b) if (y.slice(6) === n && Math.abs((mins(y) - t + 2160) % 1440 - 720) <= 2) { ok = true; break; } if (!ok) return false; } return ex > 0 && ex >= a.size - 1; };
 // ---------- Окремі цілі каналу: яка з них якому допису належить ----------
 // Основний канал тримає для кожної цілі один допис: оновлюючи, пише новий з усіма старими рядками, а попередній видаляє.
 // Тому два дописи, що обидва стоять, — дві різні цілі, і зливати їх в одну не можна ніколи. Дзеркала пишуть той самий текст.
@@ -141,13 +139,14 @@ function threads(posts, now, main, hist) {
   const L = [], of = new Map(), by = {}, has = new Set(posts.map(p => p[0]));
   for (const [key, p] of posts) { const r = read(p.text); if (!r.type || !r.rows.length) continue; const [ch, id] = key.split('/'); const x = { key, ch, id: +id || 0, r, seen: p.seen || p.t || 0, t: p.t, txt: low(p.text) }; L.push(x); by[ch] = (by[ch] || 0) + 1; }
   const m = main || Object.keys(by).sort((a, b) => by[b] - by[a])[0]; if (!m) return { of, live: new Map(), main: null };
-  const M = L.filter(x => x.ch === m).sort((a, b) => a.id - b.id), gone = new Set();
-  for (let j = 0; j < M.length; j++) { const b = M[j]; let best = null;   // чий це новіший допис: найбільше спільних рядків, з рівних — останній
-    for (let i = j - 1; i >= 0 && i > j - 60; i--) { const a = M[i]; if (gone.has(a.key) || a.r.type !== b.r.type || a.r.ended || now - Math.max(a.seen, b.seen) >= GRACE || !goesOn(a.r.core, b.r.core)) continue; if (!best || a.r.core.size > best.r.core.size) best = a; }
-    // той самий новий допис уже продовжує інший, видалений — отже той, що стоїть, лишається окремою ціллю
-    if (best && hist) for (let id = b.id - 1; id > b.id - 60; id--) { const k = m + '/' + id, h = has.has(k) ? null : hist[k]; if (!h || !h.text) continue; const r = read(h.text); if (r.type === b.r.type && !r.ended && r.core.size >= best.r.core.size && goesOn(r.core, b.r.core)) { best = null; break; } }
-    if (best) { gone.add(best.key); b.prev = best; } }
-  const root = x => { while (x.prev) x = x.prev; return x.key; }; for (const x of M) of.set(x.key, root(x));
+  const M = L.filter(x => x.ch === m).sort((a, b) => a.id - b.id), gone = new Set(), st = new Map(M.map(x => [x.id, x]));
+  // чий це новіший допис — вирішує nytky.js; до нього входять і щойно прибрані дописи з журналу: інакше допис, що стоїть, здавався б
+  // продовженням, хоч новий уже продовжив інший, прибраний (25.12: дві FPV «23:17 Іллінка / 23:12 Марганецька МТГ»)
+  const N = M.map(x => ({ id: x.id, t: x.t || x.seen, seen: x.seen, type: x.r.type, core: x.r.core, n: x.r.rows.filter(q => q.kind !== 'end').length, ended: x.r.ended, stands: true }));
+  if (hist && M.length) { const lo = M[0].t || 0; for (const k in hist) { if (!k.startsWith(m + '/') || has.has(k)) continue; const h = hist[k]; if (!h || !h.text || h.t < now - 3 * 3600e3) continue; const r = read(h.text); if (!r.type || !r.core.size) continue;
+    N.push({ id: +k.split('/')[1], t: h.t, seen: h.at || h.t, type: r.type, core: r.core, n: r.rows.filter(q => q.kind !== 'end').length, ended: r.ended, del: h.del || h.gone || 0, stands: false }); } }
+  const prev = NYT.link(N, now); for (const a of prev.values()) { const x = st.get(a); if (x) gone.add(x.key); }
+  const top = id => { while (prev.has(id)) id = prev.get(id); return m + '/' + id; }, root = x => top(x.id); for (const x of M) of.set(x.key, root(x));
   const same = (a, b) => a.r.type === b.r.type && (within(a.r.core, b.r.core) || within(b.r.core, a.r.core));
   for (const x of L) { if (x.ch === m) continue; let c = M.filter(y => y.txt === x.txt && Math.abs(y.t - x.t) < 120000); if (!c.length) c = M.filter(y => same(x, y) && Math.abs(y.t - x.t) < 30 * MIN);
     const k = [...new Set(c.map(root))]; if (k.length === 1) of.set(x.key, k[0]); }
