@@ -53,8 +53,8 @@ function motion(html, now) {
   const AREAS = {};
   const clock = { t: now }; class D extends Date { constructor(...x) { if (x.length) super(...x); else super(clock.t); } static now() { return clock.t; } }
   const ctx = vm.createContext({ Math, console: { log() { }, warn() { }, error() { } }, Date: D, REPLAY: false, P: { est: true }, FRONTD: null, reduce: false, shortPl: s => s, predict: () => null, AREAS });
-  vm.runInContext(cut('const PRED={', '}};', '}};\n') + cut('const R=Math.PI/180,km=', 'const fmtKm') + cut('const llp=', 'function animateMove') + fn('inArea') + fn('areaNear') + cut('const EST=new Map()', 'function motStart(e)') + cut('function speedOf(e)', 'function stateOf(e)') + ';this.__m=e=>{TRK.clear();const g=motOf(e);return g&&{end:g.path?g.cmax:null,src:g.src,leg:(g.legMs||0)+(g.arr&&g.arr>Date.now()?g.arr-Date.now():0),at:t=>{const m=motPos(g,t);return{lat:m.p.lat,lon:m.p.lon,disp:m.disp||0}}}}', ctx);
-  return { clock, of: e => ctx.__m(e), areas: a => { for (const k in a) AREAS[k] = a[k]; } };
+  vm.runInContext(cut('const PRED={', '}};', '}};\n') + cut('const R=Math.PI/180,km=', 'const fmtKm') + cut('const llp=', 'function animateMove') + fn('inArea') + fn('areaNear') + cut('const genPl=', '\n', ';\n') + cut('const EST=new Map()', 'function motStart(e)') + cut('function speedOf(e)', 'function stateOf(e)') + ';this.__m=e=>{TRK.clear();const g=motOf(e);return g&&{end:g.path?g.cmax:null,src:g.src,leg:(g.legMs||0)+(g.arr&&g.arr>Date.now()?g.arr-Date.now():0),at:t=>{const m=motPos(g,t);return{lat:m.p.lat,lon:m.p.lon,disp:m.disp||0}}}}', ctx);
+  return { clock, has: n => vm.runInContext('typeof ' + n, ctx) !== 'undefined', of: e => ctx.__m(e), areas: a => { for (const k in a) AREAS[k] = a[k]; } };
 }
 const VLIM = { drone: 200, fpv: 125, mavic: 80, molniya: 160, lancet: 150, other: 220 };   // км/год: шахед до ~180, FPV до 100–120 (зі слів власника карти)
 const LIFE = { arty: 30, fpv: 20, mavic: 45, molniya: 40, lancet: 40, uav: 60, drone: 90, missile: 15, kab: 15 };
@@ -129,7 +129,7 @@ function create(o = {}) {
     for (const n of s.names || []) if (ENDW.test(n) || DIRECT.test(n)) add('status', 2, null, 'слово про стан рахується місцем: ' + n, { name: n });
     return out;
   }
-  return { check, motion: !!mot };
+  return { check, motion: !!mot, mot };
 }
 // ---------- Окремі цілі каналу: яка з них якому допису належить ----------
 // Основний канал тримає для кожної цілі один допис: оновлюючи, пише новий з усіма старими рядками, а попередній видаляє.

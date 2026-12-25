@@ -67,6 +67,21 @@ test('перший рядок лише з громадою чи «Нікопол
     assert.strictEqual(act(T).length, 1, x); assert.ok(k.runs >= 1); assert.ok(!k.log.some(q => q.code === 'stoit'), x + ': ' + JSON.stringify(k.log)); }
 });
 
+test('усе, що потрібно коду руху зі сторінки, у перевіряльника є (26.12: «значок не рухається: genPl is not defined» на живій карті)', () => {
+  const html = require('fs').readFileSync(require('path').join(__dirname, '..', 'public', 'index.html'), 'utf8'), top = new Set();
+  for (const m of html.matchAll(/^(?:async )?(?:function|const|let|var)\s+([\w$]+)/gm)) top.add(m[1]);
+  const body = n => { const i = html.indexOf('function ' + n + '('); assert.ok(i >= 0, n); let d = 0; for (let k = html.indexOf('{', html.indexOf(')', i)); k < html.length; k++) { if (html[k] === '{') d++; else if (html[k] === '}' && !--d) return html.slice(i, k + 1); } };
+  const bare = s => s.replace(/\/\/[^\n]*/g, '').replace(/'(?:[^'\\\n]|\\.)*'/g, "''"), seen = new Set(), STUB = ['predict', 'shortPl'], go = n => { if (seen.has(n) || STUB.includes(n)) return; seen.add(n); if (!html.includes('function ' + n + '(')) return; const b = bare(body(n)), own = new Set([...(b.match(/^function [\w$]+\(([^)]*)\)/) || ['', ''])[1].split(',').map(x => x.trim().split('=')[0]), ...[...b.matchAll(/(?:\(([\w$, ]*)\)|([\w$]+))=>/g)].flatMap(m => (m[1] ?? m[2]).split(',').map(x => x.trim())), ...[...b.matchAll(/(?:let|const|var|,)\s*([\w$]+)\s*=/g)].map(m => m[1])]);
+    for (const m of b.matchAll(/(?<![.\w$])([A-Za-z_$][\w$]*)(?!\s*:(?!:))/g)) if (m[1] !== '$' && top.has(m[1]) && !own.has(m[1])) { assert.ok(C.mot.has(m[1]), n + ' на сторінці бере ' + m[1] + ', а перевіряльник його не має'); go(m[1]); } };
+  go('motOf'); go('motPos'); assert.ok(seen.size > 15 && seen.has('genPl') && seen.has('areaNear'), [...seen].join());
+});
+test('громади з межами й нашим берегом: перший рядок, посеред маршруту, шахед — жодного «не рухається»', () => {
+  const AR = {}; for (const [k, a, b] of [['Марганецька МТГ', 34.55, 34.75], ['Нікопольська МТГ', 34.3, 34.5], ['Червоногригорівська СТГ', 34.45, 34.6]]) AR[k] = [[[47.6, a], [47.6, b], [47.75, b], [47.75, a], [47.6, a]]];
+  C.mot.areas(AR); C.mot.clock.t = K(15, 33);
+  for (const type of ['fpv', 'drone']) for (const [lab, area] of [['Марганецька МТГ — від ЛБЗ', 'Марганецька МТГ'], ['Нікополь — від ЛБЗ', ''], ['Червоногригорівська СТГ — над водосховищем', 'Червоногригорівська СТГ']]) for (const sh of [null, { lat: 47.58, lon: 34.6 }]) {
+    const p = { ...Q(lab, 47.54, 34.6, 15, 31, 'водосховище'), area, ...(sh ? { shore: sh } : {}) }, g = C.mot.of(E(type, [p], ['ShoKudaNik/1'])); assert.ok(g, lab); const a = g.at(K(15, 33)), b = g.at(K(15, 34)); assert.ok(Math.hypot(a.lat - b.lat, a.lon - b.lon) > 1e-4, type + ' ' + lab + ' стоїть'); }
+});
+
 test('дві FPV в одній цілі (№101, пости 220832 і 220833)', () => {
   const posts = [P(220832, 15, 25, '🔴 Загроза FPV\n🔺 15:25 Марганецька МТГ'), P(220833, 15, 30, '🔴 Загроза FPV\n🔺 15:30 Марганецька МТГ')];
   const e = E('fpv', [Q('Марганецька МТГ', 47.55, 34.65, 15, 25, 'громада')], ['ShoKudaNik/220832', 'ShoKudaNik/220833']);
