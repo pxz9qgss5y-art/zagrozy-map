@@ -1396,11 +1396,19 @@ function motOf(e){if(REPLAY||!P.est||!e||(e.scatter&&e.type==='arty')||e.nopos||
  // Якщо мережа не впевнена або даних замало — курсу немає: коротка інерція за останніми точками, без кружляння.
  let NNT=ty==='drone'||ty==='fpv',nn=e.course&&(e.course.src==='admin'||NNT&&(e.course.src==='nn'||e.course.src==='place'||e.course.src==='toward'||e.course.src==='wave'||e.course.src==='kin'))&&Array.isArray(e.course.path)&&e.course.path.length>1?e.course:null;let path=null;
  if(last.hto)nn=null;   // курс мережі рахувався від центру громади, а ціль ще летить у її бік — не беремо
+ // Перший рядок — лише громада («🔺 21:36 Марганецька МТГ»): ціль стартує від ЛБЗ навпроти й летить до найближчої точки межі цієї громади
+ // (на 300 м усередину), там кружляє, поки канал не назве місце (25.12, за словом власника). Курс мережі лишаємо, лише якщо він веде в цю саму громаду.
+ let edge=null;const snm=String(last.label||'').replace(/ — (від ЛБЗ|над водосховищем)$/,''),sk=n===1&&snm!==String(last.label||'')?(AREAS[last.area]?last.area:AREAS[snm]?snm:snm==='Нікополь'&&AREAS['Нікопольська МТГ']?'Нікопольська МТГ':null):null;
+ if(sk){const ar=AREAS[sk];
+  if(ar&&ar.length&&!inArea(P_,ar)){const b=areaNear(P_,ar);if(b&&b.d>.4){const q=dest(P_,bearing(P_,b),b.d+.3);
+   const endIn=nn&&nn.path&&nn.path.length>1&&inArea({lat:nn.path[nn.path.length-1][0],lon:nn.path[nn.path.length-1][1]},ar);
+   if(!endIn){nn=null;edge=[[P_.lat,P_.lon],[q.lat,q.lon]]}}}}
  if(NNT&&!nn&&ty==='fpv')ch=null;   // FPV без курсу від мережі стоїть у точці з каналу: на журналі карти інерція «тим самим курсом» відводила значок далі від наступного місця частіше, ніж ближче (62 проти 29)
- let alt=null;if(nn){path=[[P_.lat,P_.lon]].concat(nn.path.slice(1).map(q=>[q[0]+of.la,q[1]+of.lo]));ch=bearing(P_,llp(path[1]));cmax=lenLL(path);
+ let alt=null;if(edge){path=edge;ch=bearing(P_,llp(path[1]));cmax=lenLL(path)}
+ if(nn){path=[[P_.lat,P_.lon]].concat(nn.path.slice(1).map(q=>[q[0]+of.la,q[1]+of.lo]));ch=bearing(P_,llp(path[1]));cmax=lenLL(path);
   if(nn.alt&&Array.isArray(nn.alt.path)&&nn.alt.path.length>1)alt={path:[[P_.lat,P_.lon]].concat(nn.alt.path.slice(1).map(q=>[q[0]+of.la,q[1]+of.lo])),conf:nn.alt.conf}}   // друга можлива траєкторія
  TRK.set(e.id,Object.assign(k||{},{t0:last.t,S,ts,live},typeof intro!=='undefined'&&intro?{intro}:{}));const IN=(TRK.get(e.id)||{}).intro;
- return{S,P:P_,ts,legMs,arr:live?arr:ts+legMs,legB,ch,cmax,A:S?d:0,head:ch,v:VCO[ty]?Math.min(v,VCO[ty]):v,t0:last.t,moving:ch!=null,lab:shortPl(last.label),pr,exp:e.exp||0,intro:IN&&now-IN.at<INTRO_MS?IN:null,loit:LOIT[ty]??LOIT.other,path,alt,conf:nn&&!nn.approx?nn.conf:null,src:nn?nn.src:null,approx:!!(nn&&nn.approx)}}
+ return{S,P:P_,ts,legMs,arr:live?arr:ts+legMs,legB,ch,cmax,A:S?d:0,head:ch,v:VCO[ty]?Math.min(v,VCO[ty]):v,t0:last.t,moving:ch!=null,lab:shortPl(last.label),pr,exp:e.exp||0,intro:IN&&now-IN.at<INTRO_MS?IN:null,loit:LOIT[ty]??LOIT.other,path,alt,conf:nn&&!nn.approx?nn.conf:null,src:edge?'hrom':nn?nn.src:null,hn:edge?String(last.label).replace(/ — .*$/,'').replace(/ська (СТГ|МТГ|ТГ)$/,'ської $1').replace(/^Нікополь$/,'Нікополя'):null,approx:!!(nn&&nn.approx)}}
 // де ціль «насправді» в момент t: до прибуття — у названій точці, після — за інерцією (час — від прибуття за часом каналу)
 function motQ(g,t){const tc=Math.max(0,t-(g.S?g.arr:g.ts))/3600e3;let p=g.P,s=0,b=g.ch,te=0,lo=false;   // te — коли скінчився прямий відрізок, год
  if(g.path){const L=g.cmax;s=Math.min(L,g.v*tc);if(s>.005){const q=alongLL(g.path,s/L);p={lat:q.lat,lon:q.lon};b=q.b}te=L/g.v}   // попередній курс — рівно, без гальмування
@@ -1437,7 +1445,7 @@ function estLoop(t){if(!EST.size||document.hidden){estOn=false;return}
   const el=tr&&tr.mk&&tr.mk.getElement&&tr.mk.getElement();
   if(el){if(el.classList.contains('coast')!==!!m.coast)el.classList.toggle('coast',!!m.coast)
    if(g.src==='transit'){const gone=m.disp>=g.cmax-.01;if(el.classList.contains('tgone')!==gone)el.classList.toggle('tgone',gone);if(el.classList.contains('tghost')!==!!g.ended)el.classList.toggle('tghost',!!g.ended)}   // на межі міста зникає; після відбою — напівпрозорий
-   if(m.coast){if(!g._lb||!g._lb.isConnected)g._lb=el.querySelector('.lab,.agep');const pk=g.src==='transit'?(g.ended?'Орієнтовно · на '+g.tr+' · загрозу знято':'Транзит на '+g.tr+' · за каналом'):m.loit&&!(g.path&&m.disp<g.cmax-.01)?'Орієнтовно · кружляє':!g.src||g.approx?'Орієнтовно':'Попередній курс'+(g.src==='toward'?' · за каналом':g.src==='admin'?' · вказано вручну':g.conf!=null?' · '+Math.round(g.conf*100)+'%':'');if(g._lb&&g._lb.dataset.pk!==pk)g._lb.dataset.pk=pk}   // відсоток — у скількох таких прогнозах напрямок справджувався
+   if(m.coast){if(!g._lb||!g._lb.isConnected)g._lb=el.querySelector('.lab,.agep');const pk=g.src==='transit'?(g.ended?'Орієнтовно · на '+g.tr+' · загрозу знято':'Транзит на '+g.tr+' · за каналом'):m.loit&&!(g.path&&m.disp<g.cmax-.01)?'Орієнтовно · кружляє':g.src==='hrom'?'Орієнтовно · у бік '+g.hn:!g.src||g.approx?'Орієнтовно':'Попередній курс'+(g.src==='toward'?' · за каналом':g.src==='admin'?' · вказано вручну':g.conf!=null?' · '+Math.round(g.conf*100)+'%':'');if(g._lb&&g._lb.dataset.pk!==pk)g._lb.dataset.pk=pk}   // відсоток — у скількох таких прогнозах напрямок справджувався
    if(g._el!==el){g._el=el;g._co=undefined;g._a=el.querySelector('.agep,.lage');g._ra=el.querySelector('.rim .ra');g._rv=''}   // елементи шукаємо раз, а не 20 разів на секунду
    const a=g._a;if(a){const tx=(a.classList.contains('lage')?' · ':'')+(age<8?'щойно':Math.floor(age/60)+':'+String(Math.floor(age%60)).padStart(2,'0')+' тому');if(a.textContent!==tx)a.textContent=tx}
    const ra=g._ra;if(ra&&g.exp>g.t0){const f=Math.max(0,Math.min(1,(g.exp-now)/(g.exp-g.t0))),C=135.1,v=(C*f).toFixed(1)+' 136';if(v!==g._rv){g._rv=v;ra.setAttribute('stroke-dasharray',v)}}}
@@ -2035,7 +2043,7 @@ function hromTo(e){const n=(e.pts||[]).length,last=n&&e.pts[n-1];if(n<2||!last||
  const key=e.id+'|'+last.t;if(HTO.has(key))return HTO.get(key);
  let prev=null;for(let i=n-2;i>=0;i--)if(km(e.pts[i],last)>.3){prev=e.pts[i];break}if(!prev)return null;
  let from=prev;try{const k=typeof TRK!=='undefined'&&TRK.get(e.id);if(k&&k.D&&Date.now()-k.at<5*60000)from=k.D}catch{}
- const ar=AREAS[last.area||last.hr];let q=null;
+ const ar=AREAS[last.area||last.hr]||AREAS[String(last.label)];let q=null;
  if(ar&&ar.length){if(inArea(from,ar))q={lat:from.lat,lon:from.lon,in:1};else{const b=areaNear(from,ar);if(b){const g=km(from,b);q=g>.4?dest(from,bearing(from,b),g+.3):{lat:b.lat,lon:b.lon}}}}   // 300 м за межу — уже над громадою
  if(!q){if(km(prev,last)<4)return null;const aim=last.aim&&isFinite(last.aim.lat)?last.aim:last,d=km(from,aim),stop=aim===last?3:1.2;if(d<.3)return null;
   const z=dest(from,bearing(from,aim),d>stop+.5?d-stop:d*.5);q={lat:z.lat,lon:z.lon}}
