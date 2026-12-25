@@ -208,7 +208,7 @@ function create(o = {}) {
   // те, що отримує кожна карта: написи, вигляд, оголошення, рівень, позначки
   function view(t = now()) {
     if (!pub) { const U = S.s.ui, types = {}, tx = {}, def = {}; for (const [k, v] of Object.entries(U)) { if (k.startsWith('type.')) { const { off, ...z } = v; if (Object.keys(z).length) types[k.slice(5)] = z; } else if (k.startsWith('text.')) tx[k.slice(5)] = v; else if (k.startsWith('def.')) def[k.slice(4)] = v; }
-      const obj = Object.entries(S.s.obj).map(([id, x]) => ({ id, ...x })); pub = { types, tx, def, title: U.title || '', center: U.center || null, ogol: U.ogol || null, riven: U.riven || null, rz: U.rz || null, online: U.online !== false, fb: U.fb !== false, obj }; }
+      const obj = Object.entries(S.s.obj).map(([id, x]) => ({ id, ...x })); pub = { types, tx, def, title: U.title || '', center: U.center || null, ogol: U.ogol || null, riven: U.riven || null, rz: U.rz || null, online: U.online !== false, fb: U.fb !== false, ...(U.pid ? { pid: U.pid } : {}), obj }; }
     const live = x => x && (!x.till || t < x.till), r = { ...pub, ...(o.extra ? o.extra() : {}), ogol: live(pub.ogol) ? pub.ogol : null, riven: live(pub.riven) ? pub.riven : null, obj: pub.obj.filter(x => live(x) && (!x.from || t >= x.from)) };
     const { known, auto, ...rv } = r.riven || {}; r.riven = r.riven ? rv : null; r.ver = require('crypto').createHash('sha1').update(JSON.stringify(r)).digest('hex').slice(0, 10); return r;
   }

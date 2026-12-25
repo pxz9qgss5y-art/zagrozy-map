@@ -38,10 +38,11 @@ const lvl=window.drawLevel;window.drawLevel=function(){lvl();const r=V&&V.riven;
  el.className='glass l'+r.lv;q('#lvlI').innerHTML=r.lv===1?I.shield:r.lv===2?I.warn:I.alarm;q('#lvlT').textContent=r.t;if(r.d)q('#lvlD').textContent=r.d};
 
 function rizdvo(z){const h=document.documentElement,on=z?z.on&&(!z.till||now()<z.till):now()<Date.parse('2027-01-08T00:00:00+02:00'),l=q('link[href="rizdvo.css"]');if(on===h.classList.contains('rz')&&!!l===on)return;h.classList.toggle('rz',on);if(on&&!l){const n=document.createElement('link');n.rel='stylesheet';n.href='rizdvo.css';document.head.append(n)}else if(!on&&l)l.remove()}
+function pid(p){document.body.classList.toggle('pvNoPid',!!p.off);window.PIDU=p.url||'';document.querySelectorAll('a.pidGo').forEach(a=>a.href=pidUrl())}
 let tSig='{}';function types(o){const s=JSON.stringify(o||{});if(s===tSig)return;tSig=s;for(const k in T0)if(T[k])Object.assign(T[k],T0[k],o&&o[k]?{...(o[k].n?{n:o[k].n}:{}),...(o[k].c?{c:o[k].c}:{})}:{});try{chips();drawAll(true)}catch{}}
 let ttl0=null;function title(t){if(cfg.title&&ttl0===null)ttl0=cfg.title;if(!t&&ttl0===null)return;const n=t||ttl0;if(cfg.title===n)return;cfg.title=n;q('#ttl').textContent=n;document.title=(/^🔇 /.test(document.title)?'🔇 ':'')+n+' — загрози'}
 
-let was=V?{}:{ver:''};function apply(v){const p=was;V=v;ver=v.ver;was=v;types(v.types);texts(v.tx);ogol(v.ogol);objs(v.obj);document.body.classList.toggle('pvNoFb',v.fb===false);rizdvo(v.rz);if(p.ver!==undefined){title(v.title);
+let was=V?{}:{ver:''};function apply(v){const p=was;V=v;ver=v.ver;was=v;types(v.types);texts(v.tx);ogol(v.ogol);objs(v.obj);document.body.classList.toggle('pvNoFb',v.fb===false);pid(v.pid||{});rizdvo(v.rz);if(p.ver!==undefined){title(v.title);
   if((p.vf||'')!==(v.vf||''))fetch('api/front').then(r=>r.json()).then(f=>{FRONT=f&&f.lines&&f.lines.length?f:null;FRONTD=FRONT||FRONTD;drawFront()}).catch(()=>{});
   if((p.vu||'')!==(v.vu||'')&&(P.ukr||UKR))ukrLoad();if((p.vm||'')!==(v.vm||''))loadPlaces()}
  try{drawLevel()}catch{}dispatchEvent(new Event('pravky'))}

@@ -621,6 +621,10 @@ a.lnk{color:#aab6ff;text-decoration:none}
 .fbm button.on{border-color:#6d7bff;background:rgba(109,123,255,.28)}.fbq{display:none;font-size:15px}#fb.ask .fbm{display:flex}#fb.ask .fbq{display:block}#fb.ask .fbk{display:none}#fb.ask #fbT{min-height:84px}
 .fbx small{color:var(--mu);font-size:11.5px;text-align:center}
 .fbb{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:12px;margin:6px 0 4px;border-radius:16px;border:1px dashed var(--line2);color:#aab6ff;font-weight:650;font-size:14px}
+/* Підтримка проекту: розділ у «Ще» одразу після інструментів */
+.pid{padding:12px 14px 14px}.pid p{margin:0 0 12px;font-size:14px;line-height:1.45;color:#cfd2e0}
+.pidGo{display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:8px 14px;border-radius:14px;background:#5a67e6;color:#fff;font-weight:750;font-size:15px;text-decoration:none}
+body.pvNoPid .pidW{display:none}
 .pcard{position:relative;margin:2px 12px 8px;padding:11px 44px 11px 13px;border-radius:16px;background:rgba(125,92,255,.12);border:1px solid rgba(125,92,255,.35);font-size:13px;color:#cfd2e0;line-height:1.4}
 .pcard b{color:#fff}.pcard>b:first-child{display:block;font-size:14px;margin-bottom:2px}
 .pcard .pcOn{display:block;margin-top:8px;padding:8px 12px;border-radius:11px;background:#7d5cff;color:#fff;font-weight:700;font-size:13.5px}
@@ -1586,6 +1590,9 @@ let listHtml='',listTab='';
 function setList(list,h){if(h===listHtml&&P.tab===listTab)return false;list.classList.toggle('calm',P.tab===listTab&&listHtml!=='');listHtml=h;listTab=P.tab;list.innerHTML=h;return true}
 const FBB='<button class="fbb fbOpen">💬 Бета-тест: залишити відгук чи пропозицію</button>';
 function bindFb(){document.querySelectorAll('.fbOpen').forEach(b=>b.onclick=()=>openFb())}
+// Банка на підтримку проекту. Посилання й саму кнопку власник може змінити в адмін-панелі («Вигляд і написи»); на карті лише посилання, без номера картки
+const PID_URL='https://send.monobank.ua/jar/2TJ469PLK2',pidUrl=()=>window.PIDU||PID_URL;
+const pidHtml=()=>`<div class="pidW"><div class="sec">На підтримку проекту</div><div class="grp pid"><p>На підтримку проекту, оплату всіх серверних мереж та подальший розвиток проекту</p><a class="pidGo" href="${esc(pidUrl())}" target="_blank" rel="noopener"><svg class="i" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 7.5 2.8C19.5 15.4 12 20 12 20z"/></svg>Підтримати проект</a></div></div>`;
 let fbKind='idea',fbMark=0;
 const fbMarkSet=m=>{fbMark=m;document.querySelectorAll('#fb .fbm button').forEach(b=>{const on=+b.dataset.m===m;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)})};
 // ask===true — коротка форма прохання «Як вам карта?» (оцінка, слова необов'язкові); інакше — звичайний відгук
@@ -1786,6 +1793,7 @@ function drawSettings(){
  const tg=(k,label,hint,col,ic,cls)=>`<div class="row">${ic?`<span class="ri" style="--rc:${col}">${ic}</span>`:''}<span>${label}${hint?'<br><small>'+hint+'</small>':''}</span><button class="sw${cls?' '+cls:''}${P[k]?' on':''}" data-k="${k}" aria-label="${label}"></button></div>`;
  const ic=p=>`<svg class="i" viewBox="0 0 24 24">${p}</svg>`;
  $('#set').innerHTML=`<div class="sec">Інструменти</div><div class="acts"><button id="aTl">⏱ Таймлайн 72 год</button><button id="aSum">📊 Підсумок ночі</button><button id="aSh">🛡 Укриття поруч</button><button id="aTv">📺 Режим ТВ</button><button id="aHelp">❓ Як читати карту</button><button id="aQR">🔳 QR-код карти</button><button id="aElder">🧓 Простий режим</button><button id="aNews">✨ Що нового</button><button id="aSnap">📸 Знімок карти</button><button id="aCal">📅 Календар активності</button></div>
+ ${pidHtml()}
  <div class="sec">Зручність</div><div class="grp">${tg('hc','Висока контрастність','товсті й яскраві підписи','#ffffff',ic('<circle cx="12" cy="12" r="8"/><path d="M12 4v16"/>'))}${tg('bigui','Великий інтерфейс','більші кнопки й значки','#4fb3ff',ic('<path d="M4 20l6-16 6 16M6.5 14h7"/>'))}${tg('eco','Економ-режим','без анімацій і комет — береже батарею','#3ddc84',ic('<rect x="3" y="7" width="16" height="10" rx="2"/><path d="M21 11v2"/>'))}
  <div class="row"><span>Розмір підписів</span><div class="seg" id="labSeg">${[['s','Малі'],['m','Звичайні'],['l','Великі']].map(([k,n])=>`<button data-l="${k}" class="${(P.labSize||'m')===k?'on':''}">${n}</button>`).join('')}</div></div></div>
  <div id="srcG">${srcHtml(window.__st&&window.__st.chStat)}</div>
