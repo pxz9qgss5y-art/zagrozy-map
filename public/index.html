@@ -2020,13 +2020,13 @@ function fxDiff(snap,arr){if(!snap.size||document.hidden)return;const by=new Map
 // Канал назвав лише громаду («🔺 22:21 Червоногр. СТГ»): ціль ще летить у її бік і не стоїть над селом. Від попередньої точки — до точки
 // громади з таблиці (сервер дає її в aim), не долітаючи 1,2 км; без точки в таблиці — до центру громади, не долітаючи 3 км. Далі кружляє там (25.12).
 // Центр громади лишається в p.c: від нього — сповіщення «поруч із вами» й відстань до вас, як і раніше.
-function hromTo(e){const n=(e.pts||[]).length,last=n&&e.pts[n-1];if(n<2||!last||last.acc!=='громада'||last.hto||e.scatter||e.type==='arty'||e.nopos)return null;
- let prev=null;for(let i=n-2;i>=0;i--)if(km(e.pts[i],last)>.3){prev=e.pts[i];break}if(!prev)return null;
+function hromTo(e){const n=(e.pts||[]).length,last=n&&e.pts[n-1];if(n<2||!last||!(last.acc==='громада'||last.acc==='місто'&&last.aim)||last.hto||e.scatter||e.type==='arty'||e.nopos)return null;
+ let prev=null;for(let i=n-2;i>=0;i--)if(km(e.pts[i],last)>.3){prev=e.pts[i];break}if(!prev||km(prev,last)<4)return null;   // уже в громаді (місце в ній) — не відводимо назад до води
  const aim=last.aim&&isFinite(last.aim.lat)?last.aim:last,d=km(prev,aim),stop=aim===last?3:1.2;if(d<.3)return null;
  const q=dest(prev,bearing(prev,aim),d>stop+.5?d-stop:d*.5);return{lat:q.lat,lon:q.lon}}
 const nearOf=p=>p&&p.c?p.c:p;
 function apply(arr){for(const e of arr){for(const p of e.pts||[])p.label=nice(p.label);for(const p of e.doubt||[])p.label=nice(p.label);
-  try{const h=hromTo(e);if(h){const L0=e.pts[e.pts.length-1];L0.c={lat:L0.lat,lon:L0.lon};L0.lat=h.lat;L0.lon=h.lon;L0.hto=1;L0.label='у бік '+String(L0.label).replace(/ська (СТГ|МТГ|ТГ)$/,'ської $1')}}catch{}}if(REPLAY){liveData=arr;lastOk=Date.now();try{alerts(arr,true)}catch{}return}const fxS=fxSnap();data=arr;lastOk=Date.now();
+  try{const h=hromTo(e);if(h){const L0=e.pts[e.pts.length-1];L0.c={lat:L0.lat,lon:L0.lon};L0.lat=h.lat;L0.lon=h.lon;L0.hto=1;L0.label='у бік '+String(L0.label).replace(/ська (СТГ|МТГ|ТГ)$/,'ської $1').replace(/^Нікополь$/,'Нікополя')}}catch{}}if(REPLAY){liveData=arr;lastOk=Date.now();try{alerts(arr,true)}catch{}return}const fxS=fxSnap();data=arr;lastOk=Date.now();
  if(lastOk-cacheT>20000){cacheT=lastOk;ls.set('last',{t:lastOk,d:arr})}
  if(qcId)quickCard(qcId,true);hideSplash();if(!stale)banner('');alerts();drawAll();try{fxDiff(fxS,arr)}catch{}
  if(wantOpen&&data.find(x=>x.id===wantOpen)){const w=wantOpen;wantOpen=null;setTimeout(()=>openDetail(w),400)}

@@ -40,3 +40,19 @@ test('сторінка: сповіщення «поруч» і відстань 
   assert.ok(/L0\.label='у бік '\+/.test(html));
   assert.ok(/if\(last\.hto\)nn=null/.test(html));
 });
+
+test('голе «Нікополь» новим рядком — у бік Нікополя (точка з таблиці), а Марганець і Покров лишаються точними', () => {
+  const T = load(undefined, { exports: ['compile', 'parsePost'] });
+  T.compile({ admins: [], ...GZ, places: GZ.places.concat([{ name: 'Нікополь', n: ['Нікополь'], lat: 47.56921, lon: 34.39173, r: 5 }]) });
+  const r = T.parsePost('ShoKudaNik/221279', Date.UTC(2026, 11, 25, 16, 21, 30), '🔴 Загроза FPV\n🔺 18:21 Нікополь\n◻️ 18:16 Червоногр. СТГ');
+  const pts = r.tracks[0].pts, last = pts[pts.length - 1];
+  assert.ok(last.aim && Math.abs(last.aim.lat - 47.518824) < 1e-6, JSON.stringify(last));
+  const h = pageHromTo({ type: 'fpv', pts });
+  assert.ok(h && km(h, last) > 3, 'значок не в центрі міста');
+  const m = T.parsePost('ShoKudaNik/2', Date.UTC(2026, 11, 25, 16, 21, 30), '🔴 Загроза FPV\n🔺 18:21 Марганець\n◻️ 18:16 Червоногр. СТГ');
+  const lm = m.tracks[0].pts[m.tracks[0].pts.length - 1];
+  assert.ok(!lm.aim, 'Марганець — місце з таблиці, без «у бік»');
+  const s = T.parsePost('ShoKudaNik/3', Date.UTC(2026, 11, 25, 16, 21, 30), '🔴 Загроза FPV\n🔺 18:21 Нікополь');
+  assert.strictEqual(s.tracks[0].pts[0].acc, 'водосховище', 'перший рядок «Нікополь» — старт від ЛБЗ, як і був');
+  assert.ok(/replace\(\/\^Нікополь\$\/,'Нікополя'\)/.test(html));
+});

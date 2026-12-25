@@ -50,7 +50,7 @@ function read(text, ed = {}) {
     const no = why => bad.push({ row: i + 2, a: title || short, why });
     if (!title || !short) return no('немає назви'); if (!isFinite(la) || !isFinite(lo)) return no('немає точки');
     // точка громади з таблиці («Червоногр. СТГ») — куди ціль летить, поки канал називає лише громаду (не місце й не старт)
-    if (tidy(x[I.y]) === 'region') { if (!/^Транзит/i.test(short) && la >= BOX.s && la <= BOX.n && lo >= BOX.w && lo <= BOX.e) regions[HROM[short] || short] = { lat: +la.toFixed(6), lon: +lo.toFixed(6) }; return; }   // «Марганецька МТГ», «Нікополь», транзит — не місце, а громада чи напрямок: для них у карти свої правила (старт від ЛБЗ, курс до міста)
+    if (tidy(x[I.y]) === 'region') { if (!/^Транзит/i.test(short) && la >= BOX.s && la <= BOX.n && lo >= BOX.w && lo <= BOX.e) { const q = { lat: +la.toFixed(6), lon: +lo.toFixed(6) }; regions[HROM[short] || short] = q; regions[short] = q; } return; }   // «Марганецька МТГ», «Нікополь», транзит — не місце, а громада чи напрямок: для них у карти свої правила (старт від ЛБЗ, курс до міста)
     if (la < BOX.s || la > BOX.n || lo < BOX.w || lo > BOX.e) return no('точка не в нашому районі');
     const path = title.split(/, (?=\S)/), r = { id: +x[I.id] || 0, title, short, path, reg: path[0], hrom: HROM[path[0]] || path[0], lat: +la.toFixed(6), lon: +lo.toFixed(6) };
     push(r);
