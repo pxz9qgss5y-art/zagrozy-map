@@ -2,23 +2,15 @@
 
 ###### kadrA
 
-<img src="k2-A.svg">
-
-###### kadrB
-
-<img src="k2-B.svg">
+<img src="k3-A.svg">
 
 ###### kadrC
 
-<img src="k2-C.svg">
+<img src="k3-C.svg">
 
 ###### kadrD
 
-<img src="k2-D.svg">
-
-###### kadrE
-
-<img src="k2-E.svg">
+<img src="k3-D.svg">
 
 .
 
