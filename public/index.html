@@ -621,10 +621,13 @@ a.lnk{color:#aab6ff;text-decoration:none}
 .fbm button.on{border-color:#6d7bff;background:rgba(109,123,255,.28)}.fbq{display:none;font-size:15px}#fb.ask .fbm{display:flex}#fb.ask .fbq{display:block}#fb.ask .fbk{display:none}#fb.ask #fbT{min-height:84px}
 .fbx small{color:var(--mu);font-size:11.5px;text-align:center}
 .fbb{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:12px;margin:6px 0 4px;border-radius:16px;border:1px dashed var(--line2);color:#aab6ff;font-weight:650;font-size:14px}
-/* Підтримка проекту: розділ у «Ще» одразу після інструментів */
-.pid{padding:12px 14px 14px}.pid p{margin:0 0 12px;font-size:14px;line-height:1.45;color:#cfd2e0}
+/* Підтримка проекту: кнопка на першому екрані, у ряду під рівнем небезпеки, і розділ у «Ще».
+   У спокої — перша й яскрава; за УВАГИ стихає й стає після типів, які зараз у небі; за НЕБЕЗПЕКИ її немає */
+.pidCh{flex:none;display:flex;align-items:center;gap:6px;height:32px;padding:0 13px 0 10px;border-radius:16px;border:1px solid #7f8bf5;background:#5a67e6;color:#fff;font-size:13px;font-weight:700;white-space:nowrap}.pidCh .i{width:16px;height:16px}
+#lvl.l2~#chips .pidCh{background:rgba(28,33,66,.92);border-color:#5a67e6}#lvl.l3~#chips .pidCh{display:none}
+.pid{padding:12px 14px 14px}.pid p,.pidM p{margin:0 0 12px;font-size:14px;line-height:1.45;color:#cfd2e0}
 .pidGo{display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:8px 14px;border-radius:14px;background:#5a67e6;color:#fff;font-weight:750;font-size:15px;text-decoration:none}
-body.pvNoPid .pidW{display:none}
+body.pvNoPid :is(.pidW,.pidCh){display:none!important}
 .pcard{position:relative;margin:2px 12px 8px;padding:11px 44px 11px 13px;border-radius:16px;background:rgba(125,92,255,.12);border:1px solid rgba(125,92,255,.35);font-size:13px;color:#cfd2e0;line-height:1.4}
 .pcard b{color:#fff}.pcard>b:first-child{display:block;font-size:14px;margin-bottom:2px}
 .pcard .pcOn{display:block;margin-top:8px;padding:8px 12px;border-radius:11px;background:#7d5cff;color:#fff;font-weight:700;font-size:13.5px}
@@ -1496,7 +1499,7 @@ function drawLevel(){
  $('#lvlI').innerHTML=lv===1?I.shield:lv===2?I.warn:I.alarm;$('#lvlT').textContent=title;$('#lvlD').textContent=txt;
  const b=$('#lvlB');b.style.display=goT?'':'none';b.textContent=goT==='__all'?'Увімкнути':'Показати';
  b.onclick=()=>{if(goT==='__all'){for(const e of hiddenAct()){P.on[e.type]=true;delete P.hidden[e.id]}save();if(hiddenAct().length){msgT('Решту загроз приховують фільтри (канали, громади, радіус…) — їх можна вимкнути тут');try{go('lay');drawLayers()}catch{}}document.querySelectorAll('.chip').forEach(c=>c.classList.toggle('off',P.on[c.dataset.k]===false));drawAll(true);pushSync()}else openDetail(goT)};
- if(lv===3&&!was.includes('l3')){const f=$('#flash');f.classList.add('on');setTimeout(()=>f.classList.remove('on'),900)}
+ if(lv===3&&!was.includes('l3')){if($('#helpB .pidM'))$('#help').classList.remove('show');const f=$('#flash');f.classList.add('on');setTimeout(()=>f.classList.remove('on'),900)}
 }
 
 // ===================== Шторка =====================
@@ -1592,7 +1595,11 @@ const FBB='<button class="fbb fbOpen">💬 Бета-тест: залишити �
 function bindFb(){document.querySelectorAll('.fbOpen').forEach(b=>b.onclick=()=>openFb())}
 // Банка на підтримку проекту. Посилання й саму кнопку власник може змінити в адмін-панелі («Вигляд і написи»); на карті лише посилання, без номера картки
 const PID_URL='https://send.monobank.ua/jar/2TJ469PLK2',pidUrl=()=>window.PIDU||PID_URL;
-const pidHtml=()=>`<div class="pidW"><div class="sec">На підтримку проекту</div><div class="grp pid"><p>На підтримку проекту, оплату всіх серверних мереж та подальший розвиток проекту</p><a class="pidGo" href="${esc(pidUrl())}" target="_blank" rel="noopener"><svg class="i" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 7.5 2.8C19.5 15.4 12 20 12 20z"/></svg>Підтримати проект</a></div></div>`;
+const HEART='<svg class="i" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 7.5 2.8C19.5 15.4 12 20 12 20z"/></svg>';
+const pidTx=()=>`<p>На підтримку проекту, оплату всіх серверних мереж та подальший розвиток проекту</p><a class="pidGo" href="${esc(pidUrl())}" target="_blank" rel="noopener">${HEART}Підтримати проект</a>`;
+const pidHtml=()=>`<div class="pidW"><div class="sec">На підтримку проекту</div><div class="grp pid">${pidTx()}</div></div>`;
+// Кнопка на першому екрані спершу показує, на що збір; перейшли до Банки — вікно закривається, щоб після повернення одразу була карта
+function openPid(){$('#helpB').innerHTML=`<h3>На підтримку проекту</h3><div class="pidM">${pidTx()}</div>`;$('#helpB .pidGo').onclick=()=>setTimeout(()=>$('#help').classList.remove('show'),400);$('#help').classList.add('show')}
 let fbKind='idea',fbMark=0;
 const fbMarkSet=m=>{fbMark=m;document.querySelectorAll('#fb .fbm button').forEach(b=>{const on=+b.dataset.m===m;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)})};
 // ask===true — коротка форма прохання «Як вам карта?» (оцінка, слова необов'язкові); інакше — звичайний відгук
@@ -1889,7 +1896,8 @@ async function pushSync(s){try{s=s||await curSub();if(!s)return;
 
 // ===================== Фільтри =====================
 function chips(){
- $('#chips').innerHTML=Object.entries(T).filter(([k])=>k!=='other').map(([k,v])=>`<button class="chip glass${P.on[k]===false?' off':''}" data-k="${k}" style="--c:${v.c}"><span class="cc">${svgT(v)}</span>${v.n}<span class="cn num">0</span></button>`).join('');
+ $('#chips').innerHTML='<button class="pidCh">'+HEART+'Підтримати проект</button>'+Object.entries(T).filter(([k])=>k!=='other').map(([k,v])=>`<button class="chip glass${P.on[k]===false?' off':''}" data-k="${k}" style="--c:${v.c}"><span class="cc">${svgT(v)}</span>${v.n}<span class="cn num">0</span></button>`).join('');
+ $('#chips .pidCh').onclick=openPid;
  $('#chips').querySelectorAll('.chip').forEach(b=>b.onclick=()=>{const k=b.dataset.k;P.on[k]=P.on[k]===false;save();b.classList.toggle('off',P.on[k]===false);drawAll(true);pushSync()});
 }
 
