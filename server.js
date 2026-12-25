@@ -63,7 +63,7 @@ const coreOf = n => norm(n).split(' ').filter(w => !STYPE.has(w)).join(' ');
 // ---------- Типи загроз, завершення, і що свідомо не показуємо ----------
 const TYPES = [
   ['kab', /(?:^| )(?:каб|каби|кабы|кабив|кабов|кабами|кабах)(?= |$)|авиабомб|умпк|(?:^| )фаб ?\d/],
-  ['missile', /ракет|калибр|искандер|(?:^| )х ?(?:101|59|22|69|31)(?= |$)|кинджал|кинжал|циркон|балистик|крилат|крылат|оникс/],
+  ['missile', /ракет|(?:^| )бандерол\S*(?= |$)|калибр|искандер|(?:^| )х ?(?:101|59|22|69|31)(?= |$)|кинджал|кинжал|циркон|балистик|крилат|крылат|оникс/],
   // конкретні моделі БпЛА — раніше за загальні слова
   ['molniya', /молни|блискавк/],
   ['lancet', /ланцет|lancet/],
@@ -92,7 +92,10 @@ const DIGEST = nre(/оперативна информаци|за минулу (?
 const isDigest = (text, lines) => DIGEST.test(norm(text)) ||
   lines.filter(l => /^\W*\d+ ?(?:х )?(?:fpv|фпв|шахед|бпла|дрон|каб|ракет)/.test(norm(l)) || /^\W*\d+ (?:fpv|фпв)/i.test(l.replace(/^[^\p{L}\p{N}]+/u, ''))).length >= 2;
 // Поради й звернення каналів («Не ігноруйте повідомлення про загрозу обстрілів…») — не загрози (porady.js). Без файлу карта працює, як раніше.
-let PORADY = { advicePost: () => false, adviceLine: () => false, digestPost: () => false }; try { PORADY = require('./porady'); } catch (e) { log('поради вимкнено:', e.message); }
+let PORADY = { advicePost: () => false, adviceLine: () => false, digestPost: () => false, newsPost: () => false }; try { PORADY = require('./porady'); } catch (e) { log('поради вимкнено:', e.message); }
+// «🟠 11:18 Увага! Потенційна загроза застосування ворожої артилерії!» — попередження: обстрілу ще немає, але за історією 2026 у двох випадках із трьох
+// він починається протягом години. Раніше карта такий допис пропускала («артилерія» з часом у рядку читалась як наслідки) і писала «СПОКІЙНО».
+const POTEN = nre(/потенційн\S* загроз/), POT_KAB = nre(/(?:^| )(?:каб|фаб)(?= |$)|авіабомб/), DUEL = nre(/артдуел|артилерійськ\S* дуел/), POT_MIN = 60;
 const VAGUE = nre(/сумижн|сумежн|по всьому району|по всему району|весь район/);
 const DIRW = nre(/курс|напрям|в бик|у бик|в сторону|летит|летить|рухаеть|движет|прямуе|з боку|со сторон/);
 const countOf = (nb, raw = '') => {
@@ -1145,7 +1148,12 @@ function dropOutliers(tr, dbg, unres) {
       for (let i = 1; i < tr.pts.length; i++) if (firm(tr.pts[i]) && firm(tr.pts[i - 1]) && tooFar(tr.pts[i - 1], tr.pts[i], tr.type) && !along(tr.pts[i - 1], tr.pts[i]) && !sameMin(tr.pts[i - 1], tr.pts[i])) {
         const a = tr.pts[i - 1], b = tr.pts[i], others = tr.pts.filter(x => x !== a && x !== b);
         const farA = others.length && others.every(x => km(x, a) > 8), farB = !others.length || others.every(x => km(x, b) > 8);
-        q = farA && !farB ? i - 1 : i; break;
+        q = farA && !farB ? i - 1 : i;
+        // Нове місце з таблиці каналу не відкидаємо: час у рядках грубий, а де ціль зараз, каже саме останній рядок (25.12, №7: «08:22 Стрюківка,
+        // 08:25 Долинське» відкидались як «неможливий стрибок», і значок лишався на Червонодніпровці за 17 км, без сповіщень у нових селах).
+        // Викидом лишається тільки місце посередині, без якого сусіди узгоджені між собою.
+        if (q === i && b.tb) { const c = tr.pts[i + 1]; if (!c || !tooFar(b, c, tr.type) || tooFar(a, c, tr.type)) { q = -1; continue; } }
+        break;
       }
       if (q < 0) break;
       const d = tr.pts.splice(q, 1)[0];
@@ -1178,6 +1186,7 @@ function parsePost(post, postT, text) {
   if (isDigest(text, lines)) return { tracks: [], dbg: [[lines[0] || '', 'підсумок / статистика — не показується']], unres: [], pending: false };
   if (PORADY.digestPost(text)) return { tracks: [], dbg: [[lines[0] || '', 'зведення про минуле (не загроза) — не показується']], unres: [], pending: false };
   if (PORADY.advicePost(text)) return { tracks: [], dbg: [[lines[0] || '', 'поради / звернення (не загроза) — не показується']], unres: [], pending: false };
+  if (PORADY.newsPost(text)) return { tracks: [], dbg: [[lines[0] || '', 'новина про те, що вже сталося (не загроза) — не показується']], unres: [], pending: false };
   let ctx = null;
   for (const l of lines) { const tw = townOfLine(l); if (tw) { ctx = tw; break; } }
   const cc = chanCtx.get(ch);
@@ -1210,6 +1219,15 @@ function parsePost(post, postT, text) {
     if (!tm && PORADY.adviceLine(body)) { dbg.push([raw, 'порада (не загроза) — не показується']); continue; }
     const ty = typeOf(nb), isEnd = END.test(nb) && !CONT.test(nb), isSkip = SKIP.test(nb);
     const at = (tm ? itemTime(postT, +tm[1], +tm[2]) : postT) + (lines.length - li) * 50;
+    if (nb.length <= 140 && !isEnd && (POTEN.test(nb) || DUEL.test(nb))) {   // попередження одним рядком, з часом чи без
+      const duel = DUEL.test(nb), pt = duel ? 'arty' : POT_KAB.test(nb) ? 'kab' : ARTSEC.test(nb) ? 'arty' : ty;
+      if (pt) { const tr = newTrack(pt, 'active', body); if (!duel) tr.pot = 1; if (pt === 'arty') tr.scatter = true; tr.lastT = at; tr.unres = [duel ? 'Артдуель' : 'Попередження каналу, без місця'];
+        dbg.push([raw, duel ? 'артобстріл: артдуель, без місця' : 'попередження: потенційна загроза — ' + TYPESN[pt]]); continue; }
+    }
+    if (/^(?:в |у )?напрям\S* (?:руху )?уточн/.test(nb)) {   // канал ще не знає, куди летить: це не транзит за межі району
+      if (!cur || cur.skip) newTrack(cfg.defaultType || 'other', st0 || 'active');
+      cur.lastT = Math.max(cur.lastT || 0, at); if (!cur.pts.length) (cur.unres = cur.unres || []).push(body); dbg.push([raw, 'канал ще уточнює напрямок — не місце і не напрямок']); continue;
+    }
     if (isEnd && !(ty && !tm)) { if (cur && !cur.skip) { cur.status = 'ended'; cur.endK = endKindOf(body); cur.lastT = Math.max(cur.lastT || 0, at); } dbg.push([raw, 'завершення загрози']); continue; }
     if (!tm && SKIPSEC.test(nb)) { cur = { skip: true }; dbg.push([raw, 'розділ не показується (наші сили)']); continue; }
     if (!tm && ARTSEC.test(nb) && !/працюю?т наши|работают наши|наши /.test(nb)) {
@@ -1282,7 +1300,10 @@ function parsePost(post, postT, text) {
     bestPath(tr.pts, tr.type);
     dropOutliers(tr, dbg, unres);
     // «Марганець» після «Грушівський кар'єр, Марганець» — повтор того самого міста, прибираємо; але сусіднє місто на шляху (Червоногригорівка після Марганця) — ні
-    tr.pts = tr.pts.filter((p, i) => i === 0 || p.cur || !['місто', 'громада'].includes(p.acc) ||
+    // Останній рядок лишаємо завжди: позначка 🔺 (cur) зникає, коли ціль завершилась чи канал дописав «транзит», і ціль стрибала назад на старт
+    // (25.12, №62: «22:19 Марганецька МТГ, 22:21 Червоногр. СТГ, 22:26 Впав в акваторії» — сплеск за 12,6 км). Місто з таблиці — точне місце, а не повтор громади
+    // (для шахедів — як було: перелік сіл у них склеюється за хвилинами).
+    tr.pts = tr.pts.filter((p, i, a) => i === 0 || i === a.length - 1 || p.cur || p.tb && !(VMAX[tr.type] > 200) || !['місто', 'громада'].includes(p.acc) ||
       !tr.pts.slice(0, i).some(q => km(q, p) < 10 && (p.acc === 'громада' || norm(q.label).includes(norm(mainName(p.label)).slice(0, 6)))));
     startOverWater(tr);
     }
@@ -1318,13 +1339,13 @@ function parsePost(post, postT, text) {
       const f = 1 / bd; p.shore = { lat: +(q.lat + (ref.lat - q.lat) * f).toFixed(5), lon: +(q.lon + (ref.lon - q.lon) * f).toFixed(5), near: q.label }; });
     const doubt = (tr.doubt || []).map(({ seg, alts, hrom, raw, tb, ...p }) => p);
     return { id: post + '#' + k, type: tr.type, status: tr.status, count: tr.count, t: tr.status === 'ended' ? Math.max(tr.pts[tr.pts.length - 1].t, tr.lastT || 0) : tr.pts[tr.pts.length - 1].t, pts: tr.pts,
-      header: tr.header, src: ch, link: 'https://t.me/' + post, ...(tr.endK ? { endK: tr.endK } : {}), ...(doubt.length ? { doubt } : {}), ...(tr.toward ? { toward: tr.toward } : {}) };
+      header: tr.header, src: ch, link: 'https://t.me/' + post, ...(tr.pot ? { pot: 1 } : {}), ...(tr.endK ? { endK: tr.endK } : {}), ...(doubt.length ? { doubt } : {}), ...(tr.toward ? { toward: tr.toward } : {}) };
   });
   // Загроза є, але жодного місця не вдалося визначити — все одно показуємо (у списку, без точки на карті),
   // щоб карта ніколи не «мовчала», коли канал пише про загрозу.
   tracks.filter(tr => !tr.skip && !tr.pts.length && tr.type).forEach((tr, k) => {
     out.push({ id: post + '#n' + k, type: tr.type, status: tr.status, count: tr.count, t: tr.lastT || postT, pts: [], nopos: true,
-      lines: (tr.unres || []).slice(0, 4), header: tr.header, src: ch, link: 'https://t.me/' + post, ...(tr.endK ? { endK: tr.endK } : {}), ...(tr.toward ? { toward: tr.toward } : {}) });
+      lines: (tr.unres || []).slice(0, 4), header: tr.header, src: ch, link: 'https://t.me/' + post, ...(tr.pot ? { pot: 1 } : {}), ...(tr.endK ? { endK: tr.endK } : {}), ...(tr.toward ? { toward: tr.toward } : {}) });
   });
   for (const q of QC) if (!q.near && q.li != null) {   // сусідні знайдені рядки того ж допису — щоб було зрозуміло, де шукати
     const vg = x => ['місто', 'громада', 'водосховище', 'центр'].includes(x.acc);   // загальні місця — лише якщо нічого точнішого
@@ -1361,7 +1382,8 @@ const histNote = (post, p) => {
 // Канал на кожну загрозу веде «нитку»: щоразу новий допис зі всім списком (🔺 нове місце, ◻️ попередні). Одна нитка = одна загроза.
 // Рахуємо нитки одного каналу (того, де їх найбільше — ShoKudaNik і warningNK дзеркальні), щоб не множити ту саму ціль.
 const thLine = l => l.replace(/^[^0-9A-Za-zА-Яа-яЄєІіЇїҐґ]*/, '').replace(/\s+/g, ' ').trim().toLowerCase();
-const thType = h => { const r = (h.route || []).find(x => x.type); if (r) return r.type === 'mavic' ? 'fpv' : r.type;
+const thType = h => { if (POTEN.test(norm(h.text || '')) && String(h.text).length < 200) return null;   // попередження — не загроза, у підсумки дня не йде
+  const r = (h.route || []).find(x => x.type); if (r) return r.type === 'mavic' ? 'fpv' : r.type;
   const hd = (h.text || '').split('\n')[0]; return /fpv|фпв/i.test(hd) ? 'fpv' : /шахед|бпла|мопед/i.test(hd) ? 'drone' : /артобстр|обстріл/i.test(hd) ? 'arty' : /ракет/i.test(hd) ? 'missile' : /каб/i.test(hd) ? 'kab' : null; };
 const thEnd = /впав|сигнал зник|відбій|збит|знищ|завершен/i;
 const thEndL = x => thEnd.test(x) && !CONT.test(norm(x));
@@ -1371,7 +1393,10 @@ const isThPlace = x => !!x && !thEnd.test(x) && !END.test(norm(x)) && !/^(тра
 const END_DOWN = nre(/збит|сбит|збил|сбил|знищ|уничтож|знешкодж|обезвред|нейтраліз|нейтрализ|подавлен|придушен|заглушен|приземл/);
 const END_WATER = nre(/акватор|водосхов|(?:^| )(?:у|в) вод|(?:^| )(?:у|в) (?:дніпр|днепр|річк|реку|затон|лиман)|кахов/);
 const END_FALL = nre(/впав|упал|впала|упала|падін|паден|детонац|зник|пропал/);
-const endKindOf = t => { const x = norm(String(t || '')); return END_DOWN.test(x) ? 'down' : END_WATER.test(x) && END_FALL.test(x) ? 'water' : /впав|упал|впала|упала|детонац/.test(x) ? 'fell' : 'lost'; };   // fell — упала на землю (без вибуху на карті)   // «Транзит у напрямку…» — це напрямок руху, ціль ще летить
+// «Вилетів за межі району» і «Відбій загрози» — не «сигнал зник»: у першому випадку ціль полетіла далі, у другому канал зняв загрозу. «Впав на відкритій
+// території» — не в самому селі, яке названо перед цим.
+const END_OUT = nre(/за меж|за предел/), END_CLEAR = nre(/відбій|отбой/), END_OPEN = nre(/відкрит\S* (?:територ|місцев)|открыт\S* (?:террит|местн)/);
+const endKindOf = t => { const x = norm(String(t || '')); return END_DOWN.test(x) ? 'down' : END_WATER.test(x) && END_FALL.test(x) ? 'water' : /впав|упал|впала|упала|детонац/.test(x) ? (END_OPEN.test(x) ? 'open' : 'fell') : END_OUT.test(x) ? 'out' : END_CLEAR.test(x) ? 'clear' : 'lost'; };   // fell — упала на землю (без вибуху на карті)   // «Транзит у напрямку…» — це напрямок руху, ціль ще летить
 let thMemo = { k: '', v: null };
 // Одна нитка каналу = одна загроза. Склеювання інколи лишало дві «активні» загрози з однієї нитки:
 // а) канал-дзеркало (huevuy_mn) не публікує «Відбій» — його стара нитка висіла другою загрозою;
@@ -1550,7 +1575,8 @@ function numberEvents(evs) {
     const mine = e.adm && !e.admL, old = EVLOG[k];   // mine — маршрут виправив чи намалював власник: заміняємо, а не доповнюємо
     EVLOG[k] = { id: k, type: e.type, status: e.status, t: e.t, srcs: [...new Set([...(old && old.srcs || []), ...(e.srcs || [])])], t0: old && old.t0 ? Math.min(old.t0, first(e)) : first(e), count: e.count, num: e.num, scatter: !!e.scatter, ...(mine ? { adm: 1 } : {}),
       mem: [...new Set([...(old && old.mem || []), ...(mem || [e.id])])].slice(-200),
-      pts: (old && old.pts && !mine && !old.adm ? (pre => pre.length && plausible(pre[pre.length - 1], e.pts[0], e.type) ? pre : [])(old.pts.filter(p => p.t < first(e) - 30000)) : []).concat(e.pts.map(p => ({ lat: +p.lat.toFixed(5), lon: +p.lon.toFixed(5), t: p.t, label: p.label, acc: p.acc }))).slice(-300) };   // ранні точки, що вже випали з каналів, не губимо
+      pts: (old && old.pts && !mine && !old.adm ? (pre => pre.length && plausible(pre[pre.length - 1], e.pts[0], e.type) ? pre : [])(old.pts.filter(p => p.t < first(e) - 30000)) : []).concat(e.pts.map(p => ({ lat: +p.lat.toFixed(5), lon: +p.lon.toFixed(5), t: p.t, label: p.label, acc: p.acc, ...(p.aim ? { aim: p.aim } : {}), ...(typeof p.area === 'string' ? { area: p.area } : {}), ...(p.hr ? { hr: p.hr } : {}) }))).slice(-300),
+      ...(e.endK && e.status === 'ended' ? { endK: e.endK } : {}), ...(e.endP ? { endP: e.endP } : {}) };   // ранні точки, що вже випали з каналів, не губимо
     rDirty = true; }
   for (const k of Object.keys(EVLOG)) if (EVLOG[k].t < lim) { for (const x of EVLOG[k].mem || []) if (ALIAS.get(x) === k) ALIAS.delete(x); delete EVLOG[k]; }
 }
@@ -2673,6 +2699,7 @@ function pushCheck(evs) {
          (pr.types && pr.types[e.type] === false)) continue;
       const ek = keyOf(e);
       const last = e.pts[e.pts.length - 1], tn = ((PRV.types || {})[e.type] || {}).n || TN[e.type] || 'Загроза', where = last ? String(last.label).split(' — ')[0] : (e.lines || []).join(', ') || 'місце не вказано';
+      if (e.pot) { if (pr.all && !quiet) once(id + '|' + ek + '|new', () => sendPush(id, { title: '⚠️ Потенційна загроза: ' + tn.toLowerCase().replace(/^каб.*/, 'КАБ'), body: 'Попередження каналу: обстрілу ще немає, але він може початися', tag: String(ek).slice(0, 60), url: '/?e=' + encodeURIComponent(e.id) })); continue; }
       if (pr.all && !quiet) once(id + '|' + ek + '|new', () => sendPush(id, { title: '⚠️ ' + tn + (e.count > 1 ? ' ×' + e.count : ''), body: where, tag: String(ek).slice(0, 60), url: '/?e=' + encodeURIComponent(e.id) }));
       if (!last) continue;
       for (const pl of pr.places || []) {
@@ -2900,9 +2927,11 @@ function eventsMerge() {
   }
   for (const e of ev.filter(e => e.nopos)) {   // «без точки»: приєднується, лише якщо є рівно одна схожа загроза
     const te = thr(e.id), c = out.filter(o => fits(o, e) && !(te && o._thr && o._thr !== te));   // друга ціль каналу з невідомим місцем не ховається в першій
-    if (c.length === 1) { c[0].srcs.push(e.src); c[0].links.push(e.link); continue; }
+    if (c.length === 1) { c[0].srcs.push(e.src); c[0].links.push(e.link); if (c[0].pot && !e.pot) delete c[0].pot; continue; }
     out.push({ ...e, srcs: [e.src], links: [e.link] });
   }
+  // після попередження канал написав про справжній обстріл — лишається обстріл
+  for (let i = out.length - 1; i >= 0; i--) { const o = out[i]; if (o.pot && out.some(x => x !== o && !x.pot && x.type === o.type && x.t >= o.t - 60000)) out.splice(i, 1); }
   for (const o of out) { delete o._txt; delete o._txts; delete o._seen; if (o._thr) { if (TH.live.has(o._thr)) o.led = TH.live.get(o._thr); delete o._thr; } }   // службові поля — не віддаємо в браузер
   // після склеювання каналів — та сама чистка маршруту, що й для одного допису
   for (const o of out) if (!o.nopos && o.pts.length) {
@@ -2934,9 +2963,13 @@ function events() {
   for (const p of posts.values()) { let id = POID.get(p); if (!id) POID.set(p, id = ++poidN); sig += ',' + id; }
   if (sig !== evMemo.sig) evMemo = { sig, out: eventsMerge() };
   const out = evMemo.out.map(o => ({ ...o }));
-  for (const o of out) if (o.status !== 'ended' && now - Math.max(o.t, o.led || 0) > (MAX_ACTIVE[o.type] || 30) * 60000) { o.status = 'ended'; o.stale = true; }
+  const maxA = o => (o.pot ? POT_MIN : MAX_ACTIVE[o.type] || 30) * 60000;
+  for (const o of out) if (o.status !== 'ended' && now - Math.max(o.t, o.led || 0) > maxA(o)) { o.status = 'ended'; o.stale = true; }
   try { threadEnded(out, now); } catch (e) { }
-  for (const o of out) { if (o.status !== 'ended') o.exp = Math.max(o.t, o.led || 0) + (MAX_ACTIVE[o.type] || 30) * 60000;   delete o.led; } // коли зникне, якщо канал не напише нового — для картки цілі
+  for (const o of out) { if (o.status !== 'ended') o.exp = Math.max(o.t, o.led || 0) + maxA(o);   delete o.led; } // коли зникне, якщо канал не напише нового — для картки цілі
+  // «Впав в акваторії», а останнє назване місце — село чи район міста: ціль упала у воду навпроти нього, а не на будинки (більш як половина таких дописів)
+  for (const o of out) if (o.status === 'ended' && o.endK === 'water' && !o.nopos && o.type !== 'arty' && o.pts.length) { const l = o.pts[o.pts.length - 1];
+    if (l.acc !== 'водосховище') { const w = waterOpposite(l.aim || l); if (w && km(w, l) > 0.3 && km(w, l) < 25) o.endP = { lat: +w.lat.toFixed(5), lon: +w.lon.toFixed(5) }; } }
   return out.sort((a, b) => b.t - a.t);
 }
 // Миттєві оновлення: сторінки підписуються на потік (Server-Sent Events) і отримують дані одразу, як вони змінились.
@@ -3025,7 +3058,7 @@ function kontrol(evs, memOf, changed, now = Date.now()) {
   if (!KON) { let html = ''; try { html = fs.readFileSync(path.join(DIR, 'public/index.html'), 'utf8'); } catch { } KON = PEREV.create({ html, alias: { ...(loc.aliases || {}), ...(USER.aliases || {}) }, log }); konJ = PEREV.journal(); }
   const t0 = process.hrtime.bigint(), near = [...posts.entries()].filter(([, p]) => now - p.t < 3 * 3600e3).map(([key, p]) => ({ key, ch: p.ch, id: +key.split('/')[1] || 0, t: p.t, seen: p.seen || p.t, text: p.text, dbg: p.dbg }));
   const th = threatChains(), names = new Set(); for (const c of th.list) if (now - c.t1 < 3 * 3600e3) for (const x of c.lines) { const n = x.replace(/^\d{1,2}:\d\d\s*/, ''); if (isThPlace(n)) names.add(n); }   // що потрапляє в «Найчастіше згадувані місця»
-  const fresh = konJ.note(prKon(KON.check({ now, evs: evs.map(e => ({ ...e, mem: memOf.get(e) })), posts: near, rowTime: (hm, t) => itemTime(t, +hm.slice(0, 2), +hm.slice(3, 5)), main: th.prim || undefined, names,
+  const fresh = konJ.note(prKon(KON.check({ now, evs: evs.map(e => ({ ...e, mem: memOf.get(e) })), posts: near, rowTime: (hm, t) => itemTime(t, +hm.slice(0, 2), +hm.slice(3, 5)), main: th.prim || undefined, names, areas: Object.fromEntries(HROMS.filter(h => h.lines).map(h => [h.key, h.lines])),
     pending: (p, x) => (p.dbg || []).some(d => d[0].includes(x) && /^шукаю/.test(d[1])) }), evs), now);   // назву ще шукають у базі
   konTell(fresh, now);
   konMs = Number(process.hrtime.bigint() - t0) / 1e6;

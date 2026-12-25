@@ -64,7 +64,7 @@ function app({ now = Date.now } = {}) {
     set(evs) {
       const was = ended; ended = new Map(); let neu = false; const t = now();
       for (const e of evs) if (e.status === 'ended') { if (!was.has(e.id)) neu = true; ended.set(e.id, was.get(e.id) || t); }
-      list = evs.filter(e => e.status !== 'ended').map(appOne);
+      list = evs.filter(e => e.status !== 'ended' && !e.pot).map(appOne);   // «потенційну загрозу» застосунок назвав би артобстрілом: він знає лише тип, тож її показує сама сторінка
       const s = JSON.stringify(list); if (s === sig && !neu) return null; sig = s; return text(false);
     },
     all: () => text(true),

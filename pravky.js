@@ -12,7 +12,7 @@
 //  · що саме нове, вирішуємо за хвилинами місць, які канал уже назвав на мить правки (known), а не за годинником: канал пише із запізненням.
 const MIN = 60000, HOUR = 3600e3, DAY = 24 * HOUR;
 const TYPES = { fpv: 'FPV', drone: 'Шахед', molniya: 'Молнія', lancet: 'Ланцет', orlan: 'Орлан', zala: 'ZALA', supercam: 'Supercam', mavic: 'Мавік/скиди', recon: 'Розвідник', uav: 'Невизначений БпЛА', missile: 'Ракета', kab: 'КАБ', arty: 'Артобстріл', other: 'Загроза' };
-const ENDS = { lost: 'сигнал зник', down: 'знешкоджено', fell: 'впала', water: 'впала у воду' };
+const ENDS = { lost: 'сигнал зник', down: 'знешкоджено', fell: 'впала', water: 'впала у воду', open: 'впала на відкритій території', out: 'вилетіла за межі району', clear: 'відбій загрози' };
 // cili — правки цілей каналу, own — додані цілі, evx — сховане з перегляду; ryadky, skip, ignore — дописи; mis, off, usr — місця; ukr — укриття;
 // obj — свої позначки, front — лінія фронту; ui — вигляд, написи, оголошення, рівень; set — налаштування; loc — ключі local.json; pmx — не порушення перемир'я
 const SECT = ['cili', 'own', 'evx', 'ryadky', 'skip', 'ignore', 'mis', 'off', 'usr', 'ukr', 'obj', 'front', 'ui', 'set', 'loc', 'pmx'];
@@ -102,7 +102,7 @@ function create(o = {}) {
     const nw = newPts(p, e.pts), chan = e.status; e.adm = 1;
     if (nw.length) p.fresh = Math.max(p.fresh || 0, uptoOf(nw)); else delete p.fresh;
     if (p.type) e.type = p.type; if (p.count) e.count = p.count;
-    if (p.pts) { e.pts = copy(p.pts).concat(nw.map(q => ({ ...q }))).sort((a, b) => a.t - b.t); e.t = Math.max(e.t, uptoOf(e.pts)); delete e.doubt; if (e.pts.length) { delete e.nopos; delete e.lines; } }
+    if (p.pts) { e.pts = copy(p.pts).concat(nw.map(q => ({ ...q }))).sort((a, b) => a.t - b.t); e.t = Math.max(e.t, uptoOf(e.pts)); delete e.doubt; delete e.endP; if (e.pts.length) { delete e.nopos; delete e.lines; } }
     if (p.status === 'ended') { if (!nw.length) { e.status = 'ended'; e.endK = p.endK || 'lost'; delete e.stale; delete e.closedBy; delete e.exp; } }
     else if (p.status === 'active') { if (chan === 'ended' && !p.chEnd && !e.stale) { /* канал завершив її вже після правки — це новіше слово */ }
       else { const x = Math.max(p.exp || 0, nw.length ? uptoOf(nw) + maxA(e.type) : 0) || (p.at + maxA(e.type)); if (t < x) { e.status = 'active'; e.exp = x; delete e.stale; delete e.closedBy; delete e.endK; } else { e.status = 'ended'; e.stale = true; } } }

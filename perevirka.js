@@ -47,10 +47,13 @@ function sameName(raw, label, alias) {
 // ---------- Рух: той самий код, що на сторінці ----------
 function motion(html, now) {
   const cut = (a, b, inc = '') => { const i = html.indexOf(a), j = html.indexOf(b, i + 1); if (i < 0 || j < 0) throw new Error('не знайдено на сторінці: ' + a); return html.slice(i, j) + inc; };
+  const fn = n => { const i = html.indexOf('function ' + n + '('); if (i < 0) return ''; let d = 0; for (let k = html.indexOf('{', i); k < html.length; k++) { if (html[k] === '{') d++; else if (html[k] === '}' && !--d) return html.slice(i, k + 1) + ';'; } return ''; };
+  // межі громад і їхні функції: без них кожна ціль, для якої канал назвав лише громаду, давала хибне «значок не рухається: AREAS is not defined» (25.12)
+  const AREAS = {};
   const clock = { t: now }; class D extends Date { constructor(...x) { if (x.length) super(...x); else super(clock.t); } static now() { return clock.t; } }
-  const ctx = vm.createContext({ Math, console: { log() { }, warn() { }, error() { } }, Date: D, REPLAY: false, P: { est: true }, FRONTD: null, reduce: false, shortPl: s => s, predict: () => null });
-  vm.runInContext(cut('const PRED={', '}};', '}};\n') + cut('const R=Math.PI/180,km=', 'const fmtKm') + cut('const llp=', 'function animateMove') + cut('const EST=new Map()', 'function motStart(e)') + cut('function speedOf(e)', 'function stateOf(e)') + ';this.__m=e=>{TRK.clear();const g=motOf(e);return g&&{end:g.path?g.cmax:null,src:g.src,leg:(g.legMs||0)+(g.arr&&g.arr>Date.now()?g.arr-Date.now():0),at:t=>{const m=motPos(g,t);return{lat:m.p.lat,lon:m.p.lon,disp:m.disp||0}}}}', ctx);
-  return { clock, of: e => ctx.__m(e) };
+  const ctx = vm.createContext({ Math, console: { log() { }, warn() { }, error() { } }, Date: D, REPLAY: false, P: { est: true }, FRONTD: null, reduce: false, shortPl: s => s, predict: () => null, AREAS });
+  vm.runInContext(cut('const PRED={', '}};', '}};\n') + cut('const R=Math.PI/180,km=', 'const fmtKm') + cut('const llp=', 'function animateMove') + fn('inArea') + fn('areaNear') + cut('const EST=new Map()', 'function motStart(e)') + cut('function speedOf(e)', 'function stateOf(e)') + ';this.__m=e=>{TRK.clear();const g=motOf(e);return g&&{end:g.path?g.cmax:null,src:g.src,leg:(g.legMs||0)+(g.arr&&g.arr>Date.now()?g.arr-Date.now():0),at:t=>{const m=motPos(g,t);return{lat:m.p.lat,lon:m.p.lon,disp:m.disp||0}}}}', ctx);
+  return { clock, of: e => ctx.__m(e), areas: a => { for (const k in a) AREAS[k] = a[k]; } };
 }
 const VLIM = { drone: 200, fpv: 125, mavic: 80, molniya: 160, lancet: 150, other: 220 };   // км/год: шахед до ~180, FPV до 100–120 (зі слів власника карти)
 const LIFE = { arty: 30, fpv: 20, mavic: 45, molniya: 40, lancet: 40, uav: 60, drone: 90, missile: 15, kab: 15 };
@@ -62,6 +65,7 @@ function create(o = {}) {
   let mot = null; if (o.html) try { mot = motion(o.html, Date.now()); } catch (e) { (o.log || (() => { }))('перевіряльник: рух не перевіряється —', e.message); }
   const okName = new Set((o.okNames || []).map(p => p.map(low).join('|')));
   function check(s) {
+    if (mot && s.areas) mot.areas(s.areas);
     const now = s.now, out = [], add = (code, sev, e, why, x = {}) => out.push({ code, sev, id: e ? e.id : x.post || '', num: e && e.num || null, type: e ? e.type : x.type || null, why, ...x });
     const posts = s.posts.map(p => ({ ...p, r: read(p.text) })).filter(p => p.r.type && p.r.type !== 'arty'), byKey = new Map(posts.map(p => [p.key, p]));
     const cnt = {}; for (const p of s.posts) cnt[p.ch] = (cnt[p.ch] || 0) + 1;

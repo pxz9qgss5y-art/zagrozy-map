@@ -88,7 +88,8 @@ html.app #ttl::after{content:' · Vulkan';font-size:11px;font-weight:600;color:#
 #fx .fx{position:absolute;left:0;top:0;width:0;height:0}
 #fx .fi{position:absolute;left:-17px;top:-17px;width:34px;height:34px;border-radius:50%;background:rgba(11,15,23,.93);border:2.5px solid var(--c);display:grid;place-items:center;box-shadow:0 0 14px color-mix(in srgb,var(--c) 60%,transparent)}
 #fx .fi svg{width:20px;height:20px;fill:var(--c);stroke:var(--c);stroke-linecap:round;stroke-linejoin:round}
-#fx .lost .fi{animation:fxFlick 1.3s steps(1) forwards,fxShrink 1.6s .5s cubic-bezier(.5,0,.9,.4) forwards}
+#fx .lost.calmE .fi{animation:fxShrink 1.4s .2s ease-in forwards}
+#fx .lost:not(.calmE) .fi{animation:fxFlick 1.3s steps(1) forwards,fxShrink 1.6s .5s cubic-bezier(.5,0,.9,.4) forwards}
 @keyframes fxFlick{0%{opacity:1}12%{opacity:.25}20%{opacity:1}32%{opacity:.15}38%{opacity:.9}52%{opacity:.1}58%{opacity:.7}72%{opacity:0}78%{opacity:.5}100%{opacity:.3}}
 @keyframes fxShrink{to{transform:scale(.2);filter:blur(2px)}}
 #fx .rg{position:absolute;left:-40px;top:-40px;width:80px;height:80px;border-radius:50%;border:2px solid var(--c);opacity:0;animation:fxIn 1.4s cubic-bezier(.3,.6,.3,1) forwards}
@@ -1204,7 +1205,7 @@ function drawTrack(o,e,isNew){
 }
 const hiddenAct=()=>{const now=Date.now(),lim=P.age*60000,vis=new Set(visible().map(e=>e.id));return data.filter(e=>e.status!=='ended'&&now-e.t<lim&&!vis.has(e.id))};   // прихована будь-яким фільтром: тип, канал, громада, «2+ джерела», радіус, «лише до мене», схована вручну
 const visible=()=>{const now=REPLAY?RT:Date.now(),lim=P.age*60000;
- return data.filter(e=>P.on[e.type]!==false&&now-e.t<lim&&(P.ended||e.status!=='ended'||isTransit(e))&&!P.hidden[e.id]&&(!P.chF.length||(e.srcs||[e.src]).some(c=>P.chF.includes(c)))&&(!P.hromF.length||!e.pts||!e.pts.length||P.hromF.includes(hromOf(e.pts[e.pts.length-1])))&&(!P.conf2||(e.srcs||[e.src]).filter(Boolean).length>=2)&&(!P.nearOnly||e.status==='ended'||!!dangerOf(e))&&(!P.radF||!me||!e.pts||!e.pts.length||km(me,e.pts[e.pts.length-1])<=P.radF)).sort((a,b)=>(a.status==='ended')-(b.status==='ended')||(!!a.nopos)-(!!b.nopos)||b.t-a.t)};
+ return data.filter(e=>P.on[e.type]!==false&&now-e.t<lim&&(P.ended||e.status!=='ended'||isTransit(e))&&!P.hidden[e.id]&&(!P.chF.length||(e.srcs||[e.src]).some(c=>P.chF.includes(c)))&&(!P.hromF.length||!e.pts||!e.pts.length||P.hromF.includes(hromE(e)))&&(!P.conf2||(e.srcs||[e.src]).filter(Boolean).length>=2)&&(!P.nearOnly||e.status==='ended'||!!dangerOf(e))&&(!P.radF||!me||!e.pts||!e.pts.length||kmE(me,e.pts[e.pts.length-1])<=P.radF)).sort((a,b)=>(a.status==='ended')-(b.status==='ended')||(!!a.nopos)-(!!b.nopos)||b.t-a.t)};
 // Розкладка на екрані: значки, що накладаються, розсуваються (з «ниткою» до справжнього місця),
 // підписи й стрілки, які щось закривають, ховаються. Перераховується після кожного малювання й зміни масштабу.
 function declutter(){   // спершу всі зміни, потім усі виміри, потім знову зміни — інакше браузер перераховує сторінку на кожен значок
@@ -1295,8 +1296,7 @@ function inArea(p,lines){let c=0;for(const ln of lines)for(let i=1;i<ln.length;i
 const LBL={};
 function drawHot(){
  hotL.clearLayers();const hot=new Map();
- for(const e of visible())if(e.status!=='ended'&&e.pts.length){const l=e.pts[e.pts.length-1];
-  for(const k in AREAS)if(inArea(l,AREAS[k])){if(!hot.has(k))hot.set(k,T[e.type]||T.other);break}}
+ for(const e of visible())if(e.status!=='ended'&&e.pts.length){const k=hromE(e);if(k&&!hot.has(k))hot.set(k,T[e.type]||T.other)}
  for(const k in LBL){const el=LBL[k].getElement&&LBL[k].getElement();if(el)el.classList.toggle('hot',hot.has(k))}
  for(const [k,t] of hot)AREAS[k].forEach(ln=>{L.polyline(ln,{color:'#ff3d5a',weight:9,opacity:.14,interactive:false}).addTo(hotL);
   L.polyline(ln,{color:'#ff6b81',weight:2,opacity:.75,dashArray:'6 6',className:'flow',interactive:false}).addTo(hotL)});
@@ -1486,14 +1486,19 @@ document.addEventListener('visibilitychange',estKick);
 // Без цього, коли сервер прокидається чи зв'язок обірвався, картка писала «СПОКІЙНО · Загроз не зафіксовано» навіть під час атаки.
 let stOk=0;
 function dataFresh(){try{if(REPLAY)return true;if(!lastOk||navigator.onLine===false)return false;let b=0;try{b=es&&es.readyState===1?esBeat:0}catch{}return Date.now()-Math.max(lastOk,b,stOk)<75000}catch{return true}}
+// людина в громаді, у бік якої летить ціль: точного місця канал ще не назвав, тож пишемо «летить у бік…», а не вигадану відстань
+// «Марганецька МТГ» → «Марганецької МТГ», «Нікополь» → «Нікополя» — після слів «у бік»
+const genPl=s=>String(s).replace(/([сц])ька (СТГ|МТГ|ТГ)$/,'$1ької $2').replace(/^Нікополь$/,'Нікополя');
+const toHr=(x,l,r)=>!!(l&&km(x,l)>r&&(l.c&&km(x,l.c)<=r||l.shore&&km(x,l.shore)<=r)),
+ hrTxt=l=>{const s=String(l.label),b=s.replace(/^(?:від ЛБЗ|над водою) · | — (?:від ЛБЗ|над водосховищем)$/g,'');return b!==s?'летить у бік '+genPl(b):(/^у бік /.test(s)?'летить ':'поруч: ')+s};
 function drawLevel(){
  const act=visible().filter(e=>e.status!=='ended');
- const near=me?act.filter(e=>e.pts.length).map(e=>({e,d:km(me,e.pts[e.pts.length-1]),pr:P.pred?predict(e):null})).sort((a,b)=>a.d-b.d):[];
+ const near=me?act.filter(e=>e.pts.length).map(e=>({e,d:kmE(me,e.pts[e.pts.length-1]),pr:P.pred?predict(e):null})).sort((a,b)=>a.d-b.d):[];
  const toMe=near.find(x=>x.pr&&x.pr.toMe);
  // мої місця: загроза в радіусі або прогноз у їхній бік
  const plHot=new Set();let plMsg=null,plGo=null;
- for(const pl of P.places)for(const e of act){if(!e.pts.length)continue;const d=km(pl,e.pts[e.pts.length-1]);
-  if(d<=pl.r){plHot.add(pl.n);if(!plMsg){plMsg=`${(T[e.type]||T.other).n} за ${fmtKm(d)} від «${pl.n}»`;plGo=e.id}}}
+ for(const pl of P.places)for(const e of act){if(!e.pts.length)continue;const l=e.pts[e.pts.length-1],d=kmE(pl,l);
+  if(d<=pl.r){plHot.add(pl.n);if(!plMsg){plMsg=toHr(pl,l,pl.r)?`${(T[e.type]||T.other).n} ${hrTxt(l)} · «${pl.n}»`:`${(T[e.type]||T.other).n} за ${fmtKm(d)} від «${pl.n}»`;plGo=e.id}}}
  drawPlaces(plHot);
  let lv=1,txt,title,goT=null;
  const hid=hiddenAct();
@@ -1502,9 +1507,11 @@ function drawLevel(){
  else if(!act.length){title='СПОКІЙНО';txt=me?'Поруч загроз немає':'Загроз не зафіксовано'}
  else if(plMsg&&!(me&&near[0]&&near[0].d<=3)){lv=3;title='НЕБЕЗПЕКА';txt=plMsg;goT=plGo}
  else if(me&&near[0]&&(near[0].d<=3||toMe)){lv=3;title='НЕБЕЗПЕКА';const x=toMe||near[0],t=T[x.e.type]||T.other;
-  txt=toMe?`${t.n} рухається у ваш бік · ~${Math.max(1,Math.round(toMe.pr.toMe.eta))} хв`:`${t.n} за ${fmtKm(x.d)} від вас`;goT=x.e.id}
+  txt=toMe?`${t.n} рухається у ваш бік · ~${Math.max(1,Math.round(toMe.pr.toMe.eta))} хв`:(l=>toHr(me,l,3)?`${t.n} ${hrTxt(l)}`:`${t.n} за ${fmtKm(x.d)} від вас`)(x.e.pts[x.e.pts.length-1]);goT=x.e.id}
  else{lv=2;title='УВАГА';const n=thrN(act);
-  txt=near[0]?`${n} ${plural(n,'загроза','загрози','загроз')} · найближча ${near[0].d<1?fmtKm(near[0].d):Math.round(near[0].d)+' км'}`:`${n} ${plural(n,'загроза','загрози','загроз')} у районі`;goT=(near[0]&&near[0].e.id)||act[0].id}
+  txt=near[0]?`${n} ${plural(n,'загроза','загрози','загроз')} · найближча ${near[0].d<1?fmtKm(near[0].d):Math.round(near[0].d)+' км'}`:`${n} ${plural(n,'загроза','загрози','загроз')} ${act.every(e=>e.nopos&&/суміжн/i.test((e.lines||[]).join()))?'у суміжних громадах':'у районі'}`;
+  if(act.every(e=>e.pot))txt=act.some(e=>e.type==='arty')?'Канал попереджає про можливий артобстріл':'Канал попереджає про можливу загрозу';
+  goT=(near[0]&&near[0].e.id)||act[0].id}
  if(REPLAY){const n=thrN(act);lv=n?2:1;title='ПЕРЕГЛЯД';txt=`${new Date(RT).toLocaleString('uk-UA',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',timeZone:TZ})} · ${n?n+' '+plural(n,'загроза','загрози','загроз')+' тоді':'тоді було тихо'}`;goT=null}   // минуле не видаємо за «зараз»
  const el=$('#lvl'),was=el.className;el.className='glass l'+lv;
  $('#lvlI').innerHTML=lv===1?I.shield:lv===2?I.warn:I.alarm;$('#lvlT').textContent=title;$('#lvlD').textContent=txt;
@@ -1567,11 +1574,20 @@ function spdTxt(e,v){return e.type==='drone'&&v>200?'за часом допис�
 function speedOf(e){const p=e.pts;if(!p||p.length<2||e.scatter||e.nopos)return null;const c=PRED[e.type]||PRED.other;
  let d=0;const k=p.length-1;let j=k;while(j>0&&k-j<4){d+=km(p[j-1],p[j]);j--}
  const dt=(p[k].t-p[j].t)/3600e3;if(dt<1/60||d<0.5)return null;const v=d/dt;if(v>c.max*1.6)return null;return Math.max(5,Math.round(v/5)*5)}
-function stateOf(e){if(e.status==='ended')return{t:'завершено',k:'e'};if(e.type==='arty')return{t:'обстріл триває',k:''};if(e.nopos)return{t:'без точки',k:'q'};
+function stateOf(e){if(e.status==='ended')return{t:endW(e),k:'e'};if(e.pot)return{t:'попередження, обстрілу ще немає',k:'q'};if(e.type==='arty')return{t:'обстріл триває',k:''};if(e.nopos)return{t:'без точки',k:'q'};
  const p=e.pts,age=(nowT()-e.t)/60000;
- if(age>10)return{t:'неактивна · '+Math.round(age)+' хв без оновлень',k:'q'};
+ if(age>10)return{t:Math.round(age)+' хв без оновлень · може ще летіти',k:'q'};   // за дописами каналу після 10 хв мовчання ще летіла більш як половина FPV, тож «неактивна» — неправда
  if(p.length>1&&!e.scatter&&km(p[p.length-2],p[p.length-1])>0.3)return{t:'рухається',k:''};
  return{t:'курс невідомий',k:'q'}}
+// чим закінчилась ціль — словами каналу, а не одним «завершено» чи «сигнал зник» для всіх
+const ENDW={lost:'сигнал зник',clear:'відбій загрози',out:'вилетіла за межі району',water:'впала у воду',open:'впала на відкритій території',fell:'впала',down:'знешкоджено'};
+const endW=e=>e.stale?'канал мовчить':ENDW[e.endK]||'завершено';
+// «Потенційна загроза» — попередження каналу: обстрілу ще немає
+const nameOf=e=>{const n=(T[e.type]||T.other).n;return e.pot?'Попередження: '+(e.type==='arty'?'можливий артобстріл':'можлива загроза · '+n):n};
+// Канал назвав лише громаду: значок ще летить у її бік, але небезпека — для всієї громади, тож відстань беремо й від її центру (p.c), меншу з двох
+const kmE=(x,p)=>Math.min(km(x,p),p&&p.c?km(x,p.c):1e9,p&&p.shore?km(x,p.shore):1e9);   // shore — берег громади, біля якого значок кружляє, поки канал не назвав місця
+// у якій громаді ціль — за словами каналу, а не за точкою над водою, де зараз значок
+const hromE=e=>{let l=e.pts&&e.pts[e.pts.length-1];if(l&&l.fin)l=e.pts[e.pts.length-2];if(!l)return null;if(l.area&&AREAS[l.area])return l.area;const m=String(l.label).match(/^(?:від ЛБЗ|над водою) · (.+)$/);if(m){if(/^Нікополь/.test(m[1])&&AREAS['Нікопольська МТГ'])return'Нікопольська МТГ';if(AREAS[m[1]])return m[1]}return hromOf(nearOf(l))};
 const srcN=e=>(e.srcs||[e.src]).filter(Boolean).length;
 function relOf(e){const n=srcN(e);return n>=3?'дуже висока · '+n+' канали':n===2?'висока · 2 канали':'один канал'}
 let qcId=null;
@@ -1591,12 +1607,12 @@ function card(e,i,isNew){
  const t=T[e.type]||T.other,ended=e.status==='ended',last=e.pts[e.pts.length-1];
  const d=me&&last?km(me,last):null,pr=P.pred?predict(e):null;
  const place=e.nopos?(e.lines&&e.lines.length?e.lines.join(' · '):'місце не вказано'):last.label;
- const st=ended?'<span class="st e">завершено</span>':e.nopos?'<span class="st q">без точки</span>':'<span class="st">триває</span>';
+ const st=ended?`<span class="st e">${endW(e)}</span>`:e.pot?'<span class="st q">попередження</span>':e.nopos?'<span class="st q">без точки</span>':'<span class="st">триває</span>';
  const route=e.pts.length>1?'старт: '+esc(shortPl(e.pts[0].label)):'';
  const pp=pr&&pr.cands[0]?`<span class="pp">${I.pred}${dirOf(pr.brg,1)} → ${esc(pr.cands[0].n)} ${pr.cands[0].p}%</span>`:pr?`<span class="pp">${I.pred}курс ${dirOf(pr.brg,1)}</span>`:'';
  return `<button class="card${ended?' end':''}${isNew?' in':''}" style="--c:${t.c};animation-delay:${Math.min(i,8)*45}ms" data-id="${esc(e.id)}">
   <span class="badge${!ended&&Date.now()-e.t<180000?' live':''}">${svgT(t)}</span>
-  <span class="cb"><span class="ct"><span>${P.pins&&P.pins[e.id]?'<span class="cpin">📌</span>':''}${t.n}${e.num?' <b class="cnum">#'+e.num+'</b>':''}${e.count>1?' ×'+e.count:''}</span>${st}${e.video?'<span class="vid">відео</span>':''}</span>
+  <span class="cb"><span class="ct"><span>${P.pins&&P.pins[e.id]?'<span class="cpin">📌</span>':''}${nameOf(e)}${e.num?' <b class="cnum">#'+e.num+'</b>':''}${e.count>1?' ×'+e.count:''}</span>${st}${e.video?'<span class="vid">відео</span>':''}</span>
   <span class="cp">${esc(place)}</span>
   <span class="cm"><b class="num">${hm(e.t)}</b><span>${ago(e.t)}</span>${route?'<span>· '+route+'</span>':''}${e.toward?'<span>· → '+(e.toward.transit?'транзит: ':'напрямок: ')+esc(shortPl(e.toward.label).replace(/^(?:у |в )?напрямку /i,'→ '))+'</span>':''}${d!=null?'<span>· <b>'+fmtKm(d)+'</b></span>':''}${pp}</span></span>${I.chev}</button>`;
 }
@@ -1653,7 +1669,7 @@ function drawList(){
 }
 function logHtml(v){
  const synth=p=>/від ЛБЗ|над водою навпроти|над водосховищем навпроти/.test(p.label||'');   // орієнтовний старт — не окрема подія
- const evs=[];for(const e of v)for(const p of e.pts)if(!synth(p))evs.push({e,p});
+ const evs=[];for(const e of v)for(const p of e.pts)if(!synth(p)&&!p.fin)evs.push({e,p});
  v.filter(e=>e.nopos).forEach(e=>evs.push({e,p:{t:e.t,label:(e.lines||[]).join(' · ')||'без точки'}}));
  if(!evs.length)return`<div class="empty"><div class="radar"></div><b>Хроніка порожня</b>Тут з'являтиметься кожен рух загроз за обраний період.</div>`;
  evs.sort((a,b)=>b.p.t-a.p.t);let h='',hour='';
@@ -1672,7 +1688,7 @@ function sumHtml(v){
  v.forEach(e=>e.pts.forEach(p=>{const k=N-1-Math.floor((now-p.t)/600000);if(k>=0&&k<N)bins[k]++}));
  const bm=Math.max(1,...bins),W=100,H=40,pts=bins.map((b,i)=>[i/(N-1)*W,H-4-b/bm*(H-8)]);
  const path=pts.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join(' ');
- for(const e of act)if(e.pts.length){const l=e.pts[e.pts.length-1];for(const k in AREAS)if(inArea(l,AREAS[k])){hr[k]=(hr[k]||0)+1;break}}
+ for(const e of act)if(e.pts.length){const k=hromE(e);if(k)hr[k]=(hr[k]||0)+1}
  const nearest=me?act.filter(e=>e.pts.length).map(e=>{const l=e.pts[e.pts.length-1];return Math.min(km(me,l),km(me,nearOf(l)))}).sort((a,b)=>a-b)[0]:null;
  return `<div class="stats">
   <div class="sc"><small>Активних зараз</small><b class="num" style="color:${act.length?'var(--hot)':'var(--calm)'}">${thrN(act)}</b></div>
@@ -1718,7 +1734,7 @@ function openDetail(id,refresh){
     <div class="note" style="padding:10px 0 0">Мережа вчиться на перельотах, які підтвердили канали${c.wave?`, і враховує, куди щойно полетіли ${c.wave} ${plural(c.wave,'ціль','цілі','цілей')} поруч`:''}. Значок на карті рухається цим курсом напівпрозорим, доки канал не напише нове місце. Це ймовірність, не факт.</div></div>`+pbox}
   else pbox=`<div class="sec">Попередній курс</div><div class="note" style="padding:4px 6px">Нейромережа зараз не дає курсу для цієї цілі: замало підтверджених перельотів поруч. Значок рухається біля точки з каналу за останніми точками з підписом «Орієнтовно».</div>`+pbox}
  $('#det').innerHTML=`<div class="hero" style="--c:${t.c}"><span class="badge${ended?'':' live'}">${svgT(t)}</span>
-  <div><h3>${t.n}${e.count>1?' ×'+e.count:''}</h3><p>${e.stale?'Канал давно не оновлював — ймовірно, завершено':ended?'Загрозу завершено':e.nopos?'Канал повідомив без точного місця':(nowT()-e.t)/60000>10?'Оновлень немає '+Math.round((nowT()-e.t)/60000)+' хв — можливо, вже не летить':'Загроза триває'}${e.header&&!/^загроза/i.test(e.header)?' · '+esc(e.header):''}</p></div></div>
+  <div><h3>${nameOf(e)}${e.count>1?' ×'+e.count:''}</h3><p>${e.stale?'Канал давно не оновлював — ймовірно, завершено':ended?'Загрозу завершено'+(ENDW[e.endK]?' · '+ENDW[e.endK]:''):e.pot?'Канал попереджає: обстрілу ще немає, але він може початися':e.nopos?'Канал повідомив без точного місця':(nowT()-e.t)/60000>10?'Оновлень немає '+Math.round((nowT()-e.t)/60000)+' хв, але канал загрозу не зняв — ціль може ще летіти':'Загроза триває'}${e.header&&!/^загроза/i.test(e.header)?' · '+esc(e.header):''}</p></div></div>
   <div class="facts">${facts.map((f,k)=>`<div class="fact" style="animation-delay:${80+k*60}ms"><small>${f[0]}</small><b>${esc(f[1])}</b></div>`).join('')}</div>
   ${e.note||e.adm===1||e.adm===2?`<div class="sec">Від адміністратора карти</div><div class="note" style="padding:4px 6px">${e.note?esc(e.note).replace(/\n/g,'<br>'):e.adm===2?'Цю ціль додано вручну.':'Дані цієї цілі виправлено вручну.'}</div>`:''}
   ${e.toward&&!e.toward.adm?`<div class="sec">Напрямок руху (за каналом)</div><div class="note" style="padding:4px 6px">→ <b>${esc(e.toward.label)}</b> · ${hm(e.toward.t)}${e.toward.transit?'<br><span style="color:var(--mu2)">Транзит — летить за межі району. Це напрямок, а не місце дрона.</span>':'<br><span style="color:var(--mu2)">Куди летить — не місце дрона. На карті тонкий пунктир.</span>'}</div>`:''}
@@ -1939,7 +1955,7 @@ function tip(text){const el=$('#toast');el.dataset.eid='';el.innerHTML=`<span cl
  el.onclick=()=>{if(!el.dataset.swiped)hideToast()};el.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(()=>el.classList.remove('show'),3200)}
 function toast(e,title){const t=T[e.type]||T.other,last=e.pts[e.pts.length-1],el=$('#toast');
  if(muted.has(e.id)&&Date.now()-muted.get(e.id)<10*60000&&title!=='Нова загроза')return;el.dataset.eid=e.id;
- el.innerHTML=`<span class="badge" style="--c:${t.c}">${svgT(t)}</span><span><b>${title}: ${t.n}${e.count>1?' ×'+e.count:''}</b><small>${esc(last?last.label:'місце не вказано')}${me&&last?' · '+fmtKm(km(me,last)):''}</small></span>${TX}`;
+ el.innerHTML=`<span class="badge" style="--c:${t.c}">${svgT(t)}</span><span><b>${e.pot?'':title+': '}${nameOf(e)}${e.count>1?' ×'+e.count:''}</b><small>${esc(last?last.label:e.pot?'Канал попереджає, обстрілу ще немає':'місце не вказано')}${me&&last?' · '+fmtKm(km(me,last)):''}</small></span>${TX}`;
  el.onclick=()=>{if(el.dataset.swiped)return;hideToast();if(REPLAY){try{tlLive();tlShow(false)}catch{}setTimeout(()=>openDetail(e.id),300)}else openDetail(e.id)};el.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(()=>el.classList.remove('show'),6500)}
 function beep(lv){if(!sndOK()){sndLockUI();if(!ac)return}try{if(ac.state!=='running')ac.resume();const t0=ac.currentTime,seq=lv>=3?[[0,988],[.14,1319],[.28,988],[.42,1319]]:[[0,880],[.18,1175],[.36,1480]];
  seq.forEach(([d,f])=>{const o=ac.createOscillator(),g=ac.createGain();o.type=lv>=3?'square':'sine';o.frequency.value=f;
@@ -1996,15 +2012,16 @@ function fxSound(kind){if(!P.sound||!ac)return;try{if(ac.state!=='running')ac.re
  else{const o=ac.createOscillator();o.type='sine';o.frequency.setValueAtTime(kind==='down'?520:760,t0);o.frequency.exponentialRampToValueAtTime(kind==='down'?260:180,t0+.5);
   g.gain.setValueAtTime(.0001,t0);g.gain.exponentialRampToValueAtTime(.18,t0+.03);g.gain.exponentialRampToValueAtTime(.0001,t0+.55);o.connect(g);o.start(t0);o.stop(t0+.6)}}catch{}}
 function fxEnd(e,kind,ll){if(!ll||!isFinite(ll.lat)||FX.length>12)return;const t=T[e.type]||T.other,lite=P.eco||reduce;
- const el=document.createElement('div');el.className='fx '+kind;el.style.setProperty('--c',t.c);
- const tm=new Date().toLocaleTimeString('uk-UA',{hour:'2-digit',minute:'2-digit',timeZone:TZ});let h=`<div class="fi">${svgT(t)}</div>`;
+ const calm=kind==='out'||kind==='clear',el=document.createElement('div');el.className='fx '+(kind==='open'?'fell':calm?'lost calmE':kind);el.style.setProperty('--c',t.c);
+ const tm=hm(e.t&&Math.abs(Date.now()-e.t)<30*60000?e.t:Date.now());let h=`<div class="fi">${svgT(t)}</div>`;
  const rnd=(a,b)=>a+Math.random()*(b-a);
  if(kind==='water'){h=`<div class="sh"></div>`+h+`<div class="fl"></div>`;if(!lite){for(let i=0;i<3;i++)h+=`<div class="rp" style="animation-delay:${.85+i*.32}s"></div>`;
    for(let i=0;i<12;i++){const a=rnd(-1,1);h+=`<div class="dr" style="--dx:${(a*46).toFixed(0)}px;animation-delay:.85s"><i style="--up:${-rnd(22,52).toFixed(0)}px;animation-delay:.85s"></i></div>`}}
   else h+=`<div class="rp" style="animation-delay:.85s"></div>`;
   h+=`<div class="gh w" style="animation-delay:1.8s"><b>≈</b><span>${esc(t.n)} · впала у воду · ${tm}</span></div>`}
- else if(kind==='fell'){h=`<div class="sh"></div>`+h+`<div class="pf" style="animation-delay:.8s"></div>`;
-  h+=`<div class="gh" style="animation-delay:1.5s"><b>×</b><span>${esc(t.n)} · впала · ${tm}</span></div>`}
+ else if(kind==='fell'||kind==='open'){h=`<div class="sh"></div>`+h+`<div class="pf" style="animation-delay:.8s"></div>`;
+  h+=`<div class="gh" style="animation-delay:1.5s"><b>×</b><span>${esc(t.n)} · ${ENDW[kind]} · ${tm}</span></div>`}
+ else if(calm)h+=`<div class="gh" style="animation-delay:1.2s"><b>${kind==='out'?'↗':'✓'}</b><span>${esc(t.n)} · ${ENDW[kind]} · ${tm}</span></div>`;   // полетіла далі чи загрозу знято: без кілець «втраченого сигналу»
  else if(kind==='down'){h+=`<div class="xl" style="--r:45deg;top:-19px;left:-17px;width:51px"></div><div class="xl" style="--r:-45deg;top:17px;left:-17px;width:51px;animation-delay:.18s,1.85s"></div><div class="pf"></div>`;
   h+=`<div class="gh" style="animation-delay:1.7s"><b>×</b><span>${esc(t.n)} · знешкоджено · ${tm}</span></div>`}
  else{if(!lite){for(let i=0;i<3;i++)h+=`<div class="rg" style="animation-delay:${i*.22}s"></div>`;
@@ -2024,7 +2041,7 @@ function fxDiff(snap,arr){if(!snap.size||document.hidden)return;const by=new Map
  for(const [id,o] of snap){const x=by.get(id);if(x&&x.status!=='ended')continue;if(++n>6)break;
   // лише справжнє завершення з каналу; зникнення id (злиття дзеркал, нове продовження нитки), «застаріла», дублікати в нитці — не анімуємо
   if(!x||x.stale||x.closedBy==='hint'||x.closedBy==='same-thread'||!(x.endK||x.closedBy==='thread'))continue;
-  const kind=['water','down','fell'].includes(x.endK)?x.endK:'lost';
+  const kind=ENDW[x.endK]?x.endK:'lost';
   // усі види — на останній точці, яку назвав канал (не на розрахунковій: та може бути й за ЛБЗ)
   fxEnd(x||o.e,kind,((x&&x.pts&&x.pts.length)?(()=>{const L=x.pts[x.pts.length-1],of=o.e._off||{la:0,lo:0};return{lat:L.lat+of.la,lon:L.lon+of.lo}})():o.last))}}
 // Канал назвав лише громаду («🔺 22:21 Червоногр. СТГ»): ціль ще летить у її бік і не стоїть над селом. Від попередньої точки — до точки
@@ -2052,8 +2069,12 @@ function hromTo(e){const n=(e.pts||[]).length,last=n&&e.pts[n-1];if(n<2||!last||
   const z=dest(from,bearing(from,aim),d>stop+.5?d-stop:d*.5);q={lat:z.lat,lon:z.lon}}
  HTO.set(key,q);if(HTO.size>300)HTO.delete(HTO.keys().next().value);return q}
 const nearOf=p=>p&&p.c?p.c:p;
+// «Впав в акваторії», а останнє назване місце на березі: сервер дає точку на воді навпроти (endP) — сплеск і значок там, а не на будинках
+function endPt(e){const l=e.pts&&e.pts[e.pts.length-1];if(e.status==='ended'&&e.endK==='water'&&e.endP&&l&&!l.fin)e.pts.push({lat:e.endP.lat,lon:e.endP.lon,t:e.t,label:'впала у воду',acc:'приблизно',fin:1})}
+function hromPt(e){const h=hromTo(e);if(!h)return;const L0=e.pts[e.pts.length-1];L0.c={lat:L0.lat,lon:L0.lon};L0.lat=h.lat;L0.lon=h.lon;L0.hto=1;if(!h.in)L0.label='у бік '+genPl(L0.label)}
 function apply(arr){for(const e of arr){for(const p of e.pts||[])p.label=nice(p.label);for(const p of e.doubt||[])p.label=nice(p.label);
-  try{const h=hromTo(e);if(h){const L0=e.pts[e.pts.length-1];L0.c={lat:L0.lat,lon:L0.lon};L0.lat=h.lat;L0.lon=h.lon;L0.hto=1;if(!h.in)L0.label='у бік '+String(L0.label).replace(/ська (СТГ|МТГ|ТГ)$/,'ської $1').replace(/^Нікополь$/,'Нікополя')}}catch{}}if(REPLAY){liveData=arr;lastOk=Date.now();try{alerts(arr,true)}catch{}return}const fxS=fxSnap();data=arr;lastOk=Date.now();
+  try{hromPt(e)}catch{}
+  try{endPt(e)}catch{}}if(REPLAY){liveData=arr;lastOk=Date.now();try{alerts(arr,true)}catch{}return}const fxS=fxSnap();data=arr;lastOk=Date.now();
  if(lastOk-cacheT>20000){cacheT=lastOk;ls.set('last',{t:lastOk,d:arr})}
  if(qcId)quickCard(qcId,true);hideSplash();if(!stale)banner('');alerts();drawAll();try{fxDiff(fxS,arr)}catch{}
  if(wantOpen&&data.find(x=>x.id===wantOpen)){const w=wantOpen;wantOpen=null;setTimeout(()=>openDetail(w),400)}
@@ -2182,7 +2203,7 @@ requestAnimationFrame(cometTick);
 function dangerOf(e){if(!e||e.status==='ended'||e.nopos||!e.pts||!e.pts.length||e.scatter&&e.type!=='arty')return null;
  const last=e.pts[e.pts.length-1],tg=[];if(me)tg.push({n:'вас',lat:me.lat,lon:me.lon,you:1});for(const p of (P.places||[]))if(p&&p.lat!=null)tg.push({n:p.n||p.name||'ваше місце',lat:p.lat,lon:p.lon});
  if(!tg.length)return null;const pr=e.type==='arty'?null:predict(e);let best=null;
- for(const x of tg){const d=km(last,x);let eta=null;
+ for(const x of tg){const d=kmE(x,last);let eta=null;
   if(pr){const a=angd(bearing(last,x),pr.brg);if(a<=pr.half*1.1&&d<=pr.dist*1.3)eta=etaOf(e,d,pr.v)}
   const lv=d<=3||(eta!=null&&eta<=5)?2:(d<=8||(eta!=null&&eta<=20))?1:0;
   if(lv&&(!best||lv>best.lv||(lv===best.lv&&(eta??99)<(best.eta??99))))best={lv,n:x.n,you:x.you,eta,d}}
@@ -2231,7 +2252,7 @@ const hromL=L.layerGroup().addTo(map);let HROMS=[];
 function pip(pt,ring){let ins=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const a=ring[i],b=ring[j];const ya=a[0],xa=a[1],yb=b[0],xb=b[1];
  if(((ya>pt.lat)!==(yb>pt.lat))&&(pt.lon<(xb-xa)*(pt.lat-ya)/((yb-ya)||1e-12)+xa))ins=!ins}return ins}
 function drawHroms(){hromL.clearLayers();HROMS=[];if(!P.hpulse)return;const act=visible().filter(e=>e.status!=='ended'&&!e.nopos&&e.pts.length);const hit=new Map();
- for(const e of act){const l=e.pts[e.pts.length-1];for(const [k,lines] of Object.entries(AREAS)){if((lines||[]).some(r=>r.length>3&&pip(l,r))){const c=(T[e.type]||T.other).c;if(!hit.has(k))hit.set(k,c);break}}}
+ for(const e of act){const k=hromE(e);if(k&&!hit.has(k))hit.set(k,(T[e.type]||T.other).c)}
  for(const [k,c] of hit)for(const r of AREAS[k]){if(r.length<4)continue;const pg=L.polygon(r,{stroke:true,color:c,weight:2,opacity:.55,fillColor:c,fillOpacity:.06,interactive:false}).addTo(hromL);HROMS.push(pg)}}
 setInterval(()=>{if(!HROMS.length||reduce||document.hidden||P.eco)return;const f=.05+.06*(1+Math.sin(Date.now()/1600))/2;HROMS.forEach(p=>p.setStyle({fillOpacity:f,opacity:.35+f*3}))},1000);   // раз на секунду (було 4) — кожен крок перемальовує всі лінії, на старих телефонах це гріло пристрій
 // --- таймлайн / перегляд за 72 год ---
@@ -2240,7 +2261,8 @@ async function loadRP(force){if(!force&&RP.length&&Date.now()-rpT<120000)return 
 const MAXA={arty:30,fpv:20,mavic:45,molniya:40,lancet:40,orlan:60,zala:60,supercam:60,recon:60,uav:60,drone:90,missile:15,kab:15,other:30};
 function viewAt(T0){const out=[];for(const e of RP){const pts=e.pts.filter(p=>p.t<=T0);if(!pts.length)continue;const last=pts[pts.length-1];
   if(T0-last.t>(P.age||60)*60000)continue;const ended=(e.status==='ended'&&pts.length===e.pts.length&&e.t<=T0)||T0-last.t>(MAXA[e.type]||30)*60000;
-  out.push({...e,pts,t:ended?Math.max(last.t,Math.min(e.t,T0)):last.t,status:ended?'ended':'active'})}return out}
+  const v={...e,pts:pts.map(p=>({...p})),t:ended?Math.max(last.t,Math.min(e.t,T0)):last.t,status:ended?'ended':'active'};
+  try{hromPt(v)}catch{}try{endPt(v)}catch{}out.push(v)}return out}   // у минулому — ті самі правила: до громади летить, а не стоїть над селом
 function tlShow(on){const el=$('#tl');if(on){el.classList.add('show');loadRP(true).then(()=>{if(!el.classList.contains('show'))return;tlBars();tlSet(+$('#tlR').value||Date.now()-3600e3)})/* закрили, поки вантажилось — не вмикаємо минуле */}else{el.classList.remove('show');tlLive()}}
 function tlSet(T0){const now=Date.now(),mn=now-72*3600e3;T0=Math.max(mn,Math.min(now,T0));RT=T0;const r=$('#tlR');r.min=mn;r.max=now;r.value=T0;
  const first=!REPLAY;if(!REPLAY){REPLAY=true;liveData=data}document.body.classList.add('replay');
@@ -2561,7 +2583,7 @@ function bindListTools(){const q=$('#lq');if(!q)return;q.oninput=()=>{LQ=q.value
  document.querySelectorAll('.lsort [data-so]').forEach(b=>b.onclick=()=>{P.sort=b.dataset.so;save();drawList()});
  const g=document.querySelector('.lsort [data-gr]');if(g)g.onclick=()=>{P.group=!P.group;save();drawList()}}
 function groupedCards(live,i0){if(!P.group)return live.map((e,k)=>card(e,i0+k,listSeen&&!listSeen.has(e.id))).join('');const gs=new Map();
- for(const e of live){const k=e.pts&&e.pts.length?hromOf(e.pts[e.pts.length-1]):null,n=k?(areaLabel[k]||'Інше'):'Без точки';if(!gs.has(n))gs.set(n,[]);gs.get(n).push(e)}
+ for(const e of live){const k=hromE(e),n=k?(areaLabel[k]||'Інше'):'Без точки';if(!gs.has(n))gs.set(n,[]);gs.get(n).push(e)}
  let i=i0,h='';for(const [n,arr] of gs){h+=`<div class="sec">${esc(n)} · ${arr.length}</div>`+arr.map(e=>card(e,i++,listSeen&&!listSeen.has(e.id))).join('')}return h}
 // --- «тихо вже N хв» ---
 function quietText(){const act=visible().filter(e=>e.status!=='ended');if(act.length)return'';const ref=me||(P.places&&P.places[0]);

@@ -61,6 +61,11 @@ const E = (type, pts, mem, x = {}) => ({ id: mem[0] + '#0', type, status: 'activ
 const codes = (now, evs, posts, x) => C.check({ now, evs, posts, rowTime, main: 'ShoKudaNik', ...x }).map(i => i.code);
 
 test('рух рахує код самої сторінки: якщо його перейменують, перевірка про це скаже', () => assert.ok(C.motion));
+test('перший рядок лише з громадою чи «Нікополь» — не хибне «значок не рухається: AREAS is not defined» (живі №64 і №66, 25.12)', () => {
+  for (const [id, x] of [[221329, 'Марганецька МТГ'], [221330, 'Нікополь'], [221331, 'Червоногр. СТГ']]) {
+    const T = mk(); S(T, id, 21, 40, 5, '🔴 Загроза FPV\n🔺 21:40 ' + x); T.refreshEvents(); clock.t += 60000; T.refreshEvents(); const k = T.konState();
+    assert.strictEqual(act(T).length, 1, x); assert.ok(k.runs >= 1); assert.ok(!k.log.some(q => q.code === 'stoit'), x + ': ' + JSON.stringify(k.log)); }
+});
 
 test('дві FPV в одній цілі (№101, пости 220832 і 220833)', () => {
   const posts = [P(220832, 15, 25, '🔴 Загроза FPV\n🔺 15:25 Марганецька МТГ'), P(220833, 15, 30, '🔴 Загроза FPV\n🔺 15:30 Марганецька МТГ')];

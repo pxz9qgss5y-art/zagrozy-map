@@ -91,7 +91,7 @@ let NUM = '<p class="mu">Завантажую…</p>';
 async function nums() { try { const r = await fetch(root + '/chysla', { cache: 'no-store', credentials: 'same-origin' }); if (r.status === 401) return location.reload(); if (!r.ok) return; NUM = await r.text(); const e = B.querySelector('.n0'); if (e) e.innerHTML = NUM; } catch { } }
 
 // ---------- Цілі ----------
-const EK = [['lost', 'сигнал зник'], ['down', 'знешкоджено'], ['fell', 'впала'], ['water', 'впала у воду']]; let cTab = 'act', CL = null;
+const EK = [['lost', 'сигнал зник'], ['down', 'знешкоджено'], ['fell', 'впала'], ['water', 'впала у воду'], ['open', 'впала на відкритій території'], ['out', 'вилетіла за межі району'], ['clear', 'відбій загрози']]; let cTab = 'act', CL = null;
 SCR.cili = { t: 'Цілі', async f() {
   const r = CL = await api('cili'), act = r.list.filter(e => e.status !== 'ended'), end = r.list.filter(e => e.status === 'ended'); let h = `<div class="r"><button class="pr" data-do="cNova">＋ Поставити на карті</button><button data-do="go" data-x="ctekst">＋ Написати, як канал</button></div>
   <div class="sg">${[['act', 'Активні', act.length], ['end', 'Завершені', end.length], ['del', 'Прибрані', r.gone.length], ['old', 'За 3 доби', '']].map(x => `<button data-do="cTab" data-x="${x[0]}" class="${cTab === x[0] ? 'on' : ''}">${x[1]} ${x[2]}</button>`).join('')}</div>`;
