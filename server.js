@@ -1463,6 +1463,14 @@ function rowsOf(h) {
   const core = new Set(), endRow = q => thEndL(q) || (END.test(norm(q)) && !CONT.test(norm(q))); let ended = /^[^\p{L}\p{N}]*(🟢|✅)/u.test(String(h.text || '')); for (const q of all) if (endRow(q)) ended = true; else core.add(q);
   thRows.set(h, x = { text: h.text, all, core, ended, n: rows.filter(q => core.has(q)).length, type: thType(h) }); return x;
 }
+// чи про одну загрозу дві нитки: кожен рядок коротшої є в довшій (назва та сама, хвилина ±2; один рядок із трьох і більше канал міг виправити).
+// Єдиний рядок має збігтись точно, а на хвилину може різнитись, лише якщо основний канал цю загрозу ще веде. Більше число — схожіші
+function thAlike(c, o) {
+  const [a, b] = c.core.size <= o.core.size ? [c.core, o.core] : [o.core, c.core]; if (!a.size) return 0; const mm = q => +q.slice(0, 2) * 60 + +q.slice(3, 5); let n = 0, miss = 0;
+  for (const x of a) { if (b.has(x)) { n += 1; continue; } const w = x.slice(6), t = mm(x), lim = a.size === 1 ? 1 : 2; let ok = false; for (const y of b) if (y.slice(6) === w && Math.abs((mm(y) - t + 2160) % 1440 - 720) <= lim) { ok = true; break; }
+    if (!ok) { if (++miss > (a.size > 2 ? 1 : 0)) return 0; } else { if (a.size === 1 && [...o.last].some(thEndL)) return 0; n += .5; } }
+  return n ? n + 1 / (2 + Math.abs(c.t0 - o.t0) / 60000) : 0;
+}
 function threatChains() {
   const k = Object.keys(HIST).length + '|' + hVer + '|' + Math.floor(Date.now() / 60000); if (thMemo.k === k) return thMemo.v;
   const byCh = {}, now = Date.now();
@@ -1474,8 +1482,8 @@ function threatChains() {
     const prev = NYT.link(L, now), cOf = new Map();
     for (const x of L) { const h = x.h, c = cOf.get(prev.get(x.id));
       const pts = (h.route || []).flatMap(r => r.pts || []).filter(q => q && q[2]);
-      if (c) { c.last = x.all; c.t1 = h.t; c.posts.push(x.post); if (pts.length) c.pt = pts[pts.length - 1]; for (const q of x.all) c.lines.add(q); cOf.set(x.id, c); }
-      else { const c = { type: x.type, t0: h.t, t1: h.t, last: x.all, lines: new Set(x.all), posts: [x.post], ch, pt: pts.length ? pts[pts.length - 1] : null }; out.push(c); cOf.set(x.id, c); }
+      if (c) { c.last = x.all; c.core = x.core; c.t1 = h.t; c.posts.push(x.post); if (pts.length) c.pt = pts[pts.length - 1]; for (const q of x.all) c.lines.add(q); cOf.set(x.id, c); }
+      else { const c = { type: x.type, t0: h.t, t1: h.t, last: x.all, core: x.core, lines: new Set(x.all), posts: [x.post], ch, pt: pts.length ? pts[pts.length - 1] : null }; out.push(c); cOf.set(x.id, c); }
     }
     all[ch] = out;
   }
@@ -1493,8 +1501,9 @@ function threatChains() {
     let m = null; const lone = [];
     for (const pp of c.posts) { const q = near(byTxt.get(tkey(pp)), HIST[pp].t, 3 * 60000); if (q) { postMap.set(pp, q); m = q; } else lone.push(pp); }
     if (!lone.length) continue;
-    if (!m) { let bs = 0; for (const o of P) { if (o.type !== c.type || o.t0 > c.t1 + 5 * 60000 || o.t1 < c.t0 - 5 * 60000) continue; let n = 0; for (const x of c.lines) if (o.lines.has(x)) n++; if (n > bs) { bs = n; m = o; } } }
-    if (!m) m = P.filter(o => o.type === c.type && o.t0 <= c.t1 + 5 * 60000 && o.t1 >= c.t0 - 5 * 60000).sort((a, b) => Math.abs(a.t0 - c.t0) - Math.abs(b.t0 - c.t0))[0] || null;
+    // схожа нитка — лише та, з якою збігаються самі рядки. Немає такої — це загроза, про яку основний канал ще не написав: вона окрема. Раніше її
+    // приписували найближчій за часом нитці, і коли та завершувалась, карта показувала завершеною й цю (25.12, 17:10: Вищетарасівка, 11 хв)
+    if (!m) { let bs = 0; for (const o of P) { if (o.type !== c.type || o.t0 > c.t1 + 5 * 60000 || o.t1 < c.t0 - 5 * 60000) continue; const n = thAlike(c, o); if (n > bs) { bs = n; m = o; } } }
     if (m) for (const pp of lone) postMap.set(pp, m);
   }
   // денна нумерація: по порядку початку нитки (за київським часом)

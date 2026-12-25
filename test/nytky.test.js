@@ -121,3 +121,15 @@ test('сторінка: нова FPV, для якої канал одразу н
   let q = null, worst = 0; for (let t = t0; t < t0 + 2e5; t += 200) { S.clock.t = t; const p = S.motPos0(S.motOf(e), t).p; if (!q) assert.ok(km(p, F) < .05, 'старт від ЛБЗ'); else worst = Math.max(worst, km(q, p) / 200 * 3.6e6); q = p; }
   assert.ok(worst < 220, 'найбільша швидкість ' + worst.toFixed(0)); assert.ok(km(q, to) < .6);
 });
+
+test('загроза, про яку написало лише дзеркало, — окрема: завершення іншої цілі її не гасить (25.12, 17:08 Вищетарасівка)', () => {
+  const clock = { t: 0 }; class FD extends Date { constructor(...a) { if (a.length) super(...a); else super(clock.t); } static now() { return clock.t; } }
+  const T = load(undefined, { Date: FD, exports: ['compile', 'ingest', 'refreshEvents', 'posts', 'HIST', 'histTouch', 'threatChains'] }); T.compile({ admins: [], ...GZ }); const cur = T.compile.constructor('return evCache');
+  const K = (h, m, s) => Date.UTC(2026, 11, 25, h - 2, m, s), add = (ch, id, t, text) => { clock.t = t + 3000; T.ingest(ch, id, t, text, 'api'); T.refreshEvents(); }, del = (ch, id, t) => { clock.t = t; const k = ch + '/' + id; T.posts.delete(k); T.HIST[k].gone = T.HIST[k].del = t; T.histTouch(); T.refreshEvents(); };
+  const list = () => { T.refreshEvents(); const j = JSON.parse(cur()); return (Array.isArray(j) ? j : j.e || []).filter(e => e.type === 'fpv'); }, A = '\n◻️ 17:06 Насосна\n◻️ 17:05 с. Мусіївка\n◻️ 16:59 Червоногр. СТГ', V = '🔴 Загроза FPV\n🔺 17:08 с. Вищетарасівка\n◻️ 17:08 Мирівська СТГ';
+  for (const ch of ['ShoKudaNik', 'warningNK']) add(ch, ch === 'ShoKudaNik' ? 221238 : 203668, K(17, 7, 9), '🔴 Загроза FPV\n🔺 17:07 траса на Марганець' + A);
+  add('warningNK', 203669, K(17, 8, 11), V); add('ShoKudaNik', 221239, K(17, 9, 58), '🟢 Загроза FPV\n◻️ 17:09 Впав на відкритій території\n◻️ 17:07 траса на Марганець' + A); add('warningNK', 203670, K(17, 9, 59), '🟢 Загроза FPV\n◻️ 17:09 Впав на відкритій території\n◻️ 17:07 траса на Марганець' + A);
+  del('ShoKudaNik', 221238, K(17, 10, 16)); del('warningNK', 203668, K(17, 10, 20));
+  for (const m of [11, 14, 18]) { clock.t = K(17, m, 0); const v = list().filter(e => (e.links || []).some(l => /203669$/.test(l))); assert.strictEqual(v.length, 1); assert.strictEqual(v[0].status, 'active', '17:' + m); }
+  add('ShoKudaNik', 221241, K(17, 21, 44), '🟢 Загроза FPV\n◻️ 17:21 Сигнал зник\n◻️ 17:08 с. Вищетарасівка\n◻️ 17:08 Мирівська СТГ'); clock.t = K(17, 23, 0); assert.ok(list().every(e => e.status === 'ended'), 'основний канал завершив — завершена й на карті');
+});
