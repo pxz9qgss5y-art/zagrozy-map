@@ -19,6 +19,7 @@
 | `tools/mistsia.js` | оновлення таблиці місць з новішого файла: `node tools/mistsia.js таблиця.xlsx` покаже зміни, `--zapysaty` запише |
 | `ukryttia.csv`, `ukryttia.js` | укриття громади: таблиця (шар «Укриття громади» і кнопка «Укриття поруч») і її читання |
 | `vikimapiia.js` | шар «Вікімапія»: сервер питає API Вікімапії квадратами, пам'ятає відповідь два тижні й віддає сторінці лише назви та спрощені контури. Військові об'єкти не показує (`MIL`, `PEACE`). Дані © Wikimapia.org, CC BY-SA |
+| `public/relief/`, `tools/relief.py` | рівний рельєф Нікопольщини для 3D (плитки z10–11, Copernicus DEM 30 м без будинків і лісосмуг) і як його зробити заново; за межами району й коли своя плитка не відповіла — Terrain Tiles (AWS). Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved |
 | `tools/ukryttia.js`, `tools/ukryttia-vidkladeni.csv` | оновлення таблиці з новішої карти Google і точки, які Google поставив не туди |
 | `prohannia.js`, `prohannia.json`, `public/vidguk.js` | прохання до людей анонімно оцінити карту: `on` — вмикач, `from` — початок, `hours` — тривалість, `push` — чи слати ще й сповіщення. `tryvoha` — просити й під час повітряної тривоги. Поки загроза поруч, прохання чекає |
 | `pravky.js` → `bereh` | лінія нашого берега, яку власник виставляє в панелі («Лінія нашого берега»): туди летять FPV, коли канал назвав лише громаду; лінії немає — за 1 км від найближчого місця громади |

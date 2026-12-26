@@ -20,7 +20,7 @@
   {id:'app-me',type:'circle',source:'app-heads',filter:['==',['get','k'],'me'],paint:{'circle-radius':7,'circle-color':'#3d8bff','circle-stroke-color':'#ffffff','circle-stroke-width':3}}];
  const sig=st=>JSON.stringify([st.glyphs,st.sprite,Object.entries(st.sources).map(([k,v])=>[k,v.type==='geojson'?'g':v]),st.layers]);
  function sendStyle(){stT=0;if(!M)return;let st;try{st=M.getStyle()}catch(e){return}if(!st||!st.layers)return;
-  st=JSON.parse(JSON.stringify(st));delete st.terrain;delete st.sky;delete st.projection;delete st.light;
+  st=JSON.parse(JSON.stringify(st));delete st.terrain;delete st.sky;delete st.projection;delete st.light;delete st.sources.demT;   // рельєф 3D малює лише сторінка; рідній карті застосунку його джерело ні до чого
   for(const v of Object.values(st.sources)){if(v.tiles)v.tiles=v.tiles.map(abs);if(v.url)v.url=abs(v.url)}
   st.sources['app-heads']={type:'geojson',data:{type:'FeatureCollection',features:[]}};st.layers.push(...HL);
   const g=sig(st);if(g===sent)return;sent=g;call('style',JSON.stringify(st));icons()}
@@ -2184,7 +2184,10 @@ setInterval(()=>{onlOld();if(document.hidden||!es)return;if(es.readyState===2||D
 // ===================== Підкладка, рельєф, 3D, «комети» deck.gl =====================
 const ML_=()=>window.__ml;
 const RAS={vis:{tiles:[location.origin+'/vt/{z}/{x}/{y}.png'],scheme:'tms',a:'Карта © Visicom'},osm:{tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],a:'© OpenStreetMap'},
- sat:{tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],a:'Зображення © Esri'}};
+ sat:{tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?blankTile=false'],a:'Зображення: Powered by Esri © Esri, Vantor, Earthstar Geographics, GIS User Community'}};   // blankTile=false: де найближчого знімка немає, Esri каже «немає», і карта показує попередній рівень, а не сіру плитку «Map data not yet available»
+// Супутник у 3D на екранах 2× і 3×: плитка 256 точок розтягувалась на 360–720 точок екрана — знімок був розмитий. Беремо на рівень детальніший; на пласкій карті, в економному режимі й на слабкому зв'язку — як раніше (менше даних телефона)
+const satSize=()=>{const c=navigator.connection||{};return P.d3&&(devicePixelRatio||1)>=1.5&&!P.eco&&!c.saveData&&!/2g|3g/.test(c.effectiveType||'')?128:256};
+function satSync(m){const s=m.getSource('base-sat');if(s&&s.tileSize!==satSize()){m.removeLayer('base-sat');m.removeSource('base-sat');setTiles()}}   // увімкнули чи вимкнули 3D — знімок перебираємо з потрібною деталізацією
 function baseBefore(m){const L_=m.getStyle().layers;const o=L_.find(l=>/^(alr|heatL|corrL|wm|ukr|lgl)/.test(l.id));   // підкладка — під усіма шарами, хоч коли їх увімкнено
  if(o)return o.id;const s=L_.find(l=>l.type==='symbol');return s?s.id:undefined}
 function darkenVec(m){for(const l of m.getStyle().layers){const id=l.id;if(/^(lgl|base-|hill|alr|wm|ukr)/.test(id))continue;const set=(k,v)=>{try{m.setPaintProperty(id,k,v)}catch{}};
@@ -2200,7 +2203,8 @@ function setTiles(){const m=ML_();if(!m||!m.getStyle())return;
  if(!curBase&&st==='vec'||curBase!==st){}
  curBase=st;
  for(const k of Object.keys(RAS)){const id='base-'+k,on=!!want&&want[0]===k;
-  try{if(on&&!m.getSource(id))m.addSource(id,{type:'raster',tiles:RAS[k].tiles,tileSize:256,scheme:RAS[k].scheme||'xyz',maxzoom:19,attribution:RAS[k].a});
+  try{if(on&&!m.getSource(id))m.addSource(id,{type:'raster',tiles:RAS[k].tiles,tileSize:k==='sat'?satSize():256,scheme:RAS[k].scheme||'xyz',maxzoom:19,attribution:RAS[k].a});
+   if(on&&k==='sat'){const c=m.style.sourceCaches[id];if(c)c._maxTileCacheSize=90}   // пам'ять відеокарти: про запас не більше 90 плиток знімка (дрібніших плиток карта тримала б 200)
    if(on&&!m.getLayer(id))m.addLayer({id,type:'raster',source:id,paint:{'raster-fade-duration':120}},baseBefore(m));
    if(m.getLayer(id)){m.setLayoutProperty(id,'visibility',on?'visible':'none');
     if(on){const d=want[1];m.setPaintProperty(id,'raster-brightness-min',d?.8:0);m.setPaintProperty(id,'raster-brightness-max',d?.07:1);m.setPaintProperty(id,'raster-saturation',d?-.55:k==='sat'?-.15:0);m.setPaintProperty(id,'raster-hue-rotate',d?190:0);m.setPaintProperty(id,'raster-contrast',d?.08:0)}}}catch(e){console.warn(e)}}
@@ -2213,8 +2217,21 @@ function setTiles(){const m=ML_();if(!m||!m.getStyle())return;
 const k_hidesLabels=k=>k==='vis'||k==='osm';
 function addHill(){const m=ML_();if(!m)return;try{if(!m.getSource('dem'))m.addSource('dem',{type:'raster-dem',tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],tileSize:256,encoding:'terrarium',maxzoom:13,attribution:'Рельєф: Terrain Tiles (AWS)'});
  if(!m.getLayer('hill'))m.addLayer({id:'hill',type:'hillshade',source:'dem',paint:{'hillshade-shadow-color':'#000','hillshade-highlight-color':'#3a4050','hillshade-accent-color':'#000','hillshade-exaggeration':.35}},baseBefore(m))}catch(e){console.warn(e)}}
-function set3d(anim=true){const m=ML_();if(!m)return;try{if(P.d3){if(!m.getSource('demT'))m.addSource('demT',{type:'raster-dem',tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],tileSize:256,encoding:'terrarium',maxzoom:12});   // окреме джерело для 3D (як радять у MapLibre) і менша деталізація — рельєф тут пологий
-  m.setTerrain({source:'demT',exaggeration:1.5});m.easeTo({pitch:Math.max(m.getPitch(),50),duration:anim?900:0})}else{m.setTerrain(null);m.easeTo({pitch:0,duration:anim?700:0})}}catch{}}
+// Рельєф для 3D. Нікопольщина — свої рівні плитки public/relief (Copernicus DEM 30 м без будинків і лісосмуг, tools/relief.py). Решта світу, а також якщо своя
+// плитка не відповіла — Terrain Tiles (AWS): там радарна зйомка 2000 року, рівний степ у ній у горбках по кілька метрів, тож раніше знімок на ній лежав криво
+const RLF={v:1,x0:1212,x1:1224,y0:712,y1:720};   // межі своїх плиток на рівні 11
+function rlfUrl(z,x,y){const s=2**(11-z);return(z===11||z===10)&&x>=RLF.x0/s&&x<RLF.x1/s&&y>=RLF.y0/s&&y<RLF.y1/s?`relief/${z}/${x}/${y}.webp?${RLF.v}`:null}
+async function rlfGet(p,ac){const[z,x,y]=p.url.slice(6).split('/').map(Number),own=rlfUrl(z,x,y),get=async u=>{const r=await fetch(u,{signal:ac.signal});if(!r.ok)throw new Error('рельєф '+r.status);return{data:await r.arrayBuffer()}};
+ if(own)try{return await get(own)}catch(e){if(ac.signal.aborted)throw e}
+ return get(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`)}
+try{maplibregl.addProtocol('rlf',rlfGet)}catch{}
+// висота землі під точкою — «комети» deck.gl малюються на рельєфі, а не під ним (у 3D вони з'їжджали зі своїх маршрутів)
+function landZ(m,p){try{return P.d3&&m.getTerrain()?m.queryTerrainElevation(p)+m.transform.elevation||0:0}catch{return 0}}
+let rlfT=0;
+function set3d(anim=true){const m=ML_();if(!m)return;try{satSync(m)}catch{}try{if(P.d3){if(!m.getSource('demT')){m.addSource('demT',{type:'raster-dem',tiles:['rlf://{z}/{x}/{y}'],tileSize:256,encoding:'terrarium',maxzoom:11,attribution:'Рельєф: Copernicus DEM © DLR, Airbus, EU, ESA · Terrain Tiles (AWS)'});   // окреме джерело для 3D (як радять у MapLibre)
+   if(!m._rlf){m._rlf=1;m.on('sourcedata',e=>{if(e.sourceId==='demT'&&e.tile&&COMETS.length){clearTimeout(rlfT);rlfT=setTimeout(()=>{COMETS=cometData()},300)}})}}
+  m.setTerrain({source:'demT',exaggeration:1});m.easeTo({pitch:Math.max(m.getPitch(),50),duration:anim?900:0})}else{m.setTerrain(null);m.easeTo({pitch:0,duration:anim?700:0})}
+  if(COMETS.length)COMETS=cometData()}catch{}}
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.maplibregl-ctrl-attrib-button');if(b)b.closest('.maplibregl-ctrl-attrib').classList.toggle('u')},true);
 const attrFold=()=>{try{for(const a of document.querySelectorAll('.maplibregl-ctrl-attrib')){a.classList.remove('maplibregl-compact-show');a.removeAttribute('open')}}catch{}};
 map.on('style',()=>{const m=ML_();attrFold();m.once('idle',attrFold);setTimeout(attrFold,4000);   // підписи джерел — згорнуті в «i», а не блоком посеред карти
@@ -2231,10 +2248,10 @@ const rgb=h=>{h=String(h).replace('#','');if(h.length===3)h=h.split('').map(x=>x
 let MOVING=false;
 function deckInit(){if(DECK||typeof deck==='undefined'||!deck.MapboxOverlay||!ML_())return;try{DECK=new deck.MapboxOverlay({interleaved:false,layers:[],useDevicePixels:Math.min(devicePixelRatio||1,1.5)});ML_().addControl(DECK);   // шар комет — у 1,5× (світлі смуги, чіткість не потрібна)
  const m=ML_();m.on('movestart',()=>{MOVING=true});m.on('moveend',()=>{MOVING=false})}catch(e){console.warn(e);DECK=null}}
-function cometData(){const out=[];if(!P.comets)return out;
+function cometData(){const out=[],m=ML_();if(!P.comets)return out;
  for(const e of visible()){if(e.status==='ended'||e.scatter||e.nopos||!e.pts||e.pts.length<2)continue;const of=e._off||{la:0,lo:0};
   const sp=splineLL(e.pts.map(p=>[p.lat+of.la,p.lon+of.lo]));const ts=[0];for(let i=1;i<sp.length;i++)ts.push(ts[i-1]+km(llp(sp[i-1]),llp(sp[i])));const L0=ts[ts.length-1];if(L0<.2)continue;
-  out.push({path:sp.map(p=>[p[1],p[0]]),ts:ts.map(x=>x/L0),c:rgb((T[e.type]||T.other).c)})}return out}
+  out.push({path:sp.map(p=>[p[1],p[0],landZ(m,[p[1],p[0]])]),ts:ts.map(x=>x/L0),c:rgb((T[e.type]||T.other).c)})}return out}
 function cometTick(t){requestAnimationFrame(cometTick);if(!DECK||document.hidden||t-cometT<33)return;cometT=t;
  if(!COMETS.length||reduce||!P.comets){if(DECK._had){DECK.setProps({layers:[]});DECK._had=false}return}   // немає комет — шар порожній і не перемальовується
  if(MOVING&&DECK._had)return;   // поки карту тягнуть — не анімуємо комети (карта рухається плавно); продовжуються одразу після зупинки

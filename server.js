@@ -3365,7 +3365,7 @@ ${konHtml()}
 ${list.map(([k, p]) => `<div class="p"><a href="https://t.me/${esc(k)}" target="_blank">${esc(k)} · ${new Date(p.t).toLocaleString('uk-UA', { timeZone: TZ })}</a> <small style="color:#8e8fa3">· правок побачено: ${p.edits || 0}, остання зміна о ${new Date(p.changed || p.t).toLocaleTimeString('uk-UA', { timeZone: TZ })}</small>
 ${p.dbg.map(([a, b]) => `<div class="l"><span>${esc(a)}</span><span class="${/НЕ ЗНАЙДЕНО/.test(b) ? 'bad' : ''}">${esc(b)}</span></div>`).join('')}</div>`).join('') || '<p>Поки що немає повідомлень.</p>'}`;
 }
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json', '.webp': 'image/webp' };
 const PUB = path.join(DIR, 'public');
 const HANDLE = (req, res) => {
   const u = new URL(req.url, 'http://x'), p = u.pathname;
@@ -3524,7 +3524,8 @@ const HANDLE = (req, res) => {
     if (f === path.join(PUB, 'index.html')) d = prPage(d);
     const img = /\.(png|svg)$/.test(f) || path.basename(f) === 'alarm-geo.json';   // іконки й межі для шару тривог (в адресі меж — їхня версія) телефон кешує на тиждень; сторінку — завжди свіжу
     const h = { 'content-type': MIME[path.extname(f)] || 'application/octet-stream', 'cache-control': img ? 'public, max-age=604800' : 'no-cache' };
-    if (/\.png$/.test(f)) { res.writeHead(200, h); return res.end(d); }
+    if (/\.webp$/.test(f)) h['cache-control'] = 'public, max-age=31536000, immutable';   // плитки рельєфу для 3D: у їхній адресі є версія, тож телефон качає кожну раз
+    if (/\.(png|webp)$/.test(f)) { res.writeHead(200, h); return res.end(d); }
     POT.send(req, res, d, h, { keep: true });   // стиснене; телефон, який уже має цей файл, дістає «не змінилось» замість самого файла
   });
 };

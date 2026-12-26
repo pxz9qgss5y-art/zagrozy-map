@@ -6,7 +6,7 @@
   "scripts": {
     "posttest": "node --test --test-force-exit test/pravky.test.js",
     "start": "node server.js",
-    "test": "node --test --test-force-exit test/parse.test.js test/learn.test.js test/course.test.js test/online.test.js test/transit.test.js test/shahed.test.js test/zlyttia.test.js test/hromada.test.js test/perevirka.test.js test/time.test.js test/merezhi.test.js test/merezhi-klient.test.js test/version.test.js test/alarm.test.js test/vidguky.test.js test/ukryttia.test.js test/vikimapiia.test.js test/mistsia.test.js test/shtorka.test.js test/peremyrya.test.js test/rizdvo.test.js test/porady.test.js test/storinka.test.js test/potik.test.js test/pidtrymka.test.js test/lohika.test.js test/nytky.test.js test/bereh.test.js"
+    "test": "node --test --test-force-exit test/parse.test.js test/learn.test.js test/course.test.js test/online.test.js test/transit.test.js test/shahed.test.js test/zlyttia.test.js test/hromada.test.js test/perevirka.test.js test/time.test.js test/merezhi.test.js test/merezhi-klient.test.js test/version.test.js test/alarm.test.js test/vidguky.test.js test/ukryttia.test.js test/vikimapiia.test.js test/mistsia.test.js test/shtorka.test.js test/peremyrya.test.js test/rizdvo.test.js test/porady.test.js test/storinka.test.js test/potik.test.js test/pidtrymka.test.js test/lohika.test.js test/nytky.test.js test/bereh.test.js test/relief.test.js"
   },
   "engines": {
     "node": ">=18"
