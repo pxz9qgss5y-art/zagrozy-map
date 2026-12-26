@@ -5,7 +5,7 @@
 // (раніше номер вписувався вручну й цілий день стояв .39, тож зміни не доходили до людей без ручного перезавантаження).
 // Той самий вміст — та сама версія: звичайний перезапуск сервера нічого не перезавантажує.
 const VERSION = (() => { const base = '2026-12-22'; try { const h = require('crypto').createHash('sha1'), fs0 = require('fs'), p0 = require('path');
-  const files = ['server.js', 'potik.js', 'perevirka.js', 'perevirka.json', 'course.js', 'time.js', 'alarms.js', 'ukryttia.js', 'ukryttia.csv', 'mistsia.js', 'mistsia.csv', 'prohannia.js', 'prohannia.json', 'peremyrya.js', 'peremyrya.json', 'porady.js', 'nytky.js', 'local.json', 'channels.json', 'far-cities.json', 'alarm-regions.json', 'public/index.html', 'public/merezhi.js', 'public/vidguk.js', 'public/peremyrya.js', 'public/rizdvo.css', 'public/gl.html', 'public/alarm-geo.json']
+  const files = ['server.js', 'potik.js', 'perevirka.js', 'perevirka.json', 'course.js', 'time.js', 'alarms.js', 'ukryttia.js', 'ukryttia.csv', 'vikimapiia.js', 'mistsia.js', 'mistsia.csv', 'prohannia.js', 'prohannia.json', 'peremyrya.js', 'peremyrya.json', 'porady.js', 'nytky.js', 'local.json', 'channels.json', 'far-cities.json', 'alarm-regions.json', 'public/index.html', 'public/merezhi.js', 'public/vidguk.js', 'public/peremyrya.js', 'public/rizdvo.css', 'public/gl.html', 'public/alarm-geo.json']
     .concat((() => { try { return fs0.readdirSync(p0.join(__dirname, 'nets')).filter(f => /\.(js|json)$/.test(f)).sort().map(f => 'nets/' + f); } catch { return []; } })());
   files.push('onlain.js', 'adminka.js', 'pravky.js', 'pravky-api.js', 'public/pravky.js');
   for (const f of files) { try { h.update(f + '\n'); h.update(fs0.readFileSync(p0.join(__dirname, f))); } catch { } }
@@ -3315,6 +3315,9 @@ catch (e) { log('офіційні тривоги: шар не запустивс
 let UKRT; const ukrMake = ed => { UKRT = require('./ukryttia').create({ file: path.join(DIR, 'ukryttia.csv'), log, ed }); };
 try { ukrMake(); }
 catch (e) { log('укриття громади: список не завантажився —', e.message); UKRT = { err: 'список не завантажився', bad: [], list: [], stat: () => 'список не завантажився', view: () => ({ ver: '', src: [], list: [] }) }; }
+// ---------- Вікімапія (окремий шар, vikimapiia.js) ----------
+let WMP; try { WMP = require('./vikimapiia').create({ key: String(process.env.WIKIMAPIA_KEY || '').trim(), log, ua: UA, box: { W: W - 0.4, E: E + 0.4, N: N + 0.2, S: S - 0.2 } }); }
+catch (e) { log('вікімапія: шар не запустився —', e.message); WMP = { on: false, bad: () => true, stat: () => 'шар не запустився', tile: async () => ({ code: 204 }) }; }
 // MANIFEST залежить від назви карти, яку власник може змінити
 const TILES = loc.tiles || { url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', attribution: '© OpenStreetMap', dark: true };
 const MANIFEST = () => JSON.stringify({ name: mapTitle() + ' — загрози', short_name: PRV.title || loc.title || 'Загрози', start_url: '/', display: 'standalone',
@@ -3353,6 +3356,7 @@ ${konHtml()}
 <p>Карта Visicom: ${!VKEY ? 'ключ не додано (VISICOM_KEY)' : vtStat.ok === false ? '<span class="bad">ключ не має доступу до «Visicom Tiles» (' + esc(vtStat.err) + ')</span>' : vtStat.n ? 'працює, тайлів ' + vtStat.n : 'ще не завантажувалась'}${vtStat.err && vtStat.ok !== false ? ' · ' + esc(vtStat.err) : ''}</p>
 <p>Офіційні тривоги: ${ALM.ok() ? esc(ALM.stat()) : '<span class="bad">' + esc(ALM.stat()) + '</span>'}</p>
 <p>Місця каналу (mistsia.csv): ${MIS.list.length}${MIS.bad.length || !MIS.list.length ? ' <span class="bad">не прочитано рядків: ' + MIS.bad.length + ' ' + esc(MIS.bad.slice(0, 20).map(b => b.row + ' ' + b.a + ' — ' + b.why).join('; ')) + '</span>' : ''}</p>
+<p>Вікімапія: ${WMP.bad() ? '<span class="bad">' + esc(WMP.stat()) + '</span>' : esc(WMP.stat())}</p>
 <p>Укриття громади (ukryttia.csv): ${UKRT.err || UKRT.bad.length ? '<span class="bad">' + esc(UKRT.stat()) + '</span>' : esc(UKRT.stat())}</p>
 <p>Відеоперехоплення: ${VKEY_VIDEO ? 'ключ є' : 'ключ VIDEO_KEY не додано'} · отримано точок ${vidStat.n}${vidStat.last ? ', остання о ' + new Date(vidStat.last).toLocaleTimeString('uk-UA', { timeZone: TZ }) : ''}${vidStat.err ? ' · <span class="bad">' + esc(vidStat.err) + '</span>' : ''}</p>
 <p>Пошук назв: ${VKEY ? 'Visicom — сьогодні запитів ' + vStat.n + ', знайдено всього ' + vStat.ok + (vStat.err ? ' · <span class="bad">помилка: ' + esc(vStat.err) + '</span>' : '') : 'Nominatim (ключ Visicom не додано)'}</p>${gzInfo.streets < 100 || !gzInfo.hroms ? '<p class="bad">База OSM неповна — <a href="osm">завантажити через телефон</a></p>' : ''}${CHANNELS.length ? st : '<p class="bad">У channels.json не вказано канал.</p>'}
@@ -3386,6 +3390,15 @@ const HANDLE = (req, res) => {
   { const ic = p.slice(1); if (typeof ICONS !== 'undefined' && ICONS[ic]) { res.writeHead(200, { 'content-type': ic.endsWith('.svg') ? 'image/svg+xml' : 'image/png', 'cache-control': 'public, max-age=604800' }); return res.end(Buffer.from(ICONS[ic], 'base64')); } }
   if (p === '/api/alarm') return big(ALM.view(u.searchParams.get('v')));
   if (p === '/api/ukryttia') return big(UKRT.view(u.searchParams.get('v')));
+  const wm = p.match(/^\/api\/vikimapiia\/(\d{1,2})\/(\d{1,7})\/(\d{1,7})$/);
+  if (wm) {   // лише для нашої сторінки: чужі сайти не можуть витрачати ліміт ключа
+    let rh = ''; try { rh = new URL(String(req.headers.referer || req.headers.origin || '')).host; } catch { }
+    if (rh !== req.headers.host) { res.writeHead(403); return res.end(); }
+    WMP.tile(+wm[1], +wm[2], +wm[3]).then(t => t.code === 200 ? POT.send(req, res, t.body, { ...JH, 'cache-control': 'public, max-age=259200' }, { keep: true })
+      : (res.writeHead(t.code, { ...JH, ...(t.s ? { 'retry-after': t.s } : {}) }), res.end(t.body || '')))
+      .catch(e => { log('вікімапія:', e.message); try { if (!res.headersSent) res.writeHead(500); res.end(); } catch { } });
+    return;
+  }
   if (p === '/api/river') return ref(RIVER);
   if (p === '/api/front') return ref(loc.front && Array.isArray(loc.front.lines) ? { date: loc.front.date || '', lines: loc.front.lines, occ: loc.front.occ || null } : { lines: [] });
   if (p === '/api/pravky') return json(PRV);   // написи, вигляд, оголошення й позначки власника (без секретів: те саме бачить кожна карта)
@@ -3416,7 +3429,7 @@ const HANDLE = (req, res) => {
     const d = Math.max(1, Math.min(60, +(u.searchParams.get('d')) || 35));
     return ref(Object.keys(DAYSTAT).sort().slice(-d).map(k => ({ day: k, n: DAYSTAT[k].n, ty: DAYSTAT[k].ty, h: DAYSTAT[k].h })));
   }
-  if (p === '/api/config') return ref({ center: PRV.center ? [PRV.center.lat, PRV.center.lon] : [DEF.lat, DEF.lon], zoom: PRV.center ? PRV.center.zoom : loc.zoom || 12, title: mapTitle(), channels: CHANNELS, tiles: TILES, visicom: !!VKEY && vtStat.ok !== false });
+  if (p === '/api/config') return ref({ center: PRV.center ? [PRV.center.lat, PRV.center.lon] : [DEF.lat, DEF.lon], zoom: PRV.center ? PRV.center.zoom : loc.zoom || 12, title: mapTitle(), channels: CHANNELS, tiles: TILES, visicom: !!VKEY && vtStat.ok !== false, wm: WMP.on });
   // Тайли Visicom через наш сервер — ключ не потрапляє в браузер. Кеш у пам'яті + браузер кешує на тиждень.
   const vt = p.match(/^\/vt\/(\d{1,2})\/(\d+)\/(\d+)\.png$/);
   if (vt) {

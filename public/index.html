@@ -996,8 +996,8 @@ const I={chev:'<svg class="i chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/><
  pred:'<svg class="i" viewBox="0 0 24 24" style="width:14px;height:14px"><path d="M3 20l6-6"/><path d="M9 14l3-8 3 8"/><path d="M15 14l6-6"/></svg>'};
 
 const P={on:ls.get('on',{}),age:ls.get('age',60),ended:ls.get('ended',true),sound:ls.get('sound',false),vib:ls.get('vib',true),
- pred:ls.get('pred',false),est:ls.get('est',true),d3:ls.get('d3',false),comets:ls.get('comets',true),voice:ls.get('voice',false),hidden:ls.get('hidden',{}),pins:ls.get('pins',{}),hromF:ls.get('hromF',[]),chF:ls.get('chF',[]),fsets:ls.get('fsets',[]),views:ls.get('views',[]),sort:ls.get('sort','new'),group:ls.get('group',false),hc:ls.get('hc',false),bigui:ls.get('bigui',false),eco:ls.get('eco',false),elder:ls.get('elder',false),labSize:ls.get('labSize','m'),shel:ls.get('shel',false),ukr:ls.get('ukr',false),grid:ls.get('grid',false),iso:ls.get('iso',false),nearOnly:ls.get('nearOnly',false),conf2:ls.get('conf2',false),radF:ls.get('radF',0),preset:ls.get('preset',null),hpulse:ls.get('hpulse',true),heat:ls.get('heat',false),corr:ls.get('corr',false),radar:ls.get('radar',false),tv:false,heatH:ls.get('heatH',24),labels:ls.get('labels',true),style:ls.get('style',null)||'auto',unc:ls.get('unc',true),places:ls.get('places',[]),pushAll:ls.get('pushAll',false),pushPred:ls.get('pushPred',true),quietOn:ls.get('quietOn',false),qFrom:ls.get('qFrom',23),qTo:ls.get('qTo',7),night:ls.get('night','off'),front:ls.get('front',true),alarm:ls.get('alarm',false),tab:'now'};
-const save=()=>{for(const k of ['on','age','ended','sound','vib','pred','labels','style','unc','places','pushAll','pushPred','front','est','d3','comets','voice','hpulse','heat','corr','radar','hidden','pins','hromF','chF','fsets','views','sort','group','hc','bigui','eco','elder','labSize','shel','ukr','grid','iso','nearOnly','conf2','radF','preset','quietOn','qFrom','qTo','night','alarm'])ls.set(k,P[k])};
+ pred:ls.get('pred',false),est:ls.get('est',true),d3:ls.get('d3',false),comets:ls.get('comets',true),voice:ls.get('voice',false),hidden:ls.get('hidden',{}),pins:ls.get('pins',{}),hromF:ls.get('hromF',[]),chF:ls.get('chF',[]),fsets:ls.get('fsets',[]),views:ls.get('views',[]),sort:ls.get('sort','new'),group:ls.get('group',false),hc:ls.get('hc',false),bigui:ls.get('bigui',false),eco:ls.get('eco',false),elder:ls.get('elder',false),labSize:ls.get('labSize','m'),shel:ls.get('shel',false),ukr:ls.get('ukr',false),wm:ls.get('wm',false),grid:ls.get('grid',false),iso:ls.get('iso',false),nearOnly:ls.get('nearOnly',false),conf2:ls.get('conf2',false),radF:ls.get('radF',0),preset:ls.get('preset',null),hpulse:ls.get('hpulse',true),heat:ls.get('heat',false),corr:ls.get('corr',false),radar:ls.get('radar',false),tv:false,heatH:ls.get('heatH',24),labels:ls.get('labels',true),style:ls.get('style',null)||'auto',unc:ls.get('unc',true),places:ls.get('places',[]),pushAll:ls.get('pushAll',false),pushPred:ls.get('pushPred',true),quietOn:ls.get('quietOn',false),qFrom:ls.get('qFrom',23),qTo:ls.get('qTo',7),night:ls.get('night','off'),front:ls.get('front',true),alarm:ls.get('alarm',false),tab:'now'};
+const save=()=>{for(const k of ['on','age','ended','sound','vib','pred','labels','style','unc','places','pushAll','pushPred','front','est','d3','comets','voice','hpulse','heat','corr','radar','hidden','pins','hromF','chF','fsets','views','sort','group','hc','bigui','eco','elder','labSize','shel','ukr','wm','grid','iso','nearOnly','conf2','radF','preset','quietOn','qFrom','qTo','night','alarm'])ls.set(k,P[k])};
 let REPLAY=false,RT=0;
 let data=[],cfg={},AREAS={},PLACES=[],me=null,meMk=null,watch=null,ac=null,lastOk=0,seen=null,listSeen=null,sel=null,view='list';
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1793,7 +1793,7 @@ function fit(e){if(!e.pts.length)return;const pr=P.pred?predict(e):null,of=e._of
 // ===================== Налаштування =====================
 function bindSw(root){root.querySelectorAll('.sw').forEach(b=>b.onclick=()=>{const k=b.dataset.k;P[k]=!P[k];b.classList.toggle('on',P[k]);save();
   if(k==='sound'){if(P.sound){unlockAudio();beep(1)}sndLockUI()}if(k==='pred')predUI();if(k==='pushAll'||k==='pushPred'||k==='quietOn')pushSync();if(k==='quietOn'&&view==='set')drawSettings();if(k==='front')drawFront();if(k==='alarm')alrOn();if(k==='d3')set3d();if(k==='voice'&&P.voice)say('Озвучку увімкнено');
-  if(k==='heat'||k==='corr'){deckStatic();if(view==='set')drawSettings();else drawLayers()}if(k==='tv')tvApply();if(['hc','bigui','eco','elder'].includes(k))uiClasses();if(k==='grid')drawGrid();if(k==='iso')drawIso();if(k==='shel'){shelCacheK='';shelLayer()}if(k==='ukr')ukrOn();P.preset=null;save();drawAll(true);tabUI()})}
+  if(k==='heat'||k==='corr'){deckStatic();if(view==='set')drawSettings();else drawLayers()}if(k==='tv')tvApply();if(['hc','bigui','eco','elder'].includes(k))uiClasses();if(k==='grid')drawGrid();if(k==='iso')drawIso();if(k==='shel'){shelCacheK='';shelLayer()}if(k==='ukr')ukrOn();if(k==='wm')wmOn();P.preset=null;save();drawAll(true);tabUI()})}
 // ===================== Шари і фільтри (вкладка «Шари») =====================
 const PRESETS={min:{n:'Мінімум',v:{pred:false,heat:false,corr:false,comets:true,hpulse:true,unc:false,labels:true,est:true}},
  ana:{n:'Аналітика',v:{pred:true,heat:true,corr:true,comets:true,hpulse:true,unc:true,labels:true,est:true}},
@@ -1808,6 +1808,8 @@ function drawLayers(){const ic=p=>`<svg class="i" viewBox="0 0 24 24">${p}</svg>
  <div class="sec">Шари на карті</div><div class="grp">
   ${tg('alarm','Офіційні тривоги','області, райони й громади всієї України<span id="alrH"></span>','#ff3347')}
   ${tg('ukr','Укриття громади','<span id="ukrH"></span><br>'+Object.values(UKS).map(([c,n])=>`<span class="uks" style="--c:${c}">${n}</span>`).join(' '),'#3ddc84')}
+  ${tg('wm','Вікімапія','назви й межі місць, які позначили люди<span id="wmH"></span>','#ffe08a')}
+  <div class="row"><span class="ri" style="--rc:#c9a27a">${ic('<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/>')}</span><span>Старі карти OldMaps<br><small>це саме місце на картах і аерофото минулих років, сайт OldMaps.com.ua</small></span><a class="lnk" id="omA" href="${esc(omUrl())}" target="_blank" rel="noopener">відкрити</a></div>
   ${tg('front','Лінія фронту','ЛБЗ і окупована територія'+(FRONT&&FRONT.date?' · станом на '+FRONT.date.split('-').reverse().join('.')+((Date.now()-Date.parse(FRONT.date))/864e5>30?' — дані давні, можуть не збігатися':''):''),'#ff4d4d')}${tg('hpulse','Пульс громад','громада з ціллю світиться','#ff9a3d')}
   ${tg('pred','Прогноз руху','конус і гілки до ймовірних сіл','#b78cff')}${tg('est','Рух цілей','плавний супровід між повідомленнями, як на радарі','#2ee6c8')}
   ${tg('comets','Світлі імпульси','«комети» по маршруту','#ffb020')}${tg('heat','Теплова карта','де літали найчастіше','#ff5a3d')}
@@ -1824,7 +1826,7 @@ function drawLayers(){const ic=p=>`<svg class="i" viewBox="0 0 24 24">${p}</svg>
  <div class="sec">Мої набори фільтрів</div><div class="fchips" id="layS"><button data-fs="save">＋ Зберегти поточні</button>${(P.fsets||[]).map((f,i)=>`<button data-fa="${i}">${esc(f.n)}</button><button data-fd="${i}" aria-label="Видалити">✕</button>`).join('')}</div>
  <div class="sec">Типи цілей</div><div class="fchips" id="layT">${Object.entries(T).map(([k,t])=>`<button data-t="${k}" class="${P.on[k]!==false?'on':''}">${svgT(t)}${t.n}</button>`).join('')}</div>
  ${!me&&P.radF?'<p><small>Фільтр відстані працює, коли увімкнено «моє місце».</small></p>':''}`;
- bindSw($('#lay'));if(!ALR)alrLoad(1);alrUI();if(!UKR)ukrLoad();ukrUI();const L_=$('#lay'),rd=()=>{save();drawAll(true);tabUI();drawLayers()};
+ bindSw($('#lay'));if(!ALR)alrLoad(1);alrUI();if(!UKR)ukrLoad();ukrUI();wmUI();{const a=$('#omA');if(a)a.onclick=()=>{a.href=omUrl()}}const L_=$('#lay'),rd=()=>{save();drawAll(true);tabUI();drawLayers()};
  L_.querySelectorAll('[data-pre]').forEach(b=>b.onclick=()=>{const x=PRESETS[b.dataset.pre];Object.assign(P,x.v);P.preset=b.dataset.pre;if(x.v.style)setTiles();drawFront();predUI();deckStatic();rd()});
  L_.querySelectorAll('#laySty button').forEach(b=>b.onclick=()=>{P.style=b.dataset.s;setTiles();rd()});
  L_.querySelectorAll('#layHeat button').forEach(b=>b.onclick=()=>{P.heatH=+b.dataset.h;ls.set('heatH',P.heatH);deckStatic();rd()});
@@ -2183,9 +2185,9 @@ setInterval(()=>{onlOld();if(document.hidden||!es)return;if(es.readyState===2||D
 const ML_=()=>window.__ml;
 const RAS={vis:{tiles:[location.origin+'/vt/{z}/{x}/{y}.png'],scheme:'tms',a:'Карта © Visicom'},osm:{tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],a:'© OpenStreetMap'},
  sat:{tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],a:'Зображення © Esri'}};
-function baseBefore(m){const L_=m.getStyle().layers;const o=L_.find(l=>/^(alr|heatL|corrL|ukr|lgl)/.test(l.id));   // підкладка — під усіма шарами, хоч коли їх увімкнено
+function baseBefore(m){const L_=m.getStyle().layers;const o=L_.find(l=>/^(alr|heatL|corrL|wm|ukr|lgl)/.test(l.id));   // підкладка — під усіма шарами, хоч коли їх увімкнено
  if(o)return o.id;const s=L_.find(l=>l.type==='symbol');return s?s.id:undefined}
-function darkenVec(m){for(const l of m.getStyle().layers){const id=l.id;if(/^(lgl|base-|hill|alr|ukr)/.test(id))continue;const set=(k,v)=>{try{m.setPaintProperty(id,k,v)}catch{}};
+function darkenVec(m){for(const l of m.getStyle().layers){const id=l.id;if(/^(lgl|base-|hill|alr|wm|ukr)/.test(id))continue;const set=(k,v)=>{try{m.setPaintProperty(id,k,v)}catch{}};
  if(l.type==='background')set('background-color','#0b0f17');
  else if(l.type==='fill'){if(/water/.test(id))set('fill-color','#0c1a28');else if(/building/.test(id))set('fill-color','#1a202b');else{set('fill-color','#121721');set('fill-opacity',.6)}}
  else if(l.type==='fill-extrusion'){set('fill-extrusion-color','#1b2130');set('fill-extrusion-opacity',.7)}
@@ -2203,10 +2205,10 @@ function setTiles(){const m=ML_();if(!m||!m.getStyle())return;
    if(m.getLayer(id)){m.setLayoutProperty(id,'visibility',on?'visible':'none');
     if(on){const d=want[1];m.setPaintProperty(id,'raster-brightness-min',d?.8:0);m.setPaintProperty(id,'raster-brightness-max',d?.07:1);m.setPaintProperty(id,'raster-saturation',d?-.55:k==='sat'?-.15:0);m.setPaintProperty(id,'raster-hue-rotate',d?190:0);m.setPaintProperty(id,'raster-contrast',d?.08:0)}}}catch(e){console.warn(e)}}
  // підписи векторної підкладки: на растрі Visicom/OSM свої підписи — ховаємо, щоб не двоїлось
- for(const l of m.getStyle().layers){if(l.type!=='symbol'||/^(lgl|ukr)/.test(l.id))continue;try{m.setLayoutProperty(l.id,'visibility',want&&k_hidesLabels(want[0])||/poi/.test(l.id)?'none':'visible')}catch{}}
+ for(const l of m.getStyle().layers){if(l.type!=='symbol'||/^(lgl|wm|ukr)/.test(l.id))continue;try{m.setLayoutProperty(l.id,'visibility',want&&k_hidesLabels(want[0])||/poi/.test(l.id)?'none':'visible')}catch{}}
  try{if(m.getLayer('hill'))m.setLayoutProperty('hill','visibility',want&&want[0]==='sat'?'none':'visible')}catch{}
  // під растровою підкладкою векторні дороги, будинки й вода все одно малювались (і були не видні) — ховаємо їх, відеокарта малює лише растр
- for(const l of m.getStyle().layers){if(l.type==='symbol'||l.type==='raster'||l.type==='hillshade'||l.type==='background'||/^(lgl|heatL|corrL|hill|alr|ukr)/.test(l.id))continue;if(l.source&&/^(base-|dem|heatS|corrS)/.test(l.source))continue;
+ for(const l of m.getStyle().layers){if(l.type==='symbol'||l.type==='raster'||l.type==='hillshade'||l.type==='background'||/^(lgl|heatL|corrL|hill|alr|wm|ukr)/.test(l.id))continue;if(l.source&&/^(base-|dem|heatS|corrS)/.test(l.source))continue;
   try{m.setLayoutProperty(l.id,'visibility',want?'none':'visible')}catch{}}}
 const k_hidesLabels=k=>k==='vis'||k==='osm';
 function addHill(){const m=ML_();if(!m)return;try{if(!m.getSource('dem'))m.addSource('dem',{type:'raster-dem',tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],tileSize:256,encoding:'terrarium',maxzoom:13,attribution:'Рельєф: Terrain Tiles (AWS)'});
@@ -2216,7 +2218,7 @@ function set3d(anim=true){const m=ML_();if(!m)return;try{if(P.d3){if(!m.getSourc
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.maplibregl-ctrl-attrib-button');if(b)b.closest('.maplibregl-ctrl-attrib').classList.toggle('u')},true);
 const attrFold=()=>{try{for(const a of document.querySelectorAll('.maplibregl-ctrl-attrib')){a.classList.remove('maplibregl-compact-show');a.removeAttribute('open')}}catch{}};
 map.on('style',()=>{const m=ML_();attrFold();m.once('idle',attrFold);setTimeout(attrFold,4000);   // підписи джерел — згорнуті в «i», а не блоком посеред карти
- try{for(const l of m.getStyle().layers){if(l.type!=='symbol'||/^(lgl|ukr)/.test(l.id))continue;const tf=JSON.stringify(m.getLayoutProperty(l.id,'text-field')||'');if(/name/.test(tf)&&!/housenumber|ref/.test(tf))m.setLayoutProperty(l.id,'text-field',['coalesce',['get','name:uk'],['get','name']])}}catch{}   // назви лише українською (було «Nikopol / Нікополь»)
+ try{for(const l of m.getStyle().layers){if(l.type!=='symbol'||/^(lgl|wm|ukr)/.test(l.id))continue;const tf=JSON.stringify(m.getLayoutProperty(l.id,'text-field')||'');if(/name/.test(tf)&&!/housenumber|ref/.test(tf))m.setLayoutProperty(l.id,'text-field',['coalesce',['get','name:uk'],['get','name']])}}catch{}   // назви лише українською (було «Nikopol / Нікополь»)
  try{m.setSky&&m.setSky({'sky-color':'#0a1120','horizon-color':'#1a2333','fog-color':'#0b0f17','fog-ground-blend':.55,'horizon-fog-blend':.75,'sky-horizon-blend':.6,'atmosphere-blend':.6})}catch{}if(!map.vecFailed)darkenVec(m);addHill();setTiles();if(P.d3)set3d(false);drawFront();drawAll(true)});
 // поворот карти: значки й стрілки повертаються відносно карти, а не екрана
 map.on('rotate',()=>{const m=ML_();document.documentElement.style.setProperty('--mb',m.getBearing().toFixed(1)+'deg');northUI()});
@@ -2484,6 +2486,41 @@ async function openShelter(){if(!me){msgT('Увімкніть «моє місц�
 map.on('style',ukrDraw);
 if(P.ukr)ukrLoad();setTimeout(ukrLoad,P.ukr?6e5:9000);   // копія в телефоні — на випадок, коли зникне зв'язок
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&P.ukr)ukrLoad()});
+// ===================== Вікімапія (окремий шар) =====================
+// Назви й контури дає наш сервер (vikimapiia.js): він питає Вікімапію сам, тож вона не бачить ні людей, ні того, що вони дивляться.
+// Вантажимо лише квадрати, які зараз на екрані, і лише коли шар увімкнено. Шар — під цілями, тривогами й укриттями, він нічого не рахує.
+let WMO=[],wmK='',wmW='',wmT=0,wmR=0;const WMT=new Map(),WMQ=new Set();
+const wmLev=z=>z<10.3?0:z<12.3?11:z<14.3?13:15;
+function wmCells(){const m=ML_();if(!m||!P.wm||P.tv)return[];const z=wmLev(m.getZoom());if(!z)return[];const b=m.getBounds(),n=2**z,X=l=>Math.floor((l+180)/360*n),Y=l=>{const r=l*Math.PI/180;return Math.floor((1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*n)},o=[];
+ for(let y=Y(b.getNorth());y<=Y(b.getSouth());y++)for(let x=X(b.getWest());x<=X(b.getEast());x++)o.push(z+'/'+x+'/'+y);
+ const c=m.getCenter(),cx=(c.lng+180)/360*n,cy=Y(c.lat)+.5,d=k=>{const q=k.split('/');return Math.hypot(+q[1]+.5-cx,+q[2]+.5-cy)};return o.sort((p,q)=>d(p)-d(q)).slice(0,24)}   // від середини екрана; карта під нахилом бачить далеко — далекого не питаємо
+function wmUn(o){const c=o[4],p=[];let x=0,y=0;for(let i=0;i<c.length;i+=2){x+=c[i];y+=c[i+1];p.push([x/1e5,y/1e5])}if(p.length)p.push(p[0]);const xs=p.map(q=>q[0]),ys=p.map(q=>q[1]),w=p.length?Math.max(...xs)-Math.min(...xs):0,h=p.length?Math.max(...ys)-Math.min(...ys):0;return{id:o[0],n:o[1],lon:o[2]/1e5,lat:o[3]/1e5,p,s:w*h,w,h}}
+async function wmGet(k){if(WMQ.has(k))return;WMQ.add(k);try{const r=await fetch('api/vikimapiia/'+k,{signal:TO(25000)});
+  if(r.status===200){const j=await r.json();WMT.delete(k);WMT.set(k,j.o.map(wmUn));while(WMT.size>90)WMT.delete(WMT.keys().next().value);wmW=''}
+  else if(r.status===204)WMT.set(k,[]);else{let j={};try{j=await r.json()}catch{}wmW=j.why||'err';wmLater(j.s||30)}}catch{wmW='net';wmLater(15)}finally{WMQ.delete(k)}wmSoon()}
+function wmLater(s){if(!wmR)wmR=setTimeout(()=>{wmR=0;wmSync()},Math.min(300,Math.max(5,s))*1000)}
+function wmSoon(){if(!wmT)wmT=setTimeout(()=>{wmT=0;wmSync(1)},150)}
+function wmSync(got){const c=wmCells(),k=c.filter(x=>WMT.has(x));if(!document.hidden&&!wmR)for(const x of c)if(!WMT.has(x))wmGet(x);
+ if(!c.length||k.length||!got&&!WMO.length){const s=k.join();if(s!==wmK){wmK=s;const by=new Map();for(const x of k)for(const o of WMT.get(x))by.set(o.id,o);WMO=[...by.values()];wmDraw()}}wmUI()}   // новий рівень ще вантажиться — лишаємо попередній, щоб не блимало
+const WMH={nokey:'ще не підключено',badkey:'Вікімапія не прийняла ключ',limit:'забагато запитів, зачекайте кілька хвилин',err:'Вікімапія не відповідає',net:'немає зв’язку'};
+function wmUI(){const h=$('#wmH');if(!h)return;const m=ML_();h.textContent=cfg&&cfg.wm===false?' · '+WMH.nokey:!P.wm?'':wmW?' · '+(WMH[wmW]||WMH.err):m&&!wmLev(m.getZoom())?' · наблизьте карту':WMQ.size?' · завантажую…':WMO.length?' · на екрані '+WMO.length:''}
+function wmDraw(){const m=ML_();let sty=null;try{sty=m&&m.getStyle()}catch{}if(!sty){wmK='';return}if(!m.getSource('wmS')&&!WMO.length)return;
+ const F=(o,g)=>({type:'Feature',properties:{n:o.n.length>42?o.n.slice(0,40)+'…':o.n,s:-o.s},geometry:g}),D={wmS:WMO.filter(o=>o.p.length>3).map(o=>F(o,{type:'Polygon',coordinates:[o.p]})),wmN:WMO.map(o=>F(o,{type:'Point',coordinates:[o.lon,o.lat]}))};
+ try{for(const id in D){const d={type:'FeatureCollection',features:D[id]},s=m.getSource(id);if(s)s.setData(d);else m.addSource(id,{type:'geojson',data:d,attribution:'<a href="https://wikimapia.org" target="_blank" rel="noopener">Wikimapia.org</a> CC BY-SA'});if(window.APPdata)window.APPdata(id,d)}
+  const bf=(sty.layers.find(l=>/^(heatL|corrL|ukr|lgl)/.test(l.id))||{}).id;
+  if(!m.getLayer('wmL'))m.addLayer({id:'wmL',type:'line',source:'wmS',layout:{'line-join':'round'},paint:{'line-color':'#ffe08a','line-width':1,'line-opacity':.55}},bf);
+  if(!m.getLayer('wmT'))m.addLayer({id:'wmT',type:'symbol',source:'wmN',layout:{'text-field':['get','n'],'text-font':['Noto Sans Regular'],'text-size':11,'text-max-width':9,'text-padding':6,'symbol-sort-key':['get','s']},paint:{'text-color':'#ffe9b0','text-halo-color':'#0b0f17','text-halo-width':1.6}},bf)}catch(e){console.warn(e)}}
+function wmOn(){clearTimeout(wmR);wmR=0;wmW='';wmK='-';if(P.wm&&cfg&&cfg.wm===false){wmUI();return}wmSync();if(P.wm){const m=ML_();if(m&&!wmLev(m.getZoom()))msgT('Наблизьте карту, щоб побачити Вікімапію')}}
+// дотик: найменший контур під пальцем. Контури, більші за екран, не чіпаємо — інакше кожен дотик відкривав би їх
+function wmHit(ll){const m=ML_();if(!P.wm||P.tv||!m||!WMO.length)return null;const b=m.getBounds(),W=b.getEast()-b.getWest(),H=b.getNorth()-b.getSouth();let r=null;
+ for(const o of WMO){if(o.p.length<4||o.w>W||o.h>H||r&&o.s>=r.s)continue;let c=false;for(let i=0,j=o.p.length-1;i<o.p.length;j=i++){const a=o.p[i],q=o.p[j];if((a[1]>ll.lat)!==(q[1]>ll.lat)&&ll.lng<(q[0]-a[0])*(ll.lat-a[1])/(q[1]-a[1])+a[0])c=!c}if(c)r=o}return r}
+function openWm(o){$('#shB').innerHTML=`<h3>${esc(o.n)}</h3><p><a class="lnk" href="https://wikimapia.org/${+o.id}/uk/" target="_blank" rel="noopener">Відкрити у Вікімапії ↗</a></p><p><small>Назву й межі додали люди на <a class="lnk" href="https://wikimapia.org" target="_blank" rel="noopener">Wikimapia.org</a> (CC BY-SA). Можливі помилки й давні назви.</small></p>`;$('#sh').classList.add('show')}
+map.on('style',()=>{wmK='-';wmSync()});map.on('moveend',()=>{if(P.wm)wmSoon()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&P.wm)wmSoon()});
+// Старі карти: сайт OldMaps.com.ua відкривається на тому самому місці. Його плиток у нашу карту не вбудовуємо — на це потрібна згода автора
+const OMP=[['nikopol',47.5766,34.3892,'1853'],['marganets',47.6478,34.6238,'1853'],['pokrov',47.658,34.1012,'1507722']];
+function omUrl(){const c=map.getCenter(),p={lat:c.lat,lon:c.lng},z=Math.max(12,Math.min(16,Math.round(map.getZoom()))),t=OMP.map(o=>[km(p,{lat:o[1],lon:o[2]}),o]).sort((a,b)=>a[0]-b[0])[0],o=t[0]<=9?t[1]:['greatlug',0,0,'91943'];
+ return'https://oldmaps.com.ua/'+o[0]+'/?leftmap='+o[3]+'&rightmap=google#'+z+'/'+p.lat.toFixed(4)+'/'+p.lon.toFixed(4)}
 // --- міні-радар ---
 let radT=0;addEventListener('resize',()=>{radar.w=innerWidth});   // ширину вікна читаємо при зміні розміру — читання щокадру змушувало браузер перераховувати розмітку
 function radar(t){requestAnimationFrame(radar);const cv=$('#radar');if(!cv)return;{const dv=P.radar&&!REPLAY&&(wideUI()||low())?'block':'none';if(cv._dv!==dv){cv._dv=dv;cv.style.display=dv}}if(cv._dv==='none')return;if(!P.radar||document.hidden||t-radT<50)return;radT=t;/* стиль міняємо лише коли треба */
@@ -2569,7 +2606,7 @@ map.on('click',ev=>{const twice=tapT;clearTimeout(tapT);tapT=0;
   L.polyline([[a.lat,a.lon],[b.lat,b.lon]],{color:'#ffb020',weight:3,dashArray:'6 6'}).addTo(rulL);L.circleMarker([b.lat,b.lon],{radius:5,color:'#fff',weight:2,fillColor:'#ffb020',fillOpacity:1}).addTo(rulL);
   L.marker([(a.lat+b.lat)/2,(a.lon+b.lon)/2],{icon:L.divIcon({className:'',html:'',iconSize:[0,0]}),interactive:false}).bindTooltip(fmtKm(d)+' · FPV ~'+Math.max(1,Math.round(d/110*60))+' хв',{permanent:true,direction:'center',className:'pring'}).addTo(rulL);
   setTimeout(()=>rulL.clearLayers(),20000);return}
- if(ev&&ev.latlng&&Date.now()-qcShut>=300&&!nearTarget(ev.latlng)){const g=ukrHit(ev.latlng);if(g){openUkr(g);return}}   // кружечок укриття — адреса і стан
+ if(ev&&ev.latlng&&Date.now()-qcShut>=300&&!nearTarget(ev.latlng)){const g=ukrHit(ev.latlng);if(g){openUkr(g);return}const w=wmHit(ev.latlng);if(w){openWm(w);return}}   // кружечок укриття — адреса і стан; далі — об'єкт Вікімапії
  // шпильку ставить лише довге натискання (contextmenu вище). Звичайний дотик по порожньому місцю прибирає її,
  // а хто шпильки ще не ставив — тому до трьох разів підказуємо, як це зробити. Подвійний дотик — лише наближення
  if(twice||!ev||!ev.latlng||P.tv||Date.now()-qcShut<300||nearTarget(ev.latlng))return;
@@ -2640,13 +2677,14 @@ function openHelp(){$('#helpB').innerHTML=`<h3>Як читати карту</h3>
  <p><b>Жовте/червоне кільце</b> на значку — ціль іде до вас або ваших місць. <b>Червона зона</b> — артобстріл (лише район, без точних місць).</p>
  <p><b>Офіційні тривоги</b> (вкладка «Шари») — зафарбовані області, райони й громади: <b style="color:#ffd02e">жовте</b> — жовтий рівень повітряної тривоги, <b style="color:#ff3347">червоне</b> — червоний, <b style="color:#ff8a1f">помаранчеве</b> — загроза артобстрілу, <b style="color:#c05cff">фіолетове</b> — вуличні бої, хімічна чи інша загроза. Джерело вказано біля перемикача. Дані доходять до карти із затримкою до хвилини-двох, тож сирена й застосунок «Повітряна тривога» можуть спрацювати раніше.</p>
  <p><b>Укриття громади</b> (вкладка «Шари») — кружечки з адресою: <b style="color:#3ddc84">зелений</b> — готове, <b style="color:#ffd166">жовтий</b> — обмежено готове, <b style="color:#7cc4ff">блакитний</b> — стан невідомий, <b style="color:#8d96a8">сірий</b> — не готове, туди не йдіть. Кнопка «Укриття поруч» показує найближчі й «не готових» не пропонує.</p>
+ <p><b>Вікімапія</b> (вкладка «Шари») — назви й межі місць, які позначили люди; торкніться контуру, щоб прочитати назву. <b>Старі карти OldMaps</b> відкривають це саме місце на картах минулих років на сайті OldMaps.com.ua.</p>
  <p><b>Уся карта на екрані телефона</b> — потягніть нижню панель до кінця вниз або торкніться «Карта». Повернути панель: стрілка над меню, «Карта» ще раз або «Загрози».</p>
  <div class="sec">Значки</div><div class="legend">${Object.values(T).map(t=>`<span style="--c:${t.c}">${svgT(t)}${t.n}</span>`).join('')}</div>
  <div class="sec">На головний екран</div><p>iPhone: Safari → кнопка «Поділитися» → «На початковий екран». Android: меню ⋮ → «Додати на головний екран». Так карта відкривається як застосунок і може надсилати сповіщення.</p>
  <p><small>Дані — з відкритих Telegram-каналів, можливі помилки й затримка. Карта не замінює офіційні тривоги.</small></p>`;$('#help').classList.add('show')}
 const NEWS='2026-12-22';
 function whatsNew(now){if(!now&&ls.get('seenNews','')===NEWS)return;ls.set('seenNews',NEWS);$('#helpB').innerHTML=`<h3>Що нового</h3><ul class="news">
- <li>Нове: укриття громади — окремий шар у вкладці «Шари» і в кнопці «Укриття поруч»</li><li>Нове: офіційні тривоги всієї України — окремий шар у вкладці «Шари»</li><li>Нове: тихі години для сповіщень, календар активності, рамка рою «×N», нічні теплі кольори, знімок карти</li><li>Нижнє меню: Карта · Загрози · кнопка-укриття · Шари · Ще</li><li>Номери цілей за добу, колір небезпеки для вас, великий таймер «до вас ~N хв»</li>
+ <li>Нове: шар «Вікімапія» й старі карти OldMaps — у вкладці «Шари»</li><li>Нове: укриття громади — окремий шар у вкладці «Шари» і в кнопці «Укриття поруч»</li><li>Нове: офіційні тривоги всієї України — окремий шар у вкладці «Шари»</li><li>Нове: тихі години для сповіщень, календар активності, рамка рою «×N», нічні теплі кольори, знімок карти</li><li>Нижнє меню: Карта · Загрози · кнопка-укриття · Шари · Ще</li><li>Номери цілей за добу, колір небезпеки для вас, великий таймер «до вас ~N хв»</li>
  <li>Таймлайн 72 год, теплова карта, коридори, підсумок ночі</li><li>Кіно-стеження, озвучка, міні-радар, укриття поруч</li>
  <li>Пошук і сортування в списку, «Що тут?», своє місце й лінійка (затримайте палець на карті)</li></ul><button class="addb" onclick="this.closest('.mdl').classList.remove('show')">Зрозуміло</button>`;setTimeout(()=>$('#help').classList.add('show'),now?0:1500)}   // з кнопки — одразу, при запуску — після заставки
 // ===== хвиля 3 =====

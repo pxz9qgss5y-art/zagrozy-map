@@ -116,6 +116,6 @@ test('шар: вимкнений — нічого не малює; увімкн�
 });
 test('шар запам’ятовується і не зникає під супутником чи темною картою', () => {
   const h = fs.readFileSync(path.join(root, 'public', 'index.html'), 'utf8'); assert.match(h, /ukr:ls\.get\('ukr',false\)/); assert.match(h, /const save=[^\n]*'ukr'/); assert.match(h, /if\(k==='ukr'\)ukrOn\(\)/);
-  for (const re of [/\^\(lgl\|heatL\|corrL\|hill\|alr\|ukr\)/, /\^\(lgl\|base-\|hill\|alr\|ukr\)/, /\^\(alr\|heatL\|corrL\|ukr\|lgl\)/]) assert.match(h, re);
+  for (const re of [/\^\(lgl\|heatL\|corrL\|hill\|alr\|wm\|ukr\)/, /\^\(lgl\|base-\|hill\|alr\|wm\|ukr\)/, /\^\(alr\|heatL\|corrL\|wm\|ukr\|lgl\)/]) assert.match(h, re);
   assert.doesNotMatch(h, /\['ukr'\][^\n]*ukrD|ls\.set\('ukr',j/, 'список і перемикач зберігаються під різними іменами');
 });
