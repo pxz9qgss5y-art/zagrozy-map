@@ -41,7 +41,7 @@ function labelOf(r) {
 // ed — правки власника з адмін-панелі (pravky.js): { 'r<ID>': { del } або { s, t, lat, lon, l }, 'a…': додане місце }. Таблиця лишається як була, правка лягає поверх рядка
 function read(text, ed = {}) {
   const [h, ...rows] = parseCsv(text), k = (h || []).map(x => tidy(x).toLowerCase()), at = n => k.indexOf(n);
-  const I = { id: at('id'), t: at('title'), s: at('short title'), y: at('location type'), la: at('lat'), lo: at('lng') }, list = [], bad = [], regions = {};
+  const I = { id: at('id'), t: at('title'), s: at('short title'), y: at('location type'), la: at('lat'), lo: at('lng') }, list = [], bad = [], regions = {}, transits = [];
   const own = v => ({ lat: +(+v.lat).toFixed(6), lon: +(+v.lon).toFixed(6), own: true, ...(v.l ? { lab: tidy(v.l) } : {}) });
   rows.forEach((x, i) => {
     const e = ed['r' + x[I.id]]; if (e && e.del) return;
@@ -50,7 +50,8 @@ function read(text, ed = {}) {
     const no = why => bad.push({ row: i + 2, a: title || short, why });
     if (!title || !short) return no('немає назви'); if (!isFinite(la) || !isFinite(lo)) return no('немає точки');
     // точка громади з таблиці («Червоногр. СТГ») — куди ціль летить, поки канал називає лише громаду (не місце й не старт)
-    if (tidy(x[I.y]) === 'region') { if (!/^Транзит/i.test(short) && la >= BOX.s && la <= BOX.n && lo >= BOX.w && lo <= BOX.e) { const q = { lat: +la.toFixed(6), lon: +lo.toFixed(6) }; regions[HROM[short] || short] = q; regions[short] = q; } return; }   // «Марганецька МТГ», «Нікополь», транзит — не місце, а громада чи напрямок: для них у карти свої правила (старт від ЛБЗ, курс до міста)
+    if (tidy(x[I.y]) === 'region') { if (/^Транзит/i.test(short) && la >= BOX.s && la <= BOX.n && lo >= BOX.w && lo <= BOX.e) transits.push({ short, lat: +la.toFixed(6), lon: +lo.toFixed(6) });   // «Транзит в напрямку Херсонщини» — точка виходу з району в той бік
+      if (!/^Транзит/i.test(short) && la >= BOX.s && la <= BOX.n && lo >= BOX.w && lo <= BOX.e) { const q = { lat: +la.toFixed(6), lon: +lo.toFixed(6) }; regions[HROM[short] || short] = q; regions[short] = q; } return; }   // «Марганецька МТГ», «Нікополь», транзит — не місце, а громада чи напрямок: для них у карти свої правила (старт від ЛБЗ, курс до міста)
     if (la < BOX.s || la > BOX.n || lo < BOX.w || lo > BOX.e) return no('точка не в нашому районі');
     const path = title.split(/, (?=\S)/), r = { id: +x[I.id] || 0, title, short, path, reg: path[0], hrom: HROM[path[0]] || path[0], lat: +la.toFixed(6), lon: +lo.toFixed(6) };
     push(r);
@@ -64,11 +65,11 @@ function read(text, ed = {}) {
   }
   const by = new Map(); for (const r of list) { const a = by.get(r.label); if (a) a.push(r); else by.set(r.label, [r]); }
   for (const a of by.values()) if (a.length > 1 && !a[0].vill) for (const r of a) if (!r.lab) r.label = r.label.split(', ')[0] + ', ' + (r.path.length > 2 ? r.path[r.path.length - 2] : r.label.split(', ').pop());   // дві «Насосні» в Нікополі
-  return { list, bad, regions };
+  return { list, bad, regions, transits };
 }
 // norm — та сама нормалізація, що в розпізнаванні (server.js)
 function create(text, norm, ed = {}) {
-  const { list, bad, regions } = read(text, ed), ix = new Map(), add = (k, r) => { if (!k) return; const a = ix.get(k); if (!a) ix.set(k, [r]); else if (!a.includes(r)) a.push(r); };
+  const { list, bad, regions, transits } = read(text, ed), ix = new Map(), add = (k, r) => { if (!k) return; const a = ix.get(k); if (!a) ix.set(k, [r]); else if (!a.includes(r)) a.push(r); };
   for (const r of list) { r.name = r.label; r.nreg = norm(r.reg); r.key = norm(r.short); add(r.key, r); add(norm(r.title), r); }
   const full = new Set(ix.keys());
   for (const r of list) {   // без уточнення в дужках: «Молодіжна (прив. сектор)» — «Молодіжна»; «с. Грушівка» без дужок розбирає parsePost (Іллінка чи Грушівка)
@@ -91,6 +92,8 @@ function create(text, norm, ed = {}) {
   const reg = new Map(Object.entries(regions || {}).map(([k, v]) => [norm(k), v]));
   return { list, bad, find, one, has: k => ix.has(k), labels, course, region: name => reg.get(norm(name)) || null, regions: () => regions || {},
     // місця цієї громади з таблиці (уся громада: «Марганецька МТГ», «Нікополь», «Червоногр. СТГ») — щоб знати, де її берег
+    // точка виходу транзиту з таблиці («Транзит в напрямку Херсонщини») для напрямку, що підходить під re
+    transitTo: re => { const r = transits.find(x => re.test(x.short)); return r ? { lat: r.lat, lon: r.lon } : null; },
     members: name => { const n = norm(name); return list.filter(r => norm(r.reg) === n || norm(r.hrom) === n); } };
 }
 module.exports = { create, read };

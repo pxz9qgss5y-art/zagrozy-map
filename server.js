@@ -2520,7 +2520,10 @@ const VTRANS = { 0: 165, 1: 55, 2: 80 };   // км/год, коли швидкі
 function transitCourse(e, now = Date.now()) {
   const tw = e.toward, last = e.pts && e.pts[e.pts.length - 1]; if (!tw || !tw.transit || !last || !((tw.far && FAR[tw.far]) || (tw.obl && FARO[tw.obl]))) return null;
   if (tw.t && last.t > tw.t + 60000) return null;
-  const c = tw.far && FAR[tw.far] ? FAR[tw.far] : FARO[tw.obl], edge = tw.far && FAR[tw.far] ? edgeOf(last, c) : oblEdge(last, c); if (!edge || km(last, edge) < 0.5) return null;
+  // область: точка виходу з таблиці власника («Транзит в напрямку Херсонщини»), якщо є, — бо найближча межа області буває позаду
+  // (Осокорівка сама в Херсонській області, і значок летів назад, на північний схід, 26.12)
+  const c = tw.far && FAR[tw.far] ? FAR[tw.far] : FARO[tw.obl], tb = !(tw.far && FAR[tw.far]) && MIS.transitTo ? MIS.transitTo(c.re) : null;
+  const edge = tw.far && FAR[tw.far] ? edgeOf(last, c) : tb || oblEdge(last, c); if (!edge || km(last, edge) < 0.5) return null;
   // шахед не швидше 180 км/год, як і на сторінці після останньої точки (середня швидкість «між дописами» завищена: 244)
   const g = CRS.GROUP(e.type), d = km(last, edge), v = Math.min((cModel && cModel.v && cModel.v[g]) || VTRANS[g], g === 0 ? 180 : Infinity), t0 = Math.max(tw.t || last.t, last.t), arrive = t0 + d / v * 3600e3;
   // після відбою — лише до прильоту на межу; поки загроза активна — до її звичайного кінця (на межі значок уже схований)
