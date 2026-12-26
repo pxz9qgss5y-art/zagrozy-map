@@ -1,0 +1,167 @@
+<!doctype html><html lang="uk"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#0b0f17">
+<title>Теплова карта</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" onerror="this.onerror=null;this.href='https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css'">
+<!-- Лише теплова карта і часова смужка під нею: без меню, цілей і зв'язку з живою картою. Дотик до карти ховає й повертає смужку.
+     Адмін (adminka.js, /<таємне посилання>/teplo) дивиться будь-який період з 1 січня 2026; людям, і лише якщо він це ввімкнув, відкрито саме перемир'я (/teplo).
+     Дані складає teplo.js: перемир'я вписано в сторінку, а всю історію адмін бере окремим файлом. -->
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#0b0f17;overflow:hidden;font:15px/1.35 -apple-system,system-ui,sans-serif;color:#eef1f8;-webkit-tap-highlight-color:transparent}
+#m{position:fixed;inset:0}
+.ui{transition:opacity .2s}.off .ui{opacity:0;pointer-events:none;visibility:hidden;transition:opacity .2s,visibility 0s .2s}
+#x{position:fixed;left:calc(env(safe-area-inset-left) + 12px);top:calc(env(safe-area-inset-top) + 10px);width:44px;height:44px;border-radius:22px;display:grid;place-items:center;background:rgba(11,15,23,.72);color:#fff;text-decoration:none}
+#t{position:fixed;left:0;right:0;bottom:0;padding:34px calc(env(safe-area-inset-right) + 16px) calc(env(safe-area-inset-bottom) + 12px) calc(env(safe-area-inset-left) + 16px);background:linear-gradient(transparent,rgba(11,15,23,.93) 34px)}
+#t>div{max-width:720px;margin:0 auto}
+.a{display:flex;align-items:center;gap:12px}.a p{margin:0;flex:1;min-width:0}.a b{display:block;font-size:19px;font-variant-numeric:tabular-nums}.a span{color:#b3bccf;font-variant-numeric:tabular-nums}
+#g{width:48px;height:48px;border-radius:24px;border:0;background:#eef1f8;color:#0b0f17;display:grid;place-items:center;flex:none;padding:0;cursor:pointer}#g svg{width:22px;height:22px;fill:currentColor}
+#s{position:relative;height:56px;margin-top:8px;touch-action:none;cursor:pointer;border-radius:8px}#s svg{width:100%;height:44px;display:block}#s:focus-visible,#g:focus-visible,#x:focus-visible{outline:2px solid #9db2ff;outline-offset:2px}
+#k{position:absolute;top:0;width:3px;height:44px;margin-left:-1.5px;background:#fff;border-radius:2px;pointer-events:none}#k::after{content:"";position:absolute;left:-6.5px;top:-8px;width:16px;height:16px;border-radius:8px;background:#fff}
+.d{position:absolute;top:44px;font-size:12px;color:#b3bccf;transform:translateX(-50%);white-space:nowrap}
+#n{margin:6px 0 0;font-size:13px;color:#b3bccf}#e{position:fixed;inset:0;display:none;place-items:center;padding:24px;text-align:center}
+.maplibregl-ctrl-attrib{font-size:11px}
+#p{border:0;background:rgba(238,241,248,.14);color:#fff;font:600 14px/1.2 inherit;font-family:inherit;border-radius:18px;padding:0 14px;height:36px;margin:0 0 10px;max-width:100%;cursor:pointer}
+#o{position:fixed;inset:0;display:none;align-items:flex-end;justify-content:center;background:rgba(5,8,14,.55)}#o.on{display:flex}
+#o form{width:100%;max-width:520px;max-height:100%;overflow:auto;margin:0;background:#141926;border-radius:20px 20px 0 0;padding:18px 16px calc(env(safe-area-inset-bottom) + 16px)}#o h1{font-size:18px;margin:0 0 12px}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 14px}#o button,#o input{font:600 16px/1.25 -apple-system,system-ui,sans-serif;color:inherit;min-height:46px;border-radius:12px;border:1px solid #2c3448;background:#1a2131;padding:10px 12px;width:100%;min-width:0;cursor:pointer}#o input{font-weight:400;-webkit-appearance:none;appearance:none;margin:5px 0 0}#o label{display:block;font-size:14px;color:#b3bccf;margin:0 0 12px}
+#o .r{display:flex;gap:8px}#o .r button[type=submit]{background:#eef1f8;color:#0b0f17;border:0}#er{color:#ffb3bf;font-size:14px;margin:0 0 10px}#er:empty{display:none}
+</style></head><body>
+<div id="m" role="img" aria-label="Теплова карта"></div>
+<a id="x" class="ui" href="/" aria-label="Назад до адмін-панелі"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></a>
+<div id="t" class="ui"><div><button id="p" type="button" aria-haspopup="dialog" hidden></button><div class="a"><button id="g" aria-label="Програти"></button><p><b id="c"></b><span id="q"></span></p></div>
+<div id="s" role="slider" tabindex="0" aria-label="Час"><svg preserveAspectRatio="none" aria-hidden="true"></svg><div id="k"></div></div><p id="n"></p></div></div>
+<div id="o" role="dialog" aria-label="Період"><form novalidate><h1>Який період показати</h1><div class="g"></div><label>Від<input type="datetime-local" id="f1"></label><label>До<input type="datetime-local" id="f2"></label><p id="er" role="alert"></p><div class="r"><button type="button" id="oc">Закрити</button><button type="submit">Показати</button></div></form></div>
+<div id="e"></div>
+<script id="data" type="application/json">/*DATA*/</script>
+<script>
+'use strict';
+const D = JSON.parse(document.getElementById('data').textContent), $ = i => document.getElementById(i), MIN = 60000, HOUR = 3600e3, DAY = 24 * HOUR;
+const F = o => { const f = new Intl.DateTimeFormat('uk-UA', { timeZone: 'Europe/Kyiv', ...o }); return t => f.format(t); }, hm = F({ hour: '2-digit', minute: '2-digit' }), day = F({ day: 'numeric', month: 'long' }), dsh = F({ day: 'numeric', month: 'short' }), mon = F({ month: 'short' }), yr = F({ year: 'numeric' });
+const plural = (n, a, b, c) => n % 10 === 1 && n % 100 !== 11 ? a : n % 10 > 1 && n % 10 < 5 && (n % 100 < 11 || n % 100 > 14) ? b : c, num = n => String(n).replace(/\B(?=(\d{3})+$)/g, '\u202f');
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, off = new Set(D.off);
+$('x').href = D.back || '/'; if (D.pub) $('x').setAttribute('aria-label', 'До карти загроз'); if (window.parent && window.parent !== window) $('x').style.display = 'none';   // відкрито поверх карти (public/pravky.js): там своя кнопка «До карти загроз»
+$('x').onclick = e => { try { const r = new URL(document.referrer); if (r.origin === location.origin && r.pathname === (D.home || '/') && history.length > 1) { e.preventDefault(); history.back(); } } catch { } };
+
+// ---------- дані: ціль = [допис, хвилина, тип, [місце, хвилин від старту, …]] ----------
+const PL = Object.values(D.places).map(q => ({ la: q[0], lo: q[1], g: !!q[2] })), IX = new Map(Object.keys(D.places).map((k, i) => [+k, i]));   // g — лише громада: точного місця канал не назвав
+let ALL = [], A = D.truce[0], Z = D.truce[1], T = Z, L = [], HT = [], HP = [], C = null, ptr = 0, TOP = 1, truce = true;
+const setAll = l => { const M = new Map(); for (const x of l) if (!off.has(x[0])) M.set(x[0], x); ALL = [...M.values()].sort((a, b) => a[1] - b[1]); };
+const SPREAD = 1.9, mass = p => p.g ? 1 / (SPREAD * SPREAD) : 1;   // пляма громади ширша й тому блідіша: «десь тут»
+function period(a, z) {
+  A = a; Z = z; const m0 = (A - D.T0) / MIN, m1 = (Z - D.T0) / MIN, H = []; L = ALL.filter(x => x[1] >= m0 && x[1] < m1);
+  for (const x of L) for (let i = 0; i < x[3].length; i += 2) if (IX.has(x[3][i])) H.push([Math.min(Z, D.T0 + (x[1] + x[3][i + 1]) * MIN), IX.get(x[3][i])]);   // політ, що почався до кінця періоду, рахуємо весь
+  H.sort((p, q) => p[0] - q[0]); HT = H.map(h => h[0]); HP = H.map(h => h[1]); C = new Int32Array(PL.length); ptr = 0; for (const p of HP) C[p]++; TOP = Math.max(1e-9, ...PL.map((p, i) => C[i] * mass(p))); FULL = C.slice(); C.fill(0);
+}
+let FULL = null;
+const upTo = t => { if (ptr && HT[ptr - 1] > t) { C.fill(0); ptr = 0; } while (ptr < HT.length && HT[ptr] <= t) C[HP[ptr++]]++; };
+const pt = (p, o) => ({ type: 'Feature', properties: o, geometry: { type: 'Point', coordinates: [p.lo, p.la] } }), fc = f => ({ type: 'FeatureCollection', features: f });
+// скільки цілей побувало в місці, від найлюднішого місця періоду; колір — корінь із густоти, щоб поруч із сотнями було видно й одиниці
+const heatAt = t => { upTo(t); const f = []; PL.forEach((p, i) => { if (C[i]) f.push(pt(p, { n: C[i], v: Math.max(.0012, C[i] * mass(p) / TOP), r: p.g ? SPREAD : 1 })); }); return fc(f); };
+const fresh = () => Math.max(10 * MIN, (Z - A) * .009), freshAt = t => { const f = []; if (t < Z && Z - A <= 45 * DAY) { const w = fresh(); for (let i = ptr - 1; i >= 0 && t - HT[i] < w; i--) f.push(pt(PL[HP[i]], { a: 1 - (t - HT[i]) / w })); } return fc(f); };
+const count = t => { const m = (t - D.T0) / MIN; let a = 0, b = L.length; while (a < b) { const c = a + b >> 1; if (L[c][1] <= m) a = c + 1; else b = c; } return a; };
+
+// ---------- карта ----------
+let M = null, ok = false;
+const BLANK = { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#0b0f17' } }] };
+function dark() {   // та сама темна підкладка, що й на карті загроз, назви лише українською
+  for (const l of M.getStyle().layers) { const id = l.id, set = (k, v) => { try { M.setPaintProperty(id, k, v); } catch { } };
+    if (l.type === 'background') set('background-color', '#0b0f17');
+    else if (l.type === 'fill') { if (/water/.test(id)) set('fill-color', '#0c1a28'); else if (/building/.test(id)) set('fill-color', '#1a202b'); else { set('fill-color', '#121721'); set('fill-opacity', .6); } }
+    else if (l.type === 'fill-extrusion') { set('fill-extrusion-color', '#1b2130'); set('fill-extrusion-opacity', .7); }
+    else if (l.type === 'line') set('line-color', /water|river|stream|canal/.test(id) ? '#12314a' : /boundary|admin/.test(id) ? '#3a4458' : /rail/.test(id) ? '#2a303c' : /motorway|trunk|primary/.test(id) ? '#39414f' : '#252b37');
+    else if (l.type === 'symbol') { set('text-color', '#aeb7c9'); set('text-halo-color', '#0b0f17'); set('text-halo-width', 1.2); try { if (/poi/.test(id)) M.setLayoutProperty(id, 'visibility', 'none'); else { const f = JSON.stringify(M.getLayoutProperty(id, 'text-field') || ''); if (/name/.test(f) && !/housenumber|ref/.test(f)) M.setLayoutProperty(id, 'text-field', ['coalesce', ['get', 'name:uk'], ['get', 'name']]); } } catch { } } }
+}
+const R = z => ['*', z, ['get', 'r']], RZ = [[8, 20], [10, 36], [13, 84], [15, 120]];
+const radius = z => { if (z <= 8) return 20; if (z >= 15) return 120; const i = RZ.findIndex(q => q[0] > z) - 1, [a, x] = RZ[i], [b, y] = RZ[i + 1]; return x + (y - x) * (1.6 ** (z - a) - 1) / (1.6 ** (b - a) - 1); };
+// сусідні місця (центр міста) складаються в одну пляму: яскравість підбираємо так, щоб найгустіша пляма всього періоду була найсвітлішою
+function level() {
+  if (!ok || !M.getLayer('h')) return; const z = M.getZoom(), px = 512 * 2 ** z / 360, r0 = radius(z), Q = []; PL.forEach((p, i) => { if (FULL[i]) Q.push([p.lo * px, p.la * px * 1.483, FULL[i] * mass(p) / TOP, r0 * (p.g ? SPREAD : 1)]); });
+  let mx = 1; for (const a of Q) { let d = 0; for (const b of Q) { const q = ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) / (b[3] * b[3]); if (q < 1) d += b[2] * Math.exp(-4.5 * q); } if (d > mx) mx = d; }
+  M.setPaintProperty('h', 'heatmap-intensity', 2.5 / mx);
+}
+function layers() {
+  ok = true; try { dark(); } catch { }
+  const sy = (M.getStyle().layers.find(l => l.type === 'symbol') || {}).id;   // назви міст — поверх плям
+  M.addSource('h', { type: 'geojson', data: heatAt(T) }); M.addSource('f', { type: 'geojson', data: freshAt(T) });
+  M.addLayer({ id: 'h', type: 'heatmap', source: 'h', paint: { 'heatmap-weight': ['get', 'v'], 'heatmap-intensity': 2.5, 'heatmap-opacity': .85,
+    'heatmap-radius': ['interpolate', ['exponential', 1.6], ['zoom'], ...RZ.flatMap(([z, x]) => [z, R(x)])],
+    'heatmap-color': ['interpolate', ['linear'], ['heatmap-density'], 0, 'rgba(94,28,110,0)', .0009, 'rgba(94,28,110,.35)', .0144, 'rgba(163,38,103,.78)', .09, 'rgba(224,69,62,.88)', .3, 'rgba(250,142,38,.93)', .64, 'rgba(252,206,82,.96)', 1, 'rgba(255,250,205,1)'] } }, sy);
+  M.addLayer({ id: 'f', type: 'circle', source: 'f', paint: { 'circle-radius': ['+', 4, ['*', 9, ['-', 1, ['get', 'a']]]], 'circle-color': '#fff', 'circle-opacity': ['*', .75, ['get', 'a']], 'circle-stroke-color': '#fff', 'circle-stroke-width': 1.5, 'circle-stroke-opacity': ['get', 'a'] } });
+  level();
+}
+const cdn = (list, sri, done, no) => { const u = list.shift(); if (!u) return no(); const s = document.createElement('script'); s.src = u; s.integrity = sri; s.crossOrigin = 'anonymous'; s.onload = done; s.onerror = () => cdn(list, sri, done, no); document.head.append(s); };
+const fail = t => { $('e').textContent = t; $('e').style.display = 'grid'; };
+function box() {   // усе, що було за період; поодинокі далекі місця (до 0,5%) рамку не розтягують
+  const cut = HT.length * .005, P = PL.filter((p, i) => FULL[i] > (HT.length > 400 ? cut / 8 : 0)); if (!P.length) return [[34.1, 47.45], [35, 47.75]];
+  return [[Math.min(...P.map(p => p.lo)), Math.min(...P.map(p => p.la))], [Math.max(...P.map(p => p.lo)), Math.max(...P.map(p => p.la))]];
+}
+const pad = () => ({ top: 60, left: 26, right: 26, bottom: Math.min(230, innerHeight * .42) });
+function start() {
+  try { M = new maplibregl.Map({ container: 'm', style: 'https://tiles.openfreemap.org/styles/liberty', bounds: box(), fitBoundsOptions: { padding: pad(), maxZoom: 13 }, attributionControl: false, dragRotate: false, pitchWithRotate: false, touchPitch: false, fadeDuration: 150, pixelRatio: Math.min(devicePixelRatio || 1, 2) }); }
+  catch { return fail('Цей браузер не показує карту.'); }
+  M.touchZoomRotate.disableRotation(); M.addControl(new maplibregl.AttributionControl({ compact: true }), 'top-right');
+  M.once('idle', () => { for (const a of document.querySelectorAll('.maplibregl-ctrl-attrib')) { a.classList.remove('maplibregl-compact-show'); a.removeAttribute('open'); } });
+  M.on('style.load', layers); M.on('zoomend', level); M.on('click', () => document.body.classList.toggle('off'));
+  let fell = false; const blank = () => { if (!ok && !fell) { fell = true; M.setStyle(BLANK); } };   // підкладка не відповідає — плями й смужка все одно працюють
+  M.on('error', ev => { if (/openfreemap|style|Failed to fetch|NetworkError|Load failed/i.test(String(ev && ev.error && ev.error.message || ''))) blank(); }); setTimeout(blank, 12000);
+}
+
+// ---------- часова смужка ----------
+let sigH = '', sigF = '', play = 0, N = 1;
+const S = $('s'), W = S.querySelector('svg');
+function strip() {   // стовпчики — скільки цілей почалося; крок підбирається, щоб їх було до 72
+  const step = [10 * MIN, 30 * MIN, HOUR, 2 * HOUR, 3 * HOUR, 6 * HOUR, 12 * HOUR, DAY, 2 * DAY, 7 * DAY, 14 * DAY].find(s => (Z - A) / s <= 72) || 30 * DAY; N = Math.max(1, Math.ceil((Z - A) / step)); const B = Array(N).fill(0); for (const x of L) B[Math.min(N - 1, Math.floor((D.T0 + x[1] * MIN - A) / step))]++;
+  const mx = Math.max(1, ...B), w = (Z - A) / step, bar = c => B.map((v, i) => v ? `<rect x="${i + .12}" width="${Math.max(.1, Math.min(.76, w - i - .12)).toFixed(2)}" y="${(42 - v / mx * 38).toFixed(1)}" height="${(v / mx * 38).toFixed(1)}" fill="${c}"/>` : '').join(''); N = w;
+  W.setAttribute('viewBox', `0 0 ${N} 44`); W.innerHTML = `<rect y="42" width="${N}" height="2" fill="#4a546b"/><g>${bar('#566079')}</g><clipPath id="cp"><rect id="cr" height="44"/></clipPath><g clip-path="url(#cp)">${bar('#fa8e26')}<rect y="42" width="${N}" height="2" fill="#fa8e26"/></g>`;
+  for (const e of S.querySelectorAll('.d')) e.remove();
+  const span = Z - A, tk = [], h0 = Math.ceil(A / HOUR) * HOUR, h = t => +hm(t).slice(0, 2);
+  if (span <= 4 * DAY) { const e = span <= 8 * HOUR ? 2 : span <= 1.5 * DAY ? 6 : 12; for (let t = h0; t < Z; t += HOUR) if (h(t) % e === 0) tk.push([t, h(t) ? hm(t) : dsh(t)]); }
+  else { let t = h0; while (h(t)) t += HOUR; const long = span > 75 * DAY; for (; t < Z; t += DAY) { const m = t + 2 * HOUR; if (!long || dsh(m).startsWith('1 ')) tk.push([t, long ? mon(m).replace('.', '') : dsh(m)]); } }
+  const every = Math.ceil(tk.length / (span > 75 * DAY ? 6 : 5)); tk.filter((_, i) => i % every === 0).forEach(([t, n]) => { const x = (t - A) / span; if (x > .95) return; const d = document.createElement('div'); d.className = 'd'; d.style.left = x * 100 + '%'; if (x < .07) d.style.transform = 'none'; d.textContent = n; S.append(d); });
+  const g = L.filter(x => x[3].length && !IX.has(x[3][0]) || !x[3].length).length, hr = L.filter(x => IX.has(x[3][0]) && PL[IX.get(x[3][0])].g).length;
+  $('n').textContent = (L.length ? `Світліше там, де цілей було більше. Місце названо для ${num(L.length - g - hr)}, лише громаду для ${num(hr)} (широкі бліді плями)${g ? `, ${num(g)} без точки на карті` : ''}. ` : 'За цей час цілей не було. ') + 'Торкніться карти, щоб прибрати смужку.';
+  const y = yr(A) !== yr(Z) || yr(Z) !== yr(D.now); $('p').textContent = (truce ? 'Перемир’я' : `${dsh(A)}${y ? ' ' + yr(A) : ''}, ${hm(A)} – ${dsh(Z)}${y ? ' ' + yr(Z) : ''}, ${hm(Z)}`) + ' ▾'; $('p').setAttribute('aria-label', 'Змінити період'); document.title = truce ? 'Теплова карта перемир’я' : 'Теплова карта';
+}
+const word = n => truce ? plural(n, 'порушення', 'порушення', 'порушень') : plural(n, 'ціль', 'цілі', 'цілей');
+function draw() {
+  const p = (T - A) / (Z - A), n = count(T); $('k').style.left = p * 100 + '%'; $('cr').setAttribute('width', p * N);
+  $('c').textContent = T >= Z ? truce ? 'Усе перемир’я' : 'Увесь період' : Z - A > 75 * DAY ? day(T) : `${day(T)}, ${hm(T)}`; $('q').textContent = T >= Z ? `${num(L.length)} ${word(L.length)}${truce ? ', 23–25 грудня' : ''}` : `${num(n)} із ${num(L.length)}`;
+  S.setAttribute('aria-valuemin', 0); S.setAttribute('aria-valuemax', Math.round((Z - A) / MIN)); S.setAttribute('aria-valuenow', Math.round((T - A) / MIN)); S.setAttribute('aria-valuetext', `${day(T)}, ${hm(T)}: ${n}`);
+  if (!M || !ok || !M.getSource('h')) return; upTo(T);
+  const a = A + '|' + Z + '|' + ptr; if (a !== sigH) { sigH = a; M.getSource('h').setData(heatAt(T)); }
+  const f = freshAt(T), b = f.features.length ? String(T) : ''; if (b !== sigF) { sigF = b; M.getSource('f').setData(f); }
+}
+const set = t => { T = Math.max(A, Math.min(Z, t)); draw(); };
+const ICON = { go: '<svg viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z"/></svg>', stop: '<svg viewBox="0 0 24 24"><path d="M6 4.5h4.2v15H6zM13.8 4.5H18v15h-4.2z"/></svg>' };
+const btn = () => { $('g').innerHTML = play ? ICON.stop : ICON.go; $('g').setAttribute('aria-label', play ? 'Зупинити' : 'Програти'); };
+const stop = () => { cancelAnimationFrame(play); play = 0; btn(); };
+function run() {   // будь-який період — до 48 секунд; у короткому тихі проміжки без жодної цілі проминаємо швидше
+  if (T >= Z) set(A); let last = 0, shown = 0, t = T; const sp = (Z - A) / 48000, w = fresh(), skim = Z - A <= 4 * DAY;
+  const step = now => { if (last) { const quiet = skim && (ptr < HT.length ? HT[ptr] : Z) - t > w * .8 && !(ptr && t - HT[ptr - 1] < w); t += Math.min(100, now - last) * sp * (quiet ? 7 : 1); }
+    last = now; if (t >= Z) { set(Z); return stop(); } if (now - shown > (calm ? 500 : PL.length > 200 && Z - A > 30 * DAY ? 110 : 66)) { shown = now; set(t); } play = requestAnimationFrame(step); };
+  play = requestAnimationFrame(step); btn();
+}
+$('g').onclick = () => play ? stop() : run();
+const at = e => { const r = S.getBoundingClientRect(); set(A + (e.clientX - r.left) / r.width * (Z - A)); };
+let held = false; S.addEventListener('pointerdown', e => { held = true; stop(); try { S.setPointerCapture(e.pointerId); } catch { } at(e); }); S.addEventListener('pointermove', e => { if (held) at(e); }); for (const n of ['pointerup', 'pointercancel']) S.addEventListener(n, () => { held = false; });
+S.addEventListener('keydown', e => { const u = (Z - A) / 288, k = { ArrowRight: u, ArrowUp: u, ArrowLeft: -u, ArrowDown: -u, PageUp: 12 * u, PageDown: -12 * u }[e.key]; if (k || e.key === 'Home' || e.key === 'End') { e.preventDefault(); stop(); set(k ? T + k : e.key === 'Home' ? A : Z); } });
+addEventListener('keydown', e => { if (e.key === 'Escape') { document.body.classList.remove('off'); shut(); } }); document.addEventListener('visibilitychange', () => { if (document.hidden && play) stop(); });
+
+// ---------- вибір періоду (лише в адміна) ----------
+const kyiv = t => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(t).map(x => [x.type, x.value])); return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`; };
+const fromK = s => { const g = Date.parse(s + ':00Z'); if (!isFinite(g)) return NaN; let t = g; for (let i = 0; i < 2; i++) t = g - (Date.parse(kyiv(t) + ':00Z') - Math.floor(t / MIN) * MIN); return t; };   // час за Києвом → мс
+const shut = () => $('o').classList.remove('on');
+function show(a, z) { stop(); truce = a === D.truce[0] && z === D.truce[1]; period(a, z); sigH = sigF = ''; T = Z; strip(); draw(); level(); shut(); if (M && ok) M.fitBounds(box(), { padding: pad(), maxZoom: 13, duration: calm ? 0 : 600 }); }
+let hist = 0;   // 0 — ще не брали, 1 — беремо, 2 — є
+async function history_() {
+  if (hist) return hist === 2; hist = 1; try { const r = await fetch(D.home + '/teplo-istoriia?v=' + D.hist, { credentials: 'same-origin' }); if (r.status === 401) { location.reload(); return false; } if (!r.ok) throw 0; const h = await r.json(); D.from = h.from; setAll(h.list.concat(D.list)); hist = 2; return true; } catch { hist = 0; return false; }
+}
+if (!D.pub) {
+  const p = $('p'), G = $('o').querySelector('.g'), f1 = $('f1'), f2 = $('f2'), er = $('er'), now = Math.floor(D.now / MIN) * MIN; p.hidden = false;
+  const go = async (a, z) => { er.textContent = ''; if (!await history_()) { er.textContent = 'Історію не завантажено. Перевірте зв’язок і спробуйте ще раз.'; return; } if (!isFinite(a) || !isFinite(z)) { er.textContent = 'Вкажіть обидві дати.'; return; } if (a < D.from) a = D.from; if (z > now) z = now; if (!(z - a >= 10 * MIN)) { er.textContent = 'Початок має бути раніше за кінець, а історія починається 1 січня 2026.'; return; } show(a, z); };
+  for (const [n, a, z] of [['Перемир’я', D.truce[0], D.truce[1]], ['Остання доба', now - DAY, now], ['7 днів', now - 7 * DAY, now], ['30 днів', now - 30 * DAY, now], ['Дві доби до перемир’я', D.truce[0] - 2 * DAY, D.truce[0]], ['Увесь час', 0, now]]) { const b = document.createElement('button'); b.type = 'button'; b.textContent = n; b.onclick = () => go(a, z); G.append(b); }
+  p.onclick = () => { stop(); f1.value = kyiv(A); f2.value = kyiv(Z); f1.min = f2.min = '2026-01-01T00:00'; f1.max = f2.max = kyiv(now); er.textContent = ''; $('o').classList.add('on'); history_(); };
+  $('oc').onclick = shut; $('o').onclick = e => { if (e.target === $('o')) shut(); }; $('o').querySelector('form').onsubmit = e => { e.preventDefault(); go(fromK(f1.value), fromK(f2.value)); };
+}
+setAll(D.list); period(A, Z); btn(); strip(); draw(); if (!D.pub) history_().then(ok_ => { if (ok_) show(D.truce[0], D.truce[1]); else fail('Історію не завантажено. Перевірте зв’язок і відкрийте сторінку ще раз.'); });
+cdn(['https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js', 'https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js'], '/*SRI*/', start, () => fail('Карта не завантажилась. Перевірте зв’язок і відкрийте сторінку ще раз.'));
+</script></body></html>

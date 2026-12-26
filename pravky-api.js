@@ -36,6 +36,8 @@ module.exports = function (S) {
     { k: 'ask.hours', g: 'Прохання оцінити карту', l: 'Скільки годин показувати від початку', t: 'num', min: 1, max: 720, def: +S.def.ask.hours || 48 },
     { k: 'ask.push', g: 'Прохання оцінити карту', l: 'Слати ще й сповіщення', t: 'bool', def: !!S.def.ask.push }, { k: 'ask.tryvoha', g: 'Прохання оцінити карту', l: 'Просити й під час тривоги', t: 'bool', def: !!S.def.ask.tryvoha },
     { k: 'perem.on', g: 'Перемир’я', l: 'Відлік і лічильник порушень', t: 'bool', def: !!S.def.perem.on },
+    { k: 'teplo.on', g: 'Перемир’я', l: 'Показати людям теплову карту перемир’я', d: 'Відкриває всім, у кого є посилання, лише цю сторінку й лише за перемир’я. Інші періоди бачите тільки ви.', t: 'bool', def: false },
+    { k: 'teplo.vsim', g: 'Перемир’я', l: 'Прибрати інтерфейс у людей і показати їм теплову карту', d: 'Тимчасово, доки не вимкнете. Поки в небі тихо, замість меню люди бачать теплову карту перемир’я. Щойно з’явиться загроза або зникне зв’язок, звичайна карта повертається сама. Кнопка «До карти загроз» завжди на екрані.', t: 'bool', def: false, warnOn: 'У всіх, хто відкриє карту, поки тихо, замість меню буде теплова карта перемир’я.' },
     { k: 'perem.from', g: 'Перемир’я', l: 'Початок', t: 'dt', def: Date.parse(S.def.perem.from) || 0 }, { k: 'perem.to', g: 'Перемир’я', l: 'Кінець', t: 'dt', def: Date.parse(S.def.perem.to) || 0 },
     { k: 'perem.pislia', g: 'Перемир’я', l: 'Скільки годин після кінця показувати підсумок', t: 'num', min: 0, max: 720, def: +S.def.perem.pislia || 0 }, { k: 'perem.adj', g: 'Перемир’я', l: 'Поправка до числа порушень', d: 'Додається до порахованого. Може бути від’ємною.', t: 'num', min: -9999, max: 9999, def: 0 },
   ];
@@ -55,6 +57,7 @@ module.exports = function (S) {
     const g = k => { const op = ops.find(x => x[1] === k); return op ? op[2] ? op[2].v : BYK.get(k).def : val(k); };
     if (ops.some(x => /^perem\.(from|to)$/.test(x[1])) && !(g('perem.from') < g('perem.to'))) throw err('Перемир’я: кінець має бути пізніше за початок');
     if (ops.some(x => x[1] === 'ask.on') && g('ask.on')) ops.push(['set', 'ask.at', { v: now() }]);   // «увімкнути» — нове прохання від цієї хвилини
+    if (ops.some(x => x[1] === 'teplo.vsim') && g('teplo.vsim')) ops.push(['set', 'teplo.at', { v: now() }]);   // хто закрив минулого разу, цього разу побачить знову
     return PR.commit(ops, names.length > 3 ? 'Змінено налаштувань: ' + names.length : names.join(' · '));
   }
 
@@ -195,7 +198,7 @@ module.exports = function (S) {
     front: b => frontNow(b.box), zalyvka: () => ({ pts: (S.loc.front || {}).occ || [] }), voda: () => ({ pts: S.loc.reservoir || [], ed: has(PR.s.loc, 'reservoir') }),
     bereh: () => S.bereh(),
     ui: () => { const U = PR.s.ui; return { title: U.title || '', title0: S.title0, center: U.center || null, center0: S.center0(), types: Object.fromEntries(Object.keys(TYPES).map(k => [k, { n0: TYPES[k], ...(U['type.' + k] || {}) }])), defs: Object.entries(DEFS).map(([k, n]) => ({ k, n, ...(U['def.' + k] ? { set: 1, ...U['def.' + k] } : {}) })), rz: U.rz || null, rzEnd: S.rzEnd, online: U.online !== false, fb: U.fb !== false, pid: U.pid || {}, pid0: S.pid0, ogol: U.ogol || null, riven: U.riven || null, texts: Object.entries(U).filter(([k]) => k.startsWith('text.')).map(([k, v]) => ({ k, ...v })) }; },
-    nal: () => ({ list: SET.map(({ k, g, l, d, t, opt, min, max, def, warn }) => ({ k, g, l, d, t, opt, min, max, def, warn, v: val(k), ed: has(PR.s.set, k) })), ch: S.chans() }),
+    nal: () => ({ list: SET.map(({ k, g, l, d, t, opt, min, max, def, warn, warnOn }) => ({ k, g, l, d, t, opt, min, max, def, warn, warnOn, v: val(k), ed: has(PR.s.set, k) })), ch: S.chans() }),
     slovnyky: b => b.k ? { k: b.k, json: JSON.stringify(S.loc[b.k] ?? S.LOC0[b.k] ?? null, null, 1), ed: has(PR.s.loc, b.k) } : { list: LOCK.map(k => ({ k, n: S.loc[k] && typeof S.loc[k] === 'object' ? Object.keys(S.loc[k]).length : null, ed: has(PR.s.loc, k) })) },
     perem: truce, push: () => ({ subs: Object.keys(S.SUBS()).length, stat: S.pushStat(), last: S.last(), on: val('push') }), zhurnal: b => ({ list: PR.log().slice(b.from || 0, (b.from || 0) + 60).map(short), total: PR.log().length, sec: Object.fromEntries(Object.entries(PR.s).map(([k, v]) => [k, Object.keys(v).length])) }), nazva: b => ({ n: S.nearName(ll(b)) }),
   };

@@ -7,7 +7,8 @@ const st=document.createElement('style');st.textContent=`.pvb{position:fixed;lef
 .pvb.warn{border-left-color:#ff3d5a}.pvb b{display:block;font-size:15.5px;margin:0 0 3px}.pvb p{margin:0;white-space:pre-line;overflow-wrap:anywhere}.pvb .x{position:absolute;right:4px;top:4px;width:40px;height:40px;border:0;background:none;color:inherit;font-size:17px;cursor:pointer}.pvb .e{margin-top:10px;padding:9px 14px;border-radius:11px;border:1px solid #3a4560;background:#1e2740;color:inherit;font:600 14px inherit;cursor:pointer}
 #pvO{top:calc(env(safe-area-inset-top) + 160px)}#pvI{top:calc(env(safe-area-inset-top) + 160px);z-index:1001}
 .pvm{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer;color:#fff;font:700 12px/1.2 -apple-system,system-ui,sans-serif;text-align:center}.pvm i{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:rgba(12,15,24,.92);border:2.5px solid var(--c);font:14px/1 system-ui;font-style:normal}.pvm i.d{width:14px;height:14px;background:var(--c);border-color:#fff;border-width:2px}
-.pvm span{max-width:150px;padding:2px 7px;border-radius:9px;background:rgba(12,15,24,.86);border:1px solid var(--c);overflow-wrap:anywhere}.pvm.t span{font-size:14px;background:none;border:0;color:var(--c);text-shadow:0 0 3px #000,0 0 3px #000,0 1px 4px #000}body.pvNoFb .fbOpen{display:none!important}`;document.head.append(st);
+.pvm span{max-width:150px;padding:2px 7px;border-radius:9px;background:rgba(12,15,24,.86);border:1px solid var(--c);overflow-wrap:anywhere}.pvm.t span{font-size:14px;background:none;border:0;color:var(--c);text-shadow:0 0 3px #000,0 0 3px #000,0 1px 4px #000}body.pvNoFb .fbOpen{display:none!important}
+#tpF{position:fixed;inset:0;z-index:4900;background:#0b0f17;padding-bottom:env(safe-area-inset-bottom)}#tpF iframe{display:block;width:100%;height:100%;border:0}#tpF button{position:absolute;left:calc(env(safe-area-inset-left) + 12px);top:calc(env(safe-area-inset-top) + 10px);height:44px;padding:0 16px;border-radius:22px;border:1px solid rgba(255,255,255,.22);background:rgba(11,15,23,.86);color:#fff;font:600 15px -apple-system,system-ui,sans-serif;cursor:pointer}`;document.head.append(st);
 
 // ---------- Написи ----------
 const key=s=>s.replace(/\s+/g,' ').trim().replace(/\d+/g,'#'),orig=new Map();let tx=new Map(),mo=null;
@@ -34,7 +35,7 @@ let oSig='';function objs(list,force){const s=JSON.stringify(list||[]);if(s===oS
 
 // ---------- Рівень, заданий вручну ----------
 // Поверх звичайного: те, що стосується саме цієї людини («загроза за 0,8 км від вас»), лишається її власним
-const lvl=window.drawLevel;window.drawLevel=function(){lvl();const r=V&&V.riven;if(!r||REPLAY||r.till&&now()>r.till)return;const el=q('#lvl');if(el.classList.contains('l3')&&r.lv<3)return;
+const lvl=window.drawLevel;window.drawLevel=function(){lvl();try{teplo()}catch{}const r=V&&V.riven;if(!r||REPLAY||r.till&&now()>r.till)return;const el=q('#lvl');if(el.classList.contains('l3')&&r.lv<3)return;
  el.className='glass l'+r.lv;q('#lvlI').innerHTML=r.lv===1?I.shield:r.lv===2?I.warn:I.alarm;q('#lvlT').textContent=r.t;if(r.d)q('#lvlD').textContent=r.d};
 
 function rizdvo(z){const h=document.documentElement,on=z?z.on&&(!z.till||now()<z.till):now()<Date.parse('2027-01-08T00:00:00+02:00'),l=q('link[href="rizdvo.css"]');if(on===h.classList.contains('rz')&&!!l===on)return;h.classList.toggle('rz',on);if(on&&!l){const n=document.createElement('link');n.rel='stylesheet';n.href='rizdvo.css';document.head.append(n)}else if(!on&&l)l.remove()}
@@ -42,11 +43,17 @@ function pid(p){document.body.classList.toggle('pvNoPid',!!p.off);window.PIDU=p.
 let tSig='{}';function types(o){const s=JSON.stringify(o||{});if(s===tSig)return;tSig=s;for(const k in T0)if(T[k])Object.assign(T[k],T0[k],o&&o[k]?{...(o[k].n?{n:o[k].n}:{}),...(o[k].c?{c:o[k].c}:{})}:{});try{chips();drawAll(true)}catch{}}
 let ttl0=null;function title(t){if(cfg.title&&ttl0===null)ttl0=cfg.title;if(!t&&ttl0===null)return;const n=t||ttl0;if(cfg.title===n)return;cfg.title=n;q('#ttl').textContent=n;document.title=(/^🔇 /.test(document.title)?'🔇 ':'')+n+' — загрози'}
 
+// ---------- Теплова карта замість меню: вмикає власник («Перемир'я»), лише поки в небі тихо ----------
+// Сама карта далі працює під нею: перша ж загроза (хоч і прихована фільтром), втрата зв'язку чи рівень, заданий вручну, одразу її прибирають. Назад — за 5 хв тиші.
+let loudAt=0;function teplo(){const v=V&&V.tp,f=q('#tpF'),r=V&&V.riven,loud=!dataFresh()||REPLAY||data.some(e=>e.status!=='ended')||r&&r.lv>1&&!(r.till&&now()>r.till);if(loud&&(lastOk||f))loudAt=now();
+ const on=v&&!loud&&now()-loudAt>300000&&!window.RED&&ls.get('tpX',0)!==v;if(!on){if(f)f.remove();return}if(f)return;
+ const d=document.createElement('div');d.id='tpF';d.innerHTML='<iframe src="teplo" title="Теплова карта перемир’я"></iframe><button>До карти загроз</button>';d.querySelector('button').onclick=()=>{ls.set('tpX',V.tp);d.remove()};document.body.append(d)}
+
 let was=V?{}:{ver:''};function apply(v){const p=was;V=v;ver=v.ver;was=v;types(v.types);texts(v.tx);ogol(v.ogol);objs(v.obj);document.body.classList.toggle('pvNoFb',v.fb===false);pid(v.pid||{});rizdvo(v.rz);if(p.ver!==undefined){title(v.title);
   if((p.vf||'')!==(v.vf||''))fetch('api/front').then(r=>r.json()).then(f=>{FRONT=f&&f.lines&&f.lines.length?f:null;FRONTD=FRONT||FRONTD;drawFront()}).catch(()=>{});
   if((p.vu||'')!==(v.vu||'')&&(P.ukr||UKR))ukrLoad();if((p.vm||'')!==(v.vm||''))loadPlaces()}
  try{drawLevel()}catch{}dispatchEvent(new Event('pravky'))}
 async function get(){if(busy)return;busy=true;try{const r=await fetch('api/pravky',{cache:'no-store',signal:TO(10000)});if(r.ok)apply(await r.json())}catch{}finally{busy=false}}
 window.PVorig=n=>{const o=orig.get(n);return o&&o.now===n.nodeValue?o.was:null};window.PRon=v=>{if(v&&v.ver!==ver)apply(v)};window.PRver=x=>{if(x!==ver)get()};
-if(V)apply(V);setInterval(()=>{if(!V)return;const t=now();if(V.ogol&&V.ogol.till&&t>V.ogol.till||V.riven&&V.riven.till&&t>V.riven.till||(V.obj||[]).some(o=>o.till&&t>o.till))get()},5000);
+if(V)apply(V);setInterval(()=>{try{teplo()}catch{}},1000);setInterval(()=>{if(!V)return;const t=now();if(V.ogol&&V.ogol.till&&t>V.ogol.till||V.riven&&V.riven.till&&t>V.riven.till||(V.obj||[]).some(o=>o.till&&t>o.till))get()},5000);
 })();

@@ -7,7 +7,7 @@
 const VERSION = (() => { const base = '2026-12-22'; try { const h = require('crypto').createHash('sha1'), fs0 = require('fs'), p0 = require('path');
   const files = ['server.js', 'potik.js', 'perevirka.js', 'perevirka.json', 'course.js', 'time.js', 'alarms.js', 'ukryttia.js', 'ukryttia.csv', 'vikimapiia.js', 'mistsia.js', 'mistsia.csv', 'prohannia.js', 'prohannia.json', 'peremyrya.js', 'peremyrya.json', 'porady.js', 'nytky.js', 'local.json', 'channels.json', 'far-cities.json', 'alarm-regions.json', 'public/index.html', 'public/merezhi.js', 'public/vidguk.js', 'public/peremyrya.js', 'public/rizdvo.css', 'public/gl.html', 'public/alarm-geo.json']
     .concat((() => { try { return fs0.readdirSync(p0.join(__dirname, 'nets')).filter(f => /\.(js|json)$/.test(f)).sort().map(f => 'nets/' + f); } catch { return []; } })());
-  files.push('onlain.js', 'adminka.js', 'pravky.js', 'pravky-api.js', 'public/pravky.js');
+  files.push('onlain.js', 'adminka.js', 'adminka/redaktor.js', 'adminka/teplo.html', 'teplo.js', 'istoriia-teplo.json.gz', 'pravky.js', 'pravky-api.js', 'public/pravky.js');
   for (const f of files) { try { h.update(f + '\n'); h.update(fs0.readFileSync(p0.join(__dirname, f))); } catch { } }
   return base + '.' + h.digest('hex').slice(0, 7); } catch { return base; } })();   // видно в /debug, у налаштуваннях карти й у відгуках
 // Версія самої сторінки (лише її файли): відкриті карти порівнюють саме її й перезавантажуються лише тоді, коли змінилось те,
@@ -2840,6 +2840,17 @@ function peremSeen(ch, ids, lo, hi) {
 setInterval(() => { try { const now = Date.now(); if (!PEREM || !PEREM.live(now)) return; const r = peremAdj(PEREM.full(now)); if (r.n == null || r.n === peremSaved.n || now - peremSaved.at < 30 * 60000) return;   // підсумок лишається й після того, як журнал дописів зітреться (72 год)
   peremSaved = { n: r.n, at: now }; peremArch = r; writeCache(PMFILE, r); } catch (e) { log('перемир\'я', e.message); } }, 5 * 60000);
 
+// ---------- Теплова карта за будь-який період (teplo.js): бачить адмін, а людям — лише перемир'я і лише якщо він це ввімкнув ----------
+const TPFILE = path.join(DIR, 'teplo-dali.json'); let TEPLO = null;
+try { TEPLO = require('./teplo').create({ dir: DIR, log, save: o => writeCache(TPFILE, o), rowTime: (hm, t) => itemTime(t, +hm.slice(0, 2), +hm.slice(3, 5)),
+  posts: () => peremHist() ? Object.entries(HIST).filter(([k]) => k.startsWith(peremConf.channel + '/')).map(([k, h]) => [+k.split('/')[1], h.del && !h.gone ? { t: h.t, text: h.text, gone: h.del } : h]) : null,
+  off: () => PR ? Object.entries(PR.s.pmx).filter(([k]) => k.startsWith(peremConf.channel + '/')).map(([k, at]) => [+k.split('/')[1], at]) : [],
+  truce: () => { const v = k => PRAPI && PRAPI.val(k); return { from: v('perem.from') || Date.parse(peremConf.from), to: v('perem.to') || Date.parse(peremConf.to), on: v('teplo.on') === true || v('teplo.vsim') === true }; } });
+  CACHE_GET[TPFILE] = () => TEPLO.rec(); CACHE_MERGE[TPFILE] = o => TEPLO.load(o || {});
+  readCache(TPFILE, 120000).then(o => { if (o !== undefined) TEPLO.load(o || {}); }).catch(e => log('теплова карта:', e.message));
+  setInterval(() => { try { TEPLO.tick(); } catch (e) { log('теплова карта:', e.message); } }, 10 * 60000);
+} catch (e) { log('теплова карта: не запустилась —', e.message); }
+
 // ---------- Точки з відеоперехоплення («Штурман-відео» на твоєму сервері) ----------
 // Програма надсилає сюди положення дрона, визначене по відео й ортофото. Ключ: Render → Environment → VIDEO_KEY.
 const VKEY_VIDEO = process.env.VIDEO_KEY || '';
@@ -3180,7 +3191,7 @@ if (ONA) {
 const AMFILE = path.join(DIR, 'adminka.json');
 const admClock = o => t => new Date(t).toLocaleString('uk-UA', { timeZone: TZ, ...o });
 let ADMIN = null; try { ADMIN = !ONA ? null : require('./adminka')({ dir: DIR, log, base: () => process.env.RENDER_EXTERNAL_URL || 'https://zagrozy-map.onrender.com',
-  save: o => writeCache(AMFILE, o), send: async t => { if (!apiOK()) throw new Error('Telegram не готовий'); await TG.client.sendMessage('me', { message: t, parseMode: false, linkPreview: false }); },
+  teplo: () => TEPLO, save: o => writeCache(AMFILE, o), send: async t => { if (!apiOK()) throw new Error('Telegram не готовий'); await TG.client.sendMessage('me', { message: t, parseMode: false, linkPreview: false }); },
   when: t => admClock({ day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })(t),
   numbers: () => { const now = Date.now(); rekTick(now); return ONA.cards({ r: REK, cur: admNow(now), day: isoDay(now), clock: admClock({ hour: '2-digit', minute: '2-digit' }), date: admClock({ day: '2-digit', month: '2-digit' }) }); } }); } catch (e) { log('адмін-панель:', e.message); }
 // «Файлу немає» перевіряємо ще тричі: нове посилання стерло б логін і пароль, тож помилитися тут не можна
@@ -3284,7 +3295,7 @@ function berehInfo() {
 const PRM = (() => { try { return require('./pravky'); } catch (e) { log('правки:', e.message); return null; } })();
 const PRDEF = { channels: CHANNELS.slice(), defType: cfg.defaultType || 'other', poll: POLL / 1000, ttl: TTL / 60000, maxA: { ...MAX_ACTIVE }, vmax: { ...VMAX }, konTg: KON_TG, ask: askConf, askText: (() => { try { return require('./prohannia').TEXT; } catch { return { title: '', body: '' }; } })(), perem: peremConf };
 if (PRM) try {
-  PR = PRM.create({ now: () => Date.now(), norm, km, maxActive: t => MAX_ACTIVE[t] || 30, chain: chainOf, extra: () => { const h = k => { const v = PR ? JSON.stringify(PR.s[k]) : '{}'; return v === '{}' ? '' : crypto.createHash('sha1').update(v).digest('hex').slice(0, 8); }; return { vf: h('front'), vu: h('ukr'), vm: h('mis') + h('loc') }; }, changed: (s, first) => prApply(s, first), save: () => { prNeed = true; prSoon(); }, saveLater: () => { if (!prT) prSoon(60000); } }); PRV = PR.view(); PRV0 = PRV.ver; PRV.ver = '';
+  PR = PRM.create({ now: () => Date.now(), norm, km, maxActive: t => MAX_ACTIVE[t] || 30, chain: chainOf, extra: () => { const h = k => { const v = PR ? JSON.stringify(PR.s[k]) : '{}'; return v === '{}' ? '' : crypto.createHash('sha1').update(v).digest('hex').slice(0, 8); }; return { vf: h('front'), vu: h('ukr'), vm: h('mis') + h('loc'), ...(PR && (PR.s.set['teplo.vsim'] || {}).v === true ? { tp: (PR.s.set['teplo.at'] || {}).v || 1 } : {}) }; }, changed: (s, first) => prApply(s, first), save: () => { prNeed = true; prSoon(); }, saveLater: () => { if (!prT) prSoon(60000); } }); PRV = PR.view(); PRV0 = PRV.ver; PRV.ver = '';
   const text = f => fs.readFileSync(path.join(__dirname, f), 'utf8'); let misB = null, ukrB = null;
   PRAPI = require('./pravky-api')({ PR, now: () => Date.now(), norm, km, log, posts, loc, LOC0, def: PRDEF, nets: NETS && { ...NETS.on }, HIST: () => HIST, EVLOG: () => EVLOG, SUBS: () => SUBS, USER: () => USER, QLOG: () => QLOG, GZ: () => GZ, MIS: () => MIS, UKRT: () => UKRT,
     misBase: () => misB || (misB = require('./mistsia').create(text('mistsia.csv'), norm).list), ukrBase: () => ukrB || (ukrB = require('./ukryttia').read(text('ukryttia.csv')).list), resolved: userResolved, townAt, bereh: berehInfo, sha: x => crypto.createHash('sha1').update(x).digest('hex'),
@@ -3385,6 +3396,10 @@ const HANDLE = (req, res) => {
     req.on('close', () => streams.delete(res)); return;
   }
   if (ADMIN && ADMIN.match(p)) { ADMIN.serve(req, res, p, { ip: ipOf(req), readBody, readRaw }).catch(e => { log('адмін-панель:', e.message); try { if (!res.headersSent) res.writeHead(500); res.end(); } catch { } }); return; }
+  if (p === '/teplo') {   // теплова карта перемир'я для людей; доки власник не ввімкнув, такої сторінки немає
+    const d = TEPLO && ADMIN && TEPLO.open(); if (!d) { res.writeHead(404); return res.end('not found'); }
+    return POT.send(req, res, TEPLO.page(d, ADMIN.SRI.maplibre), { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', 'content-security-policy': ADMIN.MAP_CSP.replace("frame-ancestors 'none'", "frame-ancestors 'self'"), 'x-robots-tag': 'noindex' });
+  }
   if (p === '/manifest.webmanifest') { res.writeHead(200, { 'content-type': 'application/manifest+json' }); return res.end(MANIFEST()); }
   if (p === '/sw.js') return POT.send(req, res, SW, { 'content-type': 'text/javascript', 'cache-control': 'no-cache' }, { keep: true });
   { const ic = p.slice(1); if (typeof ICONS !== 'undefined' && ICONS[ic]) { res.writeHead(200, { 'content-type': ic.endsWith('.svg') ? 'image/svg+xml' : 'image/png', 'cache-control': 'public, max-age=604800' }); return res.end(Buffer.from(ICONS[ic], 'base64')); } }

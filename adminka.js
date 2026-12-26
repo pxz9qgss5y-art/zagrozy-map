@@ -20,7 +20,7 @@ const SRI = { maplibre: 'sha384-SYKAG6cglRMN0RVvhNeBY0r3FYKNOJtznwA0v7B5Vp9tr31x
 const MAP_CSP = "script-src 'self' 'unsafe-inline' https://unpkg.com https://cdn.jsdelivr.net; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'";
 const device = ua => /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : 'комп’ютер';
 
-module.exports = function ({ dir, save, send, base, numbers, when, log = () => { }, now = Date.now, later = setTimeout, N = 32768 }) {
+module.exports = function ({ dir, save, send, base, numbers, when, teplo = null, log = () => { }, now = Date.now, later = setTimeout, N = 32768 }) {
   let ACT = null;   // дії редактора (pravky-api.js); без них панель показує лише числа
   let rec;   // undefined — збережене ще не прочитано; null — панель вимкнено (сервер без Telegram: нікуди надіслати посилання)
   let queue = Promise.resolve();   // відбиток пароля рахуємо по одному: 32 МБ пам'яті на кожен
@@ -149,11 +149,15 @@ if(/[?&]panel\\b/.test(location.search)){history.replaceState(null,'',root);open
     if (sub === 'chysla') return till ? out(numbers()) : out('', 401);
     if (sub === 'zamok') return till ? out(lockPage(tok)) : go(root);
     if (/^redaktor\.(js|css)$/.test(sub)) { if (!till) return out('', 401); let f; try { f = fs.readFileSync(path.join(dir, 'adminka', sub)); } catch { return out('', 404); } return out(f, 200, { 'content-type': sub.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/css; charset=utf-8', 'cache-control': 'private, no-cache' }); }
+    // Теплова карта без меню карти (teplo.js, adminka/teplo.html): сторінка з новими цілями і вся історія — готовим стиснутим файлом
+    if (sub === 'teplo') { if (!till) return go(root); const X = teplo && teplo(); if (!X) return out(plain('', `<h1>Теплова карта ще не готова</h1><p>Спробуйте за хвилину.</p><p class="b"><a href="${root}?panel">Назад</a></p>`), 503);
+      return out(X.page({ ...X.admin(), home: root, back: root + '?panel' }, SRI.maplibre), 200, { 'content-security-policy': MAP_CSP }); }
+    if (sub === 'teplo-istoriia') { const X = till && teplo && teplo(); if (!X) return out('', till ? 503 : 401); return out(X.gz, 200, { 'content-type': 'application/json; charset=utf-8', 'content-encoding': 'gzip', 'cache-control': 'private, max-age=2592000' }); }
     if (sub === 'zmina') return till ? out(changePage(tok)) : go(root);
     if (sub || sub0) return go(root);
     if (!rec.h) return out(setupPage(tok)); if (!till) return out(loginPage(tok));
     const h = { 'content-security-policy': MAP_CSP }; if (till - now() < LIVE - 14 * DAY) h['set-cookie'] = pass(tok);   // користуєтесь — вхід подовжується сам
     return out(mapPage(tok), 200, h);
   }
-  return { load, actions: a => { ACT = a; }, off: () => { rec = null; }, match, serve, record: () => rec || undefined };
+  return { SRI, MAP_CSP, load, actions: a => { ACT = a; }, off: () => { rec = null; }, match, serve, record: () => rec || undefined };
 };
