@@ -151,3 +151,13 @@ test('сторінка: шахед, як і FPV (27.12, власник): нов�
   let far = 0; for (let t = t0 + 21000; t < t0 + 10 * 60000; t += 5000) far = Math.max(far, km(S.motPos0(g, t).p, to));
   assert.ok(far < 4, 'найдалі від місця з каналу ' + far.toFixed(1) + ' км');
 });
+
+test('сповіщення, «поруч», рівень, час підльоту й потік для Android рахуються лише від місць з каналу — не від здогаду мережі й не від значка в дорозі (27.12)', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8'), srv = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  const body = (src, n) => { const i = src.indexOf('function ' + n + '('); assert.ok(i >= 0, n); let d = 0; for (let k = src.indexOf('{', i); k < src.length; k++) { if (src[k] === '{') d++; else if (src[k] === '}' && !--d) return src.slice(i, k + 1); } };
+  const bad = /motPos|shownPos|EST\.get|TRK\.get|\.course|toPl|\.next\b/;
+  for (const n of ['alerts', 'etaOf', 'dangerOf', 'stateOf']) { const b = body(html, n); if (b) assert.ok(!bad.test(b), n + ' не має брати здогад мережі чи місце значка'); }
+  assert.ok(!bad.test(body(srv, 'pushCheck')), 'push-сповіщення сервера — лише від місць з каналу');
+  const pt = fs.readFileSync(path.join(__dirname, '..', 'potik.js'), 'utf8'), i = pt.indexOf('const appOne'); assert.ok(i >= 0);
+  assert.ok(!/course|toPl|path/.test(pt.slice(i, pt.indexOf('};', i))), 'потік для Android — лише точки з каналу');
+});
