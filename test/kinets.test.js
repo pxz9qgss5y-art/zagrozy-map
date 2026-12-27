@@ -21,7 +21,7 @@ function page({ store = {}, voda = VODA, hidden = false } = {}) {
     ls: { get: (k, d) => k in store ? JSON.parse(store[k]) : d, set: (k, v) => { store[k] = JSON.stringify(v); } } };
   vm.createContext(c);
   vm.runInContext(`let REPLAY=false,data=[],sel=null,lastOk=1,reduce=false;const P={est:1,age:60,unc:false,labels:true,ended:true},layer={},TR={},EST=new Map(),TRK=new Map(),EST_MS=180000,PAGE0=-1e12,APPLN=1,AREAS={},FRONTD=${JSON.stringify({ lines: LBZ, voda })},FX_=[];
-const icon=()=>({}),bigWave=()=>{},ripple=()=>{},esc=x=>String(x),hm=()=>'',predict=()=>null,speedOf=()=>0,openDetail=()=>{},quickCard=()=>{},dangerOf=()=>null,ENDW={lost:1,down:1,fell:1,water:1,clear:1,out:1,open:1};const visible=()=>data;
+const icon=()=>({}),bigWave=()=>{},ripple=()=>{},esc=x=>String(x),hm=()=>'',predict=()=>null,speedOf=()=>0,openDetail=()=>{},quickCard=()=>{},dangerOf=()=>null,ENDW={lost:1,fell:1,water:1,clear:1,out:1,open:1};const visible=()=>data;
 const fxFly=(e,a,b,ms,show,done)=>{FX_.push({fly:1,a,b,ms});done()},fxEnd=(e,kind,ll)=>FX_.push({kind,ll});
 ${line(/const R=Math\.PI\/180,km=.*/)}${line(/const bearing=.*/)}${line(/const angd=.*/)}${line(/const dest=.*/)}const T={other:{c:'#fff',n:''}};
 ${line(/const ROT=.*/)}${line(/const APPROX=.*/)}${line(/const ACCR=.*/)}${line(/const PRED=[\s\S]*?\}\};/)}

@@ -1416,7 +1416,7 @@ const thEnd = /впав|сигнал зник|відбій|збит|знищ|з�
 const thEndL = x => thEnd.test(x) && !CONT.test(norm(x));
 // рядок нитки — місце для підсумку, а не кінець чи напрямок: «Знешкоджено», «Вилетів за межі», «Транзит…» (23.12: «Знешкоджено» було третім у «Найчастіше згадуваних місцях»)
 const isThPlace = x => !!x && !thEnd.test(x) && !END.test(norm(x)) && !/^(транзит|напрямок|уражен|дорозвід|загроза)/i.test(x);   // «1 збит, 1 продовжує рух» — нитка не завершена
-// як саме ціль зникла — для анімації на карті: «down» (знешкоджено — лише перекреслення, без вибуху), «water» (упала у воду — сплеск), «lost» (сигнал зник / відбій)
+// як саме ціль зникла — для анімації на карті: «down» (знешкоджено — людям показуємо як «lost», див. endPub), «water» (упала у воду — сплеск), «lost» (сигнал зник / відбій)
 const END_DOWN = nre(/збит|сбит|збил|сбил|знищ|уничтож|знешкодж|обезвред|нейтраліз|нейтрализ|подавлен|придушен|заглушен|приземл/);
 const END_WATER = nre(/акватор|водосхов|(?:^| )(?:у|в) вод|(?:^| )(?:у|в) (?:дніпр|днепр|річк|реку|затон|лиман)|кахов/);
 const END_FALL = nre(/впав|упал|впала|упала|падін|паден|детонац|зник|пропал/);
@@ -1424,6 +1424,10 @@ const END_FALL = nre(/впав|упал|впала|упала|падін|пад�
 // території» — не в самому селі, яке названо перед цим.
 const END_OUT = nre(/за меж|за предел/), END_CLEAR = nre(/відбій|отбой/), END_OPEN = nre(/відкрит\S* (?:територ|місцев)|открыт\S* (?:террит|местн)/);
 const endKindOf = t => { const x = norm(String(t || '')); return END_DOWN.test(x) ? 'down' : END_WATER.test(x) && END_FALL.test(x) ? 'water' : /впав|упал|впала|упала|детонац/.test(x) ? (END_OPEN.test(x) ? 'open' : 'fell') : END_OUT.test(x) ? 'out' : END_CLEAR.test(x) ? 'clear' : 'lost'; };   // fell — упала на землю (без вибуху на карті)   // «Транзит у напрямку…» — це напрямок руху, ціль ще летить
+// Людям «знешкоджено» не показуємо (27.12, власник: «хай зникає як наче сигнал зник»): усе, що віддає сайт, має в такої цілі той самий кінець, що й
+// «сигнал зник». Сам сервер, мережі, підсумки й адмін-панель далі знають справжній.
+const endPub = e => { const h = e.header && END_DOWN.test(norm(e.header)); if (e.endK !== 'down' && !h) return e; const o = { ...e }; if (o.endK === 'down') o.endK = 'lost'; if (h) o.header = ''; return o; };
+const peremPub = r => r && Array.isArray(r.list) ? { ...r, list: r.list.map(x => x.end && END_DOWN.test(norm(x.end)) ? { ...x, end: 'Сигнал зник' } : x) } : r;
 let thMemo = { k: '', v: null };
 // Одна нитка каналу = одна загроза. Склеювання інколи лишало дві «активні» загрози з однієї нитки:
 // а) канал-дзеркало (huevuy_mn) не публікує «Відбій» — його стара нитка висіла другою загрозою;
@@ -3144,11 +3148,11 @@ function refreshEvents() {
   try { pushCheck(PR ? evs.filter(PR.mayPush) : evs); } catch (e) { log('push', e.message); }
   if (NETS) try { NETS.annotate(evs, netsUnres); } catch (e) { log('допоміжні мережі', e.message); }   // лише підказки, після всього іншого
   for (const e of evs) if (e.adm) { if (mine(e)) { delete e.sus; delete e.hint; } else LITE.add(e); delete e.kursA; delete e.numA; delete e.admL; }
-  const s = JSON.stringify(evs);
+  const pub = evs.map(endPub), s = JSON.stringify(pub);   // pub — для людей; перевіряльник звіряє справжнє
   try { kontrol(evs, memOf, s !== evCache); } catch (e) { log('перевіряльник', e.message); }
   if (s === evCache) return;
   evCache = s; evVer++;
-  const dj = DLT.set(evs, s), d = `event: d\nid: ${DLT.ver}\ndata: ${dj}\n\n`, a = APPS.set(evs), am = a && `event: events\ndata: ${a}\n\n`; let f = '';
+  const dj = DLT.set(pub, s), d = `event: d\nid: ${DLT.ver}\ndata: ${dj}\n\n`, a = APPS.set(evs), am = a && `event: events\ndata: ${a}\n\n`; let f = '';
   for (const res of streams) if (res.zD) sseWrite(res, d); else if (res.zApp) { if (am) sseWrite(res, am); } else sseWrite(res, f || (f = `event: events\ndata: ${s}\n\n`));
 }
 // ---------- Перевіряльник: готову карту звіряє з сирим текстом каналу. Нічого не малює й не ховає, лише записує розбіжності (/debug, /api/perevirka) ----------
@@ -3453,7 +3457,7 @@ const HANDLE = (req, res) => {
   }
   if (p === '/api/replay') {   // події за останні h годин (до 72) — для таймлайну, теплової карти, коридорів і підсумку
     const h = Math.max(1, Math.min(72, +(u.searchParams.get('h')) || 24)), lim = Date.now() - h * 3600e3;
-    return big(Object.values(EVLOG).filter(e => e.t >= lim && !(PR && PR.hiddenRec(e))).sort((a, b) => a.t - b.t));
+    return big(Object.values(EVLOG).filter(e => e.t >= lim && !(PR && PR.hiddenRec(e))).sort((a, b) => a.t - b.t).map(endPub));
   }
   if (p === '/api/threats') {   // справжні загрози (нитки каналу) за h годин — для підсумку
     const h = Math.max(1, Math.min(72, +(u.searchParams.get('h')) || 24)), lim = Date.now() - h * 3600e3, th = threatChains();
@@ -3540,7 +3544,7 @@ const HANDLE = (req, res) => {
   if (p === '/nejronka') { handleNejronka(req, res, u); return; }
   if (p === '/api/nejronka') return big({ stat: cModel && cModel.stat, trustG: cModel && cModel.trustG, lo: CRS.pctRule(cModel), live: courseLive(), hist: CHIST, log: CLOG.slice(0, 100), n: Object.keys(CSMP).length, bad: Object.keys(CBAD).length });
   if (p === '/api/perevirka') return json(konState());
-  if (p === '/api/peremyrya') { const r = PEREM ? peremAdj(PEREM.full()) : { off: true }; return json(r.off && peremArch ? { ...peremArch, off: true, arkhiv: true } : r); }
+  if (p === '/api/peremyrya') { const r = PEREM ? peremAdj(PEREM.full()) : { off: true }; return json(peremPub(r.off && peremArch ? { ...peremArch, off: true, arkhiv: true } : r)); }
   if (p === '/api/merezhi') return ref(NETS ? { ...NETS.state(), on: NETS.on, ...(u.searchParams.has('stat') ? { stats: NETS.stats() } : {}) } : { off: true });
   if (p === '/merezhi') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); return res.end(NETS ? require('./nets/storinka')(NETS.stats()) : 'вимкнено'); }
   if (p === '/debug') return POT.send(req, res, debugPage(), { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });

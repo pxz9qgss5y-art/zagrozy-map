@@ -95,7 +95,7 @@
 html.app #map{position:fixed!important;left:-40px!important;top:0!important;width:16px!important;height:16px!important;opacity:0!important;pointer-events:none!important}
 html.app #vign,html.app #flash{display:none!important}
 html.app #ttl::after{content:' · Vulkan';font-size:11px;font-weight:600;color:#7fd1ff;opacity:.8}
-/* Як зникає ціль: «сигнал зник» (розсипається), «упала у воду» (пірнає, сплеск), «знешкоджено» (перекреслення, без вибуху) */
+/* Як зникає ціль: «сигнал зник» (розсипається), «упала у воду» (пірнає, сплеск); кінець, якого тут немає, — як «сигнал зник» */
 #fx{position:fixed;inset:0;pointer-events:none;z-index:997;overflow:hidden}
 #fx .fx{position:absolute;left:0;top:0;width:0;height:0}
 #fx .fi{position:absolute;left:-17px;top:-17px;width:34px;height:34px;display:grid;place-items:center}
@@ -122,12 +122,6 @@ html.app #ttl::after{content:' · Vulkan';font-size:11px;font-weight:600;color:#
 #fx .dr i{display:block;width:5px;height:8px;margin:-4px 0 0 -2.5px;border-radius:50% 50% 50% 50%/60% 60% 40% 40%;background:rgba(170,225,255,.95);animation:fxDy .9s cubic-bezier(.25,.8,.6,1) forwards}
 @keyframes fxDx{0%{opacity:1;transform:translateX(0)}85%{opacity:1}100%{opacity:0;transform:translateX(var(--dx))}}
 @keyframes fxDy{0%{transform:translateY(0)}45%{transform:translateY(var(--up))}100%{transform:translateY(6px)}}
-/* знешкоджено */
-#fx .down .fi{animation:fxGray 1.6s .55s ease-in forwards}
-@keyframes fxGray{0%{filter:none}40%{filter:grayscale(1) brightness(.8)}100%{filter:grayscale(1) brightness(.6);transform:translateY(10px) scale(.6);opacity:0}}
-#fx .xl{position:absolute;left:-24px;top:-2.5px;width:48px;height:5px;border-radius:3px;background:#ff3b4e;box-shadow:0 0 10px #ff3b4e;transform-origin:left center;transform:rotate(var(--r)) scaleX(0);animation:fxX .28s cubic-bezier(.3,.8,.3,1) forwards,fxGo .6s 1.7s ease-in forwards}
-#fx .xl.b{left:-24px}
-@keyframes fxX{to{transform:rotate(var(--r)) scaleX(1)}}
 #fx .pf{position:absolute;left:-28px;top:-28px;width:56px;height:56px;border-radius:50%;background:radial-gradient(closest-side,rgba(170,180,200,.45),rgba(170,180,200,0));opacity:0;animation:fxPf 1.4s .6s ease-out forwards}
 @keyframes fxPf{0%{opacity:0;transform:scale(.4)}30%{opacity:1}100%{opacity:0;transform:scale(1.8) translateY(-14px)}}
 /* слід, що лишається */
@@ -1202,7 +1196,7 @@ function animateMove(o,to,ms,path){
 // Канал завершив ціль, а значок ще в дорозі: він долітає до останнього місця рівно, а не перескакує (25.12, за словом власника).
 // Швидше, ніж звичайно (у 2,5 раза, до 30 с): дрон там уже побував, і ціль більше не загроза — статус, сповіщення й лічильник міняються одразу.
 const endDur=(d,ty)=>Math.max(1500,Math.min(30000,d/(2.5*(VTOP[ty]||120))*3600e3));
-// Де закінчилась ціль (27.12, власник: «Навіщо коли дрон знешкоджено, впав чи сигнал зник, він летить назад?»). Після останнього місця з каналу значок
+// Де закінчилась ціль (27.12, власник: навіщо дрон, який упав чи чий сигнал зник, летить назад?). Після останнього місця з каналу значок
 // летить далі за здогадом, а канал пише кінець пізніше. Раніше завершена ціль верталась до того місця (за 72 год — 156 із 208 FPV і 12 із 34 шахедів, зазвичай на 2–3 км). Тепер:
 //  • значок уже минув останнє місце — лишається там, де він є, і анімація завершення теж там; саме місце з каналу лишається точкою на маршруті;
 //  • ще не долетів, або разом із кінцем канал назвав нове місце, — долітає вперед, до цього місця, як і раніше;
@@ -1696,7 +1690,7 @@ function stateOf(e){if(e.status==='ended')return{t:endW(e),k:'e'};if(e.pot)retur
  if(p.length>1&&!e.scatter&&km(p[p.length-2],p[p.length-1])>0.3)return{t:'рухається',k:''};
  return{t:'курс невідомий',k:'q'}}
 // чим закінчилась ціль — словами каналу, а не одним «завершено» чи «сигнал зник» для всіх
-const ENDW={lost:'сигнал зник',clear:'відбій загрози',out:'вилетіла за межі району',water:'впала у воду',open:'впала на відкритій території',fell:'впала',down:'знешкоджено'};
+const ENDW={lost:'сигнал зник',clear:'відбій загрози',out:'вилетіла за межі району',water:'впала у воду',open:'впала на відкритій території',fell:'впала'};
 const endW=e=>e.stale?'канал мовчить':ENDW[e.endK]||'завершено';
 // «Потенційна загроза» — попередження каналу: обстрілу ще немає
 const nameOf=e=>{const n=(T[e.type]||T.other).n;return e.pot?'Попередження: '+(e.type==='arty'?'можливий артобстріл':'можлива загроза · '+n):n};
@@ -2114,8 +2108,7 @@ const offMsg=t=>'Немає зв\'язку · дані на '+hm(t)+' — збе
 let cacheT=0;
 
 // ===== Анімація зникнення цілі =====
-// lost — «сигнал зник»/відбій: мерехтить і розсипається; water — канал пише, що впала у воду: пірнає, спалах під водою, кола й бризки;
-// down — знешкоджено: лише перекреслення на точці з каналу (без вибуху — щоб не схоже на влучання й не підказувати, де працює РЕБ/ППО).
+// lost — «сигнал зник» і всі інші кінці без окремого вигляду: мерехтить і розсипається; water — канал пише, що впала у воду: пірнає, спалах під водою, кола й бризки;
 const FX=[];let fxOn=false;
 function fxBox(){let b=$('#fx');if(!b){b=document.createElement('div');b.id='fx';document.body.appendChild(b)}return b}
 function fxXY(ll){const M=window.__ml;if(!M)return null;try{const p=M.project([ll.lon,ll.lat]),r=M.getContainer().getBoundingClientRect();return[r.left+p.x,r.top+p.y]}catch{return null}}
@@ -2128,7 +2121,7 @@ function fxLoop(){for(let i=FX.length-1;i>=0;i--){const f=FX[i],now=Date.now();
 function fxSound(kind){if(!P.sound||!ac)return;try{if(ac.state!=='running')ac.resume();const t0=ac.currentTime,g=ac.createGain();g.connect(ac.destination);
  if(kind==='water'){const n=ac.sampleRate*.7,b=ac.createBuffer(1,n,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/n,2.5);
   const s=ac.createBufferSource(),fl=ac.createBiquadFilter();fl.type='lowpass';fl.frequency.setValueAtTime(2400,t0+.8);fl.frequency.exponentialRampToValueAtTime(300,t0+1.5);s.buffer=b;s.connect(fl).connect(g);g.gain.value=.25;s.start(t0+.8)}
- else{const o=ac.createOscillator();o.type='sine';o.frequency.setValueAtTime(kind==='down'?520:760,t0);o.frequency.exponentialRampToValueAtTime(kind==='down'?260:180,t0+.5);
+ else{const o=ac.createOscillator();o.type='sine';o.frequency.setValueAtTime(760,t0);o.frequency.exponentialRampToValueAtTime(180,t0+.5);
   g.gain.setValueAtTime(.0001,t0);g.gain.exponentialRampToValueAtTime(.18,t0+.03);g.gain.exponentialRampToValueAtTime(.0001,t0+.55);o.connect(g);o.start(t0);o.stop(t0+.6)}}catch{}}
 // значок долітає до останнього місця, і лише там починається анімація завершення; show — намалювати сам значок (коли завершені приховано й на карті його вже немає)
 function fxFly(e,a,b,ms,show,done){const t=T[e.type]||T.other,el=document.createElement('div');el.className='fx fly';el.style.setProperty('--c',t.c);if(show)el.innerHTML=`<div class="fi">${svgF(e.type)}</div>`;fxBox().appendChild(el);
@@ -2144,8 +2137,6 @@ function fxEnd(e,kind,ll){if(!ll||!isFinite(ll.lat)||FX.length>12)return;const t
  else if(kind==='fell'||kind==='open'){h=`<div class="sh"></div>`+h+`<div class="pf" style="animation-delay:.8s"></div>`;
   h+=`<div class="gh" style="animation-delay:1.5s"><b>×</b><span>${esc(t.n)} · ${ENDW[kind]} · ${tm}</span></div>`}
  else if(calm)h+=`<div class="gh" style="animation-delay:1.2s"><b>${kind==='out'?'↗':'✓'}</b><span>${esc(t.n)} · ${ENDW[kind]} · ${tm}</span></div>`;   // полетіла далі чи загрозу знято: без кілець «втраченого сигналу»
- else if(kind==='down'){h+=`<div class="xl" style="--r:45deg;top:-19px;left:-17px;width:51px"></div><div class="xl" style="--r:-45deg;top:17px;left:-17px;width:51px;animation-delay:.18s,1.85s"></div><div class="pf"></div>`;
-  h+=`<div class="gh" style="animation-delay:1.7s"><b>×</b><span>${esc(t.n)} · знешкоджено · ${tm}</span></div>`}
  else{if(!lite){for(let i=0;i<3;i++)h+=`<div class="rg" style="animation-delay:${i*.22}s"></div>`;
    for(let i=0;i<14;i++){const a=rnd(0,6.283),r=rnd(18,46);h+=`<div class="pt" style="--dx:${(Math.cos(a)*r).toFixed(0)}px;--dy:${(Math.sin(a)*r).toFixed(0)}px;animation-delay:${(1+rnd(0,.5)).toFixed(2)}s"></div>`}}
   h+=`<div class="gh" style="animation-delay:1.9s"><b>×</b><span>${esc(t.n)} · сигнал зник · ${tm}</span></div>`}

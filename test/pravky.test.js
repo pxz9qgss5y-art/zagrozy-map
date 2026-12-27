@@ -35,7 +35,7 @@ test('місце, яке канал назвав, поки власник ред
   const now = (await T.act('cili')).list[0]; await T.ok('cil.zmina', { id: now.id, pts: [{ ...t.pts[0], label: 'моє' }], kn: t.kn, up: t.up }); assert.deepStrictEqual(lab((await T.ev())[0]), ['моє', 'Лапінка']);
 });
 test('завершено вручну: лишається завершеною, поки канал не назве нового місця', async () => {
-  const T = make(); T.post(1, say2); const id = (await T.ev())[0].id; await T.ok('cil.zmina', { id, status: 'ended', endK: 'down' }); let e = (await T.ev())[0]; assert.strictEqual(e.status, 'ended'); assert.strictEqual(e.endK, 'down');
+  const T = make(); T.post(1, say2); const id = (await T.ev())[0].id; await T.ok('cil.zmina', { id, status: 'ended', endK: 'down' }); let e = (await T.ev())[0]; assert.strictEqual(e.status, 'ended'); assert.strictEqual(e.endK, 'lost', 'людям — як сигнал зник'); assert.strictEqual((await T.act('cili')).list[0].endK, 'down', 'власник у панелі бачить справжнє');
   T.go(1); T.post(2, say2); T.del(1); assert.strictEqual((await T.ev())[0].status, 'ended', 'той самий текст іншим дописом'); T.go(3); T.post(3, say3); T.del(2); assert.strictEqual((await T.ev())[0].status, 'active', 'ціль летить далі');
 });
 test('активна вручну: тримається заданий час, а новіше слово каналу про кінець сильніше', async () => {

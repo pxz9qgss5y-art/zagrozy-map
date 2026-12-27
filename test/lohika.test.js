@@ -40,7 +40,7 @@ test('«Впав в акваторії» після місця на березі
 test('чим закінчилась ціль — словами каналу', () => {
   for (const [t, k] of Object.entries({ 'Вилетів за межі району': 'out', 'Відбій загрози': 'clear', 'Впав на відкритій території': 'open', 'Впав з детонацією': 'fell', 'Впав в акваторії': 'water', 'Сигнал зник': 'lost', 'Знешкоджено': 'down' })) assert.strictEqual(T.endKindOf(t), k, t);
   const w = new Function(html.split('\n').find(l => l.startsWith('const ENDW=')) + html.split('\n').find(l => l.startsWith('const endW=')) + ';return{ENDW,endW}')();
-  for (const k of ['out', 'clear', 'open', 'fell', 'water', 'lost', 'down']) assert.ok(w.ENDW[k], k);
+  for (const k of ['out', 'clear', 'open', 'fell', 'water', 'lost']) assert.ok(w.ENDW[k], k); assert.ok(!('down' in w.ENDW));
   assert.strictEqual(w.endW({ stale: true, endK: 'lost' }), 'канал мовчить'); assert.ok(!/детонац|вибух|влуч/i.test(JSON.stringify(w.ENDW)), 'влучань не показуємо');
   const ed = fs.readFileSync(path.join(__dirname, '..', 'adminka', 'redaktor.js'), 'utf8'), pr = fs.readFileSync(path.join(__dirname, '..', 'pravky.js'), 'utf8');
   for (const k of ['open', 'out', 'clear']) { assert.ok(ed.includes("['" + k + "',"), 'редактор: ' + k); assert.ok(new RegExp('ENDS = .*\\b' + k + ':').test(pr), 'правки: ' + k); }
