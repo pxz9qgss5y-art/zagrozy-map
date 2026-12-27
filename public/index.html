@@ -219,15 +219,16 @@ body.eco .mk .scan,body.eco .mk .pr,body.eco .mk .lift,body.eco .halo,body.eco .
 body.lab-s .lab{font-size:10px!important}body.lab-l .lab{font-size:14px!important;font-weight:800}
 .mk.lost{opacity:.5!important}.mk.lost .sq{outline:2px dashed var(--c);outline-offset:3px}
 #tvX{display:none;position:fixed;z-index:5000;right:12px;top:calc(var(--top) + 12px);height:44px;padding:0 16px;align-items:center;border-radius:22px;border:1px solid var(--line2);background:rgba(12,14,22,.9);color:#fff;font:inherit;font-weight:800;font-size:14px;cursor:pointer}
+/* кнопки меню однакові на телефоні й комп'ютері; де саме стоїть меню — нижче, окремо для кожного */
+#tabbar>button{position:relative;width:64px;height:56px;border:0;background:none;color:#9aa4b8;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font:600 11px/1 inherit;font-family:inherit;cursor:pointer}
+#tabbar>button svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#tabbar>button.on{color:#ffb020;font-weight:800}
+#tabbar .bdg{position:absolute;top:2px;right:10px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#ff3d5a;color:#fff;font:800 11px/18px system-ui;display:none}#tabbar .bdg.show{display:block}#tabbar .bdg.cool{background:#2b3345}
+#tabbar #tbC{width:62px;height:62px;margin-top:-28px;border-radius:50%;color:#1a1204;background:#ffb020;box-shadow:0 0 0 5px #0b0f17,0 0 22px rgba(255,176,32,.55)}
+#tabbar #tbC.hot{color:#fff;background:#ff3d5a;box-shadow:0 0 0 5px #0b0f17,0 0 26px rgba(255,61,90,.75);animation:tbp 1.4s ease-in-out infinite}@keyframes tbp{50%{box-shadow:0 0 0 5px #0b0f17,0 0 40px rgba(255,61,90,.95)}}
+#tabbar #tbC svg{width:28px;height:28px;stroke-width:2.2}
 @media(max-width:899px){
  #tabbar{position:fixed;z-index:1005;left:0;right:0;bottom:0;height:calc(64px + var(--bot));padding:0 8px var(--bot);display:flex;align-items:center;justify-content:space-around;background:rgba(10,12,18,.96);border-top:1px solid rgba(255,255,255,.08);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
- #tabbar>button{position:relative;width:64px;height:56px;border:0;background:none;color:#9aa4b8;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font:600 11px/1 inherit;font-family:inherit;cursor:pointer}
- #tabbar>button svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
- #tabbar>button.on{color:#ffb020;font-weight:800}
- #tabbar .bdg{position:absolute;top:2px;right:10px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#ff3d5a;color:#fff;font:800 11px/18px system-ui;display:none}#tabbar .bdg.show{display:block}#tabbar .bdg.cool{background:#2b3345}
- #tabbar #tbC{width:62px;height:62px;margin-top:-28px;border-radius:50%;color:#1a1204;background:#ffb020;box-shadow:0 0 0 5px #0b0f17,0 0 22px rgba(255,176,32,.55)}
- #tabbar #tbC.hot{color:#fff;background:#ff3d5a;box-shadow:0 0 0 5px #0b0f17,0 0 26px rgba(255,61,90,.75);animation:tbp 1.4s ease-in-out infinite}@keyframes tbp{50%{box-shadow:0 0 0 5px #0b0f17,0 0 40px rgba(255,61,90,.95)}}
- #tabbar #tbC svg{width:28px;height:28px;stroke-width:2.2}
  #sheet{bottom:calc(64px + var(--bot))!important;height:calc(100% - var(--top) - 128px - var(--bot))!important}
  #setBtn{display:none!important}
  .maplibregl-ctrl-bottom-right{margin-bottom:calc(var(--bot) + 70px + var(--shp))}
@@ -644,10 +645,19 @@ body.pvNoPid :is(.pidW,.pidCh){display:none!important}
 
 @media(min-width:900px),(orientation:landscape) and (max-height:500px){
  #sheet{left:12px;right:auto;width:410px;bottom:12px;height:calc(100% - var(--top) - 170px);border-radius:28px;transform:none!important;border-bottom:1px solid var(--line)}
- body.sh-hide #sheet{visibility:visible}#shUp{display:none!important}
+ body.sh-hide #sheet{visibility:visible}#shUp{display:none!important}body.w-hide #sheet{visibility:hidden}   /* «Карта» в меню ховає бічну панель */
  #grab{display:none}#hud{right:auto;width:410px}#lvl{right:auto;width:410px}
  #pm{left:432px}#chips{left:432px;top:calc(var(--top) + 14px)}#alr,#banner.show~#alr{left:442px;top:calc(var(--top) + 62px);max-width:420px}#banner{left:auto;right:12px;width:380px}
  .leaflet-control-attribution{margin-bottom:0!important}.maplibregl-ctrl-bottom-right{margin-bottom:0}}
+/* комп'ютер і великий планшет: те саме меню, що й на телефоні, під бічною панеллю */
+@media(min-width:900px){
+ #tabbar{position:fixed;z-index:1005;left:12px;bottom:12px;width:410px;height:64px;padding:0 8px;display:flex;align-items:center;justify-content:space-around;border-radius:22px;background:rgba(10,12,18,.96);border:1px solid rgba(255,255,255,.08);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+ #tabbar>button:hover{color:#dfe4ee}#tabbar>button.on:hover{color:#ffb020}
+ #sheet{bottom:88px;height:calc(100% - var(--top) - 246px)}
+ #setBtn{display:none!important}body.tv #tabbar{display:none}
+ #radar{left:434px;bottom:20px}#bigEta{left:calc(50% + 211px);bottom:24px}#folPill{left:calc(50% + 211px)}#tl{left:434px;right:12px;bottom:12px}}
+@media(min-width:900px) and (max-height:500px){   /* великий телефон боком: під панеллю місця немає — меню праворуч від неї */
+ #tabbar{left:432px;right:10px;width:auto}#sheet{bottom:12px;height:calc(100% - var(--top) - 170px)}#radar,#bigEta,#tl,#pm{bottom:92px}.maplibregl-ctrl-bottom-right{margin-bottom:84px}}
 @media(orientation:landscape) and (max-height:500px) and (max-width:899px){   /* телефон боком: список ліворуч на всю висоту, карта праворуч */
  #sheet{width:340px!important;height:calc(100% - 20px - var(--bot))!important;bottom:calc(10px + var(--bot))!important;top:auto}
  #hud,#lvl{width:340px!important}#lvl{display:none}#chips{left:362px!important;top:calc(var(--top) + 6px)!important}#alr,#banner.show~#alr{left:372px;top:calc(var(--top) + 52px)}
@@ -1575,7 +1585,11 @@ addEventListener('resize',()=>{setSheet(sheetState,false);moveInd()});
 
 // ===================== Вікна (переходи) =====================
 const VIEWS={list:'#vList',det:'#vDet',set:'#vSet',lay:'#vLay'};
+// бічна панель на комп'ютері: «Карта» ховає її, будь-яка інша дія з панеллю повертає
+const wOff=()=>document.body.classList.contains('w-hide'),wHide=x=>document.body.classList.toggle('w-hide',x);
+const opened=v=>view===v&&(wideUI()?!wOff():!low());   // цю панель зараз видно
 function go(to){
+ wHide(false);
  if(to===view){if(to==='lay'||to==='set')setSheet('full');else if(low())setSheet('half');return}   // повторне натискання вкладки розгортає згорнутий список
  const from=view;view=to;
  const a=$(VIEWS[from]),b=$(VIEWS[to]),back=to==='list';
@@ -1847,7 +1861,7 @@ function tabUI(){const tb=$('#tabbar');if(!tb)return;const act=visible().filter(
  const bn=$('#tbN');bn.textContent=n;bn.classList.toggle('show',n>0);const f=filtersOn(),bf=$('#tbF');bf.textContent=f;bf.classList.toggle('show',f>0);
  const c=$('#tbC');c.classList.toggle('hot',dz);c.setAttribute('aria-label',dz?'Укриття поруч':'Підсумок');
  c.innerHTML=dz?'<svg viewBox="0 0 24 24"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/></svg>':'<svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>';
- const on={list:'tbList',det:'tbList',lay:'tbLay',set:'tbMore'}[view]||'tbMap',mapOn=(view==='list'&&low())||(sheetState==='hide'&&!wideUI());
+ const on={list:'tbList',det:'tbList',lay:'tbLay',set:'tbMore'}[view]||'tbMap',mapOn=wideUI()?wOff():(view==='list'&&low())||sheetState==='hide';
  tb.querySelectorAll(':scope>button').forEach(b=>b.classList.toggle('on',b.id===(mapOn?'tbMap':on)))}
 const srcHtml=c=>c?`<div class="sec">Джерела</div><div class="grp">${Object.entries(c).map(([c,x])=>`<div class="row"><span>@${esc(c)}<br><small>${x&&x.ok?'працює':'⚠ '+esc((x&&x.err)||'не відповідає')}${x&&x.at?' · '+hm(x.at):''}</small></span></div>`).join('')}</div>`:'';
 function drawSettings(){
@@ -2545,10 +2559,10 @@ addEventListener('error',ev=>{try{if(!window.__errShown){window.__errShown=1;msg
 P.tv=new URLSearchParams(location.search).get('tv')==='1';try{ls.set('tv',false)}catch{}tvApply();
 $('#tvX').onclick=()=>{P.tv=false;tvApply();if(new URLSearchParams(location.search).get('tv')==='1')history.replaceState(null,'',location.pathname)}
 setTimeout(deckStatic,4000);setInterval(()=>{if(P.heat||P.corr)deckStatic()},5*60000);
-$('#tbMap').onclick=()=>{const free=view==='list'&&sheetState==='hide';if(view!=='list')go('list');setSheet(REPLAY?lowS:free?'peek':'hide');tabUI()};   // уся карта; ще раз — повертає смужку зі списком
-$('#tbList').onclick=()=>{if(view!=='list')go('list');setSheet(sheetState==='full'?'half':'half');tabUI()};
-$('#tbLay').onclick=()=>{if(view==='lay'&&!low()){go('list');setSheet(lowS);return}drawLayers();go('lay');setSheet('full');tabUI()};   // закриває лише відкриту панель; згорнуту — розгортає
-$('#tbMore').onclick=()=>{if(view==='set'&&!low()){go('list');setSheet(lowS);return}drawSettings();go('set');setSheet('full');tabUI()};
+$('#tbMap').onclick=()=>{if(wideUI()){const x=!wOff();if(view!=='list')go('list');wHide(x);tabUI();return}const free=view==='list'&&sheetState==='hide';if(view!=='list')go('list');setSheet(REPLAY?lowS:free?'peek':'hide');tabUI()};   // уся карта; ще раз — повертає смужку зі списком
+$('#tbList').onclick=()=>{wHide(false);if(view!=='list')go('list');setSheet(sheetState==='full'?'half':'half');tabUI()};
+$('#tbLay').onclick=()=>{if(opened('lay')){go('list');setSheet(lowS);return}drawLayers();go('lay');setSheet('full');tabUI()};   // закриває лише відкриту панель; згорнуту — розгортає
+$('#tbMore').onclick=()=>{if(opened('set')){go('list');setSheet(lowS);return}drawSettings();go('set');setSheet('full');tabUI()};
 $('#tbC').onclick=()=>{if($('#tbC').classList.contains('hot'))openShelter();else openSum()};
 setInterval(()=>{try{tabUI()}catch{}},2000);
 // ===================== Хвиля 2: список, «Що тут?», лінійка, закладки, сітка, ізохрони, фільтри громад і каналів, довідка, QR, простий режим =====================

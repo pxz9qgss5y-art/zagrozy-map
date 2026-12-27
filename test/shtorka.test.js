@@ -60,6 +60,24 @@ test('стилі: схована шторка не лишає сліду, руч
   const z = id => +H.match(new RegExp('\\n ?' + id + '\\{[^}]*z-index:(\\d+)'))[1]; assert.ok(z('#shUp') < z('#pm') && z('#shUp') < z('#toast'), 'ручка нижче за меню шпильки й сповіщення про загрозу');
   assert.ok(!/setSheet\('peek'\)/.test(H.replace(/pull\.onclick=.*/, '')), 'карту показуємо так, як людина лишила шторку');
 });
+test('комп’ютер: те саме меню, що й на телефоні; «Карта» ховає панель, решта її повертає', () => {
+  for (const scr of [[1440, 900, 0, 0], [1024, 768, 0, 0], [932, 430, 0, 21], [844, 390, 0, 21]]) {
+    const p = page(scr), off = () => p.has('w-hide'), on = () => ['tbMap', 'tbList', 'tbLay', 'tbMore'].filter(b => p.$('#' + b).classList.contains('on')).join();
+    p.ev('tabUI()'); assert.deepStrictEqual([off(), on(), p.c.view], [false, 'tbList', 'list'], scr.join());
+    p.$('#tbLay').click(); assert.deepStrictEqual([off(), on(), p.c.view], [false, 'tbLay', 'lay']); p.$('#tbLay').click(); assert.strictEqual(p.c.view, 'list', 'повторне натискання закриває «Шари»');
+    p.$('#tbMore').click(); assert.deepStrictEqual([on(), p.c.view], ['tbMore', 'set']); p.$('#tbLay').click(); assert.strictEqual(p.c.view, 'lay');
+    p.$('#tbMap').click(); assert.deepStrictEqual([off(), on(), p.c.view], [true, 'tbMap', 'list']); p.$('#tbMap').click(); assert.deepStrictEqual([off(), on()], [false, 'tbList']);
+    for (const f of [() => p.$('#tbList').click(), () => p.$('#tbLay').click(), () => p.$('#tbMore').click(), () => p.ev("openDetail('x')"), () => p.ev("openDetail('x')")]) { p.$('#tbMap').click(); assert.ok(off()); f(); assert.ok(!off(), 'панель повернулась'); }
+    assert.strictEqual(p.st(), 'peek', 'телефонна шторка не рухається'); assert.strictEqual(p.store.shLow, undefined);
+  }
+  const m = page(SCREENS['iPhone 15']); for (const b of ['#tbMap', '#tbLay', '#tbMore', '#tbMap']) { m.$(b).click(); assert.ok(!m.has('w-hide'), 'на телефоні — як було'); }
+});
+test('стилі комп’ютера: меню видно, панель стоїть над ним, кнопки ті самі, що й на телефоні', () => {
+  const pc = cut('@media(min-width:900px){\n #tabbar', '\n@media(min-width:900px) and (max-height:500px)'), px = (q, k) => +pc.match(new RegExp(q + '\\{(?:[^}]*;)?' + k + ':(\\d+)px'))[1];
+  assert.match(pc, /#tabbar\{[^}]*display:flex/); assert.match(pc, /body\.tv #tabbar\{display:none\}/); assert.match(pc, /#setBtn\{display:none!important\}/, 'налаштування — у «Ще», як на телефоні');
+  assert.ok(px('#sheet', 'bottom') >= px('#tabbar', 'bottom') + px('#tabbar', 'height') + 8, 'панель не лягає на меню');
+  const b = H.indexOf('\n#tabbar>button{'), ph = H.indexOf('@media(max-width:899px){\n #tabbar'); assert.ok(b > 0 && b < ph, 'вигляд кнопок спільний'); assert.match(H, /body\.w-hide #sheet\{visibility:hidden\}/);
+});
 test('iPhone, карта з іконки: сторінка заввишки з екран, без смуги під меню; в інших браузерах без змін', () => {
   assert.match(H, /@supports \(-webkit-touch-callout:none\)\{@media\(display-mode:standalone\)\{html\{min-height:min\(100lvh,calc\(100% \+ env\(safe-area-inset-top\)\)\)\}html,body\{overflow:visible\}\}\}/);
   assert.ok(H.indexOf('html,body{height:100%') < H.indexOf('@supports (-webkit-touch-callout:none)'), 'правило має стояти після загального');
