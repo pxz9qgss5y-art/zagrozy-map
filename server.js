@@ -2564,6 +2564,9 @@ function courseFor(e) {
   if (c && c.sig === sig) return c.v;
   const own = new Set(e.pts.map(p => +p.lat.toFixed(5) + '|' + +p.lon.toFixed(5) + '|' + p.t));
   let v = null; if (SETS.course) try { v = CRS.courseOf(cModel, e.type, e.pts, { recent: cRecent, ev: own }); } catch (x) { log('курс', x.message); }
+  // назва найімовірнішого місця для підпису «Орієнтовно · далі: …» — так, як її пише таблиця (мережа знає лише нормалізовану)
+  if (v && v.toPl && v.path) { const end = v.path[v.path.length - 1], nx = v.next && v.next[0], at = nx ? { lat: nx.lat, lon: nx.lon } : { lat: end[0], lon: end[1] };
+    let best = null, bd = 0.25; for (const r of MIS.list || []) { const d = km(at, r); if (d < bd) { bd = d; best = r; } } v = { ...v, toPl: best ? best.label : null }; }
   const vm = v;   // прогноз самої мережі — лише він іде в журнал перевірки «наживо»
   // канал сам написав напрямок («курсом на …», «в бік …») після останньої точки — це сильніше за будь-який прогноз
   const tw = e.toward;

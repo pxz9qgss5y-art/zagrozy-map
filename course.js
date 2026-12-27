@@ -520,7 +520,7 @@ function predictOne(model, ty, hist, label, recent, ev) {
   return { cl, brg: h.brg, conf: calib(cl, h.conf) * df, raw: h.conf, near: n, p, k: h.k, df, rf };
 }
 // Шлях попереднього курсу: кілька кроків, кожен наступний — з урахуванням попереднього, доки впевненість достатня і не вийшли за межу.
-const APPROX_KM = { 0: 2, 1: 0.5, 2: 1 };   // «Орієнтовно»: коротко за напрямком, далі кружляння
+const APPROX_KM = { 0: 2, 1: 0.5, 2: 1 }, FPV_GUESS_KM = 4;   // «Орієнтовно»: коротко за напрямком, далі кружляння
 const STEP = { 0: 2.5, 1: 0.6, 2: 1.2 }, MAXKM = { 0: 10, 1: 2.5, 2: 4 }, VTYP = { 0: 165, 1: 55, 2: 80 };
 // «Орієнтовно» далі тим самим курсом за двома останніми точками — для шахедів, коли поруч немає «хвилі»: щоб жодна ціль із маршрутом
 // не лишалась без напрямку. На історії 2026 для шахедів це не гірше за мережу (65° проти 82°), тому лише «Орієнтовно» і коротко.
@@ -568,12 +568,20 @@ function courseOf(model, ty, pts, o = {}) {
   const step = sure ? (o.step || STEP[g]) : APPROX_KM[g], maxKm = sure ? (o.maxKm || MAXKM[g]) : APPROX_KM[g];
   // Шлях — пряма в напрямку першого кроку: перевірено саме перший крок, а вигнуте продовження (кожен наступний крок мережі
   // від уже вигаданої точки) на історії 2026 справджувалось рідше — 68% проти 79% на тих самих перельотах.
-  const path = [[+last.lat.toFixed(5), +last.lon.toFixed(5)]], first = r0, conf = r0.conf; let cur = { lat: last.lat, lon: last.lon };
+  let path = [[+last.lat.toFixed(5), +last.lon.toFixed(5)]]; const first = r0, conf = r0.conf; let cur = { lat: last.lat, lon: last.lon }, shownBrg = r0.brg, toPl = null;
   for (let s = step; s <= maxKm + 1e-9; s += step) { cur = dest(cur, r0.brg, step); path.push([+cur.lat.toFixed(5), +cur.lon.toFixed(5)]); }
   if (path.length < 2) return null;
+  // FPV «Орієнтовно»: не пів кілометра за напрямком і кружляння, а до найімовірнішого наступного місця від мережі (до 4 км), там кружляє.
+  // 27.12, власник: «нейромережа буде плюс мінус вгадувати куди летить». На живому журналі (63 прогнози FPV, 23–27.12) до наступного місця
+  // з каналу лишалось у середньому 3,1 км, якщо стояти; 2,6 км — пів кілометра за напрямком (як було); 1,3 км — у бік найімовірнішого місця.
+  // Напрямок туди справджувався частіше (57% проти 51%, похибка 37° проти 47°).
+  if (!sure && g === 1 && pl && pl[0] && pl[0].d >= 0.3 && pl[0].d <= HOP[g][0]) {
+    shownBrg = brg(last, pl[0]); const L = Math.min(pl[0].d, FPV_GUESS_KM), q = L >= pl[0].d - 1e-6 ? { lat: pl[0].lat, lon: pl[0].lon } : dest({ lat: last.lat, lon: last.lon }, shownBrg, L);
+    path = [path[0], [+q.lat.toFixed(5), +q.lon.toFixed(5)]]; toPl = pl[0].lb || pl[0].label || null;
+  }
   const shownP = sv;
   const pct = !sure ? null : shownP && shownP.n >= 15 && shownP.hit != null ? Math.min(shownP.hit, Math.round(t0.p * 100)) / 100 : t0 ? t0.p : first.conf;   // відсоток — як часто такі прогнози справджувались на найновіших перельотах
-  const out = { next: pl || undefined, wave: first.rf ? first.rf.n : 0, src: 'nn', path, conf: pct == null ? null : +pct.toFixed(2), confEnd: +conf.toFixed(2), brg: Math.round(first.brg), near: first.near, at: last.t };
+  const out = { next: pl || undefined, wave: first.rf ? first.rf.n : 0, src: 'nn', path, conf: pct == null ? null : +pct.toFixed(2), confEnd: +conf.toFixed(2), brg: Math.round(shownBrg), near: first.near, at: last.t, ...(toPl ? { toPl, nnBrg: Math.round(first.brg) } : {}) };
   if (!sure) out.approx = true;
   if (model.v && model.v[g]) out.v = model.v[g];
   // друга можливість, якщо мережа її бачить (наприклад, перед роздоріжжям): блідий пунктир на карті

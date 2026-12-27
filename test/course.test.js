@@ -342,3 +342,15 @@ test('перерахована історія: кеш за старою істо
   T.CACHE_MERGE[T.CFILE]({ v: 1, sv: 'нова', s: { своя: mk(1.9e12) } });
   assert.ok(T.CSMP['своя'], 'кеш за тією самою історією не чіпаємо');
 });
+
+test('FPV «Орієнтовно» летить до найімовірнішого наступного місця від мережі (до 4 км), а не пів кілометра за напрямком (27.12)', () => {
+  const r = rnd(5), ev = [];
+  for (let i = 0; i < 120; i++) { const pts = []; let p = { lat: 47.5 + r() * 0.1, lon: 34.2 + r() * 0.4 }, t = Date.UTC(2026, 11, 1) + i * 3 * 3600e3;
+    for (let k = 0; k < 5; k++) { pts.push({ ...p, t, label: 'L' + Math.round(p.lat * 50) + '_' + Math.round(p.lon * 30), acc: 'вулиця' }); const d = 0.6 + r() * 1.2; p = C.dest(p, 330 + (r() - 0.5) * 40, d); t += d / 55 * 3600e3; }
+    ev.push({ id: 'f' + i, type: 'fpv', pts, status: 'ended' }); }
+  const m = C.trainModel(C.samplesFrom(ev), box), f = C.courseOf(m, 'fpv', ev[5].pts.slice(0, 2));
+  assert.ok(f && f.approx && f.next && f.next[0], JSON.stringify(f));
+  const end = f.path[f.path.length - 1], top = f.next[0];
+  if (top.d <= 4) assert.ok(Math.abs(end[0] - top.lat) < 1e-4 && Math.abs(end[1] - top.lon) < 1e-4, 'кінець шляху — найімовірніше місце: ' + JSON.stringify({ end, top }));
+  assert.strictEqual(f.toPl, top.lb);
+});
