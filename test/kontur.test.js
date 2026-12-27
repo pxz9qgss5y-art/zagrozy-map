@@ -94,3 +94,8 @@ test('силуети рухаються: у кожного типу є рухо�
 });
 test('довідка пояснює новий вигляд', () => { const h = H.slice(H.indexOf('function openHelp()'), H.indexOf('function openHelp()') + 6000); assert.match(h, /Суцільний значок/); assert.match(h, /Порожній, лише контур/); assert.match(h, /Три риски під значком/); assert.ok(!/Напівпрозорий значок/.test(h));
   assert.ok(!/рухається[^.<]{0,40}напівпрозорим/.test(H), 'і картка цілі більше не каже «напівпрозорим»'); });
+test('погойдування не відводить ніс від курсу: літаки, ракета й КАБ — до 3°, квадрокоптери — до 4°', () => {
+  const m = H.match(/@keyframes aW\{from\{rotate:(-?\d+)deg\}to\{rotate:(-?\d+)deg\}\}/); assert.deepStrictEqual([+m[1], +m[2]], [-3, 3]);
+  const src = H.split('\n').find(l => l.trim().startsWith('const sway=')), sway = new Function('T', 'still', src + ';return sway')({ kab: { k: 'bomb' }, drone: { k: 'plane' }, fpv: { k: 'quad' }, arty: { k: '' } }, () => false);
+  const top = k => { let a = 0; for (let t = 0; t < 6000; t += 20) a = Math.max(a, Math.abs(sway(k, t, 7))); return a; }; for (const k of ['kab', 'drone']) assert.ok(top(k) > 2.9 && top(k) <= 3, k); assert.ok(top('fpv') <= 4); assert.strictEqual(top('arty'), 0);
+});

@@ -34,7 +34,7 @@
  const ANI={},still=()=>reduce||P.eco;
  const frame=(k,e,now)=>{if(!iconsDone||e._calm||still())return'';if(ANI[k]==null){ANI[k]=0;for(const v of ['f','o'])for(let a=1;a<4;a++)pic(k,v,a,()=>ANI[k]++)}
   const a=ANI[k]<6?0:Math.floor(now/200)%4;return a?'~'+a:''};
- const sway=(k,now,id)=>still()||!/plane|missile|quad/.test(T[k].k||'')?0:Math.sin(now/420+(+String(id).replace(/\D/g,'').slice(-3)||0))*(T[k].k==='quad'?4:3);
+ const sway=(k,now,id)=>still()||!/plane|missile|quad|bomb/.test(T[k].k||'')?0:Math.sin(now/420+(+String(id).replace(/\D/g,'').slice(-3)||0))*(T[k].k==='quad'?4:3);
  function icons(){if(iconsDone||typeof T==='undefined')return;iconsDone=true;
   // три вигляди кожного типу, як на сайті: f- суцільний (місце назвав канал), o- порожній (місце вгадує карта), h- завершена ціль
   const cvs=(w,h)=>{const cv=document.createElement('canvas');cv.width=w;cv.height=h;return[cv,cv.getContext('2d')]};
@@ -560,7 +560,7 @@ a.lnk{color:#aab6ff;text-decoration:none}
 .mk.fly .a-f,.hero .live .a-f{animation:aF .16s ease-in-out infinite alternate}@keyframes aF{to{scale:.8 1.45}}
 .mk.fly .a-p,.hero .live .a-p{animation:aP .8s ease-in-out infinite alternate}@keyframes aP{from{scale:.86}to{scale:1.14}}
 .mk.fly .a-s,.hero .live .a-s{animation:aS .5s ease-out infinite}@keyframes aS{from{translate:0 1px;opacity:.35}to{translate:0 -2px;opacity:1}}
-.mk.fly.bomb .ic svg{animation:aW 1.6s ease-in-out infinite alternate}@keyframes aW{from{rotate:-7deg}to{rotate:7deg}}
+.mk.fly.bomb .ic svg{animation:aW 1.6s ease-in-out infinite alternate}@keyframes aW{from{rotate:-3deg}to{rotate:3deg}}
 .mk.calm [class*="a-"],body.eco .mk [class*="a-"],body.eco .mk .ic svg{animation:none!important}
 @media (prefers-reduced-motion:reduce){.mk [class*="a-"],.hero [class*="a-"],.mk .ic svg{animation:none!important}}
 /* коло є лише в небезпечної цілі */
