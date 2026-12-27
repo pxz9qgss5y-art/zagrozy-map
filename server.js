@@ -2499,6 +2499,33 @@ const FARO = (() => { const out = {}; try {
 const farObl = txt => { const t = String(txt || ''); for (const [k, o] of Object.entries(FARO)) if (o.re.test(t)) return k; return null; };
 // куди летіти: найближча точка межі області; кінець — там або на межі району (прямокутник карти), що ближче
 function oblEdge(a, o) { let best = null, bd = Infinity; for (const q of o.pts) { const d = km(a, q); if (d < bd) { bd = d; best = q; } } if (!best) return null;
+  return clipBox(a, best); }
+// Херсонщина (27.12, власник): «до межі найближчої в бік неокупованої території Херсонської області долітає і зникає, тільки не в бік Дніпропетровщини».
+// Неокупована частина — громади області, чия середина поза окупованою територією з налаштувань (front.occ). Ціль поза нею — летить до найближчої
+// її точки; ціль уже в ній (Осокорівка, Нововоронцовська громада) — далі вглиб неї, до межі нашого району. Кінець ніколи не в Дніпропетровській області,
+// якщо ціль не звідти: найближча межа області з Осокорівки лежить саме там, і значок летів назад (26.12).
+let KHU = null;
+function kherU() { if (KHU !== null) return KHU; KHU = false; try {
+  const occ = loc.front && Array.isArray(loc.front.occ) && loc.front.occ.length > 3 ? loc.front.occ : null; if (!occ) return KHU;
+  const t = JSON.parse(fs.readFileSync(path.join(__dirname, 'public', 'alarm-geo.json'), 'utf8')), top = id => { let k = String(id), n = 0; while (t.p[k] && t.p[k] !== '9999' && n++ < 6) k = t.p[k]; return k; };
+  const arcs = t.arcs.map(a => { let x = 0, y = 0; const o = []; for (let i = 0; i < a.length; i += 2) { x += a[i]; y += a[i + 1]; o.push([y * t.s[1] + t.t[1], x * t.s[0] + t.t[0]]); } return o; });
+  const ring = r => { let o = []; for (const i of r) { let a = arcs[i < 0 ? ~i : i]; if (i < 0) a = a.slice().reverse(); o = o.concat(o.length ? a.slice(1) : a); } return o; };
+  const parents = new Set(Object.values(t.p)), leaves = top0 => Object.keys(t.g).filter(id => top(id) === top0 && !parents.has(id)), rings = id => t.g[id].flatMap(pl => pl.map(ring));
+  const U = [], all = []; for (const id of leaves('23')) { const rs = rings(id), r0 = rs[0]; all.push(...rs); if (!r0 || !r0.length) continue;
+    const c = { lat: r0.reduce((s, q) => s + q[0], 0) / r0.length, lon: r0.reduce((s, q) => s + q[1], 0) / r0.length }; if (!pip(c, [occ])) U.push(...rs); }
+  if (!U.length) return KHU;
+  const home = { lat: 47.567, lon: 34.396 }, dnTop = [...new Set(Object.keys(t.g).map(top))].find(k => k !== '23' && leaves(k).some(id => pip(home, rings(id))));
+  const dn = dnTop ? leaves(dnTop).flatMap(rings) : [];
+  const pts = U.flat().map(q => ({ lat: q[0], lon: q[1] })), c = { lat: pts.reduce((s, q) => s + q.lat, 0) / pts.length, lon: pts.reduce((s, q) => s + q.lon, 0) / pts.length };
+  KHU = { U, all, dn, pts, c };
+} catch (e) { log('неокупована Херсонщина:', e.message); KHU = false; } return KHU; }
+function kherEdge(a) { const k = kherU(); if (!k) return null;
+  const fromDn = k.dn.length && pip(a, k.dn), deep = () => clipBox(a, k.c);
+  if (pip(a, k.U)) return deep();   // уже в неокупованій частині — далі вглиб, до межі району
+  let best = null, bd = Infinity; for (const q of k.pts) { const d = km(a, q); if (d < bd) { bd = d; best = q; } } if (!best) return deep();
+  const e = clipBox(a, best); return !fromDn && k.dn.length && pip(e, k.dn) ? deep() : e; }
+// від a в бік best; кінець — там або на межі нашого району (прямокутник карти), що ближче
+function clipBox(a, best) {
   const B = { S: S - 0.09, N: N + 0.09, W: W - 0.13, E: E + 0.13 }; let tt = 1; const dy = best.lat - a.lat, dx = best.lon - a.lon;
   for (const [v, d0, lo, hi] of [[B.S, dy, 'lat'], [B.N, dy, 'lat'], [B.W, dx, 'lon'], [B.E, dx, 'lon']]) { if (!d0) continue; const u = (v - a[lo]) / d0; if (u > 0.02 && u < tt) tt = u; }
   return { lat: a.lat + dy * tt, lon: a.lon + dx * tt }; }
@@ -2520,7 +2547,7 @@ const VTRANS = { 0: 165, 1: 55, 2: 80 };   // км/год, коли швидкі
 function transitCourse(e, now = Date.now()) {
   const tw = e.toward, last = e.pts && e.pts[e.pts.length - 1]; if (!tw || !tw.transit || !last || !((tw.far && FAR[tw.far]) || (tw.obl && FARO[tw.obl]))) return null;
   if (tw.t && last.t > tw.t + 60000) return null;
-  const c = tw.far && FAR[tw.far] ? FAR[tw.far] : FARO[tw.obl], edge = tw.far && FAR[tw.far] ? edgeOf(last, c) : oblEdge(last, c); if (!edge || km(last, edge) < 0.5) return null;
+  const c = tw.far && FAR[tw.far] ? FAR[tw.far] : FARO[tw.obl], edge = tw.far && FAR[tw.far] ? edgeOf(last, c) : (tw.obl === '23' && kherEdge(last)) || oblEdge(last, c); if (!edge || km(last, edge) < 0.5) return null;
   // шахед не швидше 180 км/год, як і на сторінці після останньої точки (середня швидкість «між дописами» завищена: 244)
   const g = CRS.GROUP(e.type), d = km(last, edge), v = Math.min((cModel && cModel.v && cModel.v[g]) || VTRANS[g], g === 0 ? 180 : Infinity), t0 = Math.max(tw.t || last.t, last.t), arrive = t0 + d / v * 3600e3;
   // після відбою — лише до прильоту на межу; поки загроза активна — до її звичайного кінця (на межі значок уже схований)
