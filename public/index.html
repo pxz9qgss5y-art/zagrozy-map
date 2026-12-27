@@ -10,12 +10,13 @@
  let M=null,quiet=false,sent='',stT=0,lastHit='',iconsDone=false;const DT={},DQ={};
  const call=(f,...a)=>{try{A[f](...a)}catch(e){}};
  const abs=u=>typeof u==='string'&&u[0]==='/'&&u[1]!=='/'?location.origin+u:u;
+ const LBL=Math.max(1.9,(62/(window.devicePixelRatio||2.75)+1)/12);   // підпис — під рисками: значок у точках екрана всюди однаковий, а літери ростуть зі щільністю екрана
  const HL=[
   {id:'app-glow',type:'circle',source:'app-heads',filter:['all',['==',['get','k'],'h'],['==',['get','e'],0]],paint:{'circle-radius':24,'circle-color':['get','c'],'circle-opacity':.2,'circle-blur':.5}},
-  {id:'app-coast',type:'circle',source:'app-heads',filter:['all',['==',['get','k'],'h'],['==',['get','e'],2]],paint:{'circle-radius':27,'circle-opacity':0,'circle-stroke-width':1.5,'circle-stroke-color':['get','c'],'circle-stroke-opacity':.7}},
-  {id:'app-head',type:'symbol',source:'app-heads',filter:['==',['get','k'],'h'],layout:{'icon-image':['concat','h-',['get','t']],'icon-allow-overlap':true,'icon-ignore-placement':true,'symbol-sort-key':['get','z']},paint:{'icon-opacity':['case',['==',['get','e'],1],.5,['==',['get','e'],2],.72,1]}},
+   {id:'app-head',type:'symbol',source:'app-heads',filter:['==',['get','k'],'h'],layout:{'icon-image':['concat',['match',['get','e'],1,'h-',2,'o-','f-'],['get','t']],'icon-allow-overlap':true,'icon-ignore-placement':true,'symbol-sort-key':['get','z']},paint:{'icon-opacity':['case',['==',['get','e'],1],.5,1]}},
+  {id:'app-dav',type:'symbol',source:'app-heads',filter:['all',['==',['get','k'],'h'],['>',['get','d'],0]],layout:{'icon-image':['concat','dv',['to-string',['get','d']]],'icon-allow-overlap':true,'icon-ignore-placement':true,'symbol-sort-key':['get','z']}},
   {id:'app-num',type:'symbol',source:'app-heads',filter:['all',['==',['get','k'],'h'],['!=',['get','n'],'']],layout:{'text-field':['get','n'],'text-font':['Noto Sans Bold'],'text-size':13,'text-offset':[0,-2.4],'text-allow-overlap':true,'text-ignore-placement':true},paint:{'text-color':'#ffd166','text-halo-color':'#0b0f17','text-halo-width':2.2}},
-  {id:'app-lbl',type:'symbol',source:'app-heads',filter:['all',['==',['get','k'],'h'],['!=',['get','l'],'']],layout:{'text-field':['get','l'],'text-font':['Noto Sans Bold'],'text-size':12,'text-offset':[0,2.5],'text-allow-overlap':false},paint:{'text-color':'#ffffff','text-halo-color':'#0b0f17','text-halo-width':2}},
+  {id:'app-lbl',type:'symbol',source:'app-heads',filter:['all',['==',['get','k'],'h'],['!=',['get','l'],'']],layout:{'text-field':['get','l'],'text-font':['Noto Sans Bold'],'text-size':12,'text-anchor':'top','text-offset':[0,LBL],'text-allow-overlap':false},paint:{'text-color':'#ffffff','text-halo-color':'#0b0f17','text-halo-width':2}},
   {id:'app-pin',type:'symbol',source:'app-heads',filter:['==',['get','k'],'pin'],layout:{'icon-image':['get','i'],'icon-anchor':'bottom','icon-allow-overlap':true,'icon-ignore-placement':true}},
   {id:'app-me',type:'circle',source:'app-heads',filter:['==',['get','k'],'me'],paint:{'circle-radius':7,'circle-color':'#3d8bff','circle-stroke-color':'#ffffff','circle-stroke-width':3}}];
  const sig=st=>JSON.stringify([st.glyphs,st.sprite,Object.entries(st.sources).map(([k,v])=>[k,v.type==='geojson'?'g':v]),st.layers]);
@@ -25,11 +26,20 @@
   st.sources['app-heads']={type:'geojson',data:{type:'FeatureCollection',features:[]}};st.layers.push(...HL);
   const g=sig(st);if(g===sent)return;sent=g;call('style',JSON.stringify(st));icons()}
  function icons(){if(iconsDone||typeof T==='undefined')return;iconsDone=true;
-  for(const [k,t] of Object.entries(T)){const img=new Image();
-   img.onload=()=>{const n=96,cv=document.createElement('canvas');cv.width=cv.height=n;const g=cv.getContext('2d');
-    g.beginPath();g.arc(n/2,n/2,n/2-6,0,7);g.fillStyle='rgba(11,15,23,.93)';g.fill();g.lineWidth=5;g.strokeStyle=t.c;g.stroke();
-    g.drawImage(img,n/2-27,n/2-27,54,54);call('image','h-'+k,cv.toDataURL('image/png'),false)};
-   img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="54" height="54" fill="${t.c}" stroke="${t.c}" stroke-linecap="round" stroke-linejoin="round">${t.i}</svg>`)}
+  // три вигляди кожного типу, як на сайті: f- суцільний (місце назвав канал), o- порожній (місце вгадує карта), h- завершена ціль
+  const DK='#0b0e17',cvs=(w,h)=>{const cv=document.createElement('canvas');cv.width=w;cv.height=h;return[cv,cv.getContext('2d')]};
+  for(const [k,t] of Object.entries(T)){const one=(c,i)=>{const img=new Image();return new Promise(ok=>{img.onload=()=>ok(img);
+    img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="54" height="54" fill="${c}" stroke="${c}" stroke-linecap="round" stroke-linejoin="round">${i}</svg>`)})};
+   Promise.all([one(t.c,t.i),one(DK,t.i),one(DK,konOf(k,`fill="${t.c}" stroke="${t.c}"`,''))]).then(([clr,drk,kon])=>{const n=96,m=n/2;
+    for(const v of ['h','f','o']){const [cv,g]=cvs(n,n),at=im=>g.drawImage(im,m-27,m-27,54,54);
+     g.beginPath();g.arc(m,m,m-6,0,7);g.fillStyle=v==='h'?'rgba(11,15,23,.93)':v==='f'?t.c:'rgba(8,11,18,.55)';g.fill();
+     if(v==='o'){g.lineWidth=8;g.strokeStyle='rgba(8,11,18,.75)';g.stroke()}g.lineWidth=v==='o'?4.5:5;g.strokeStyle=t.c;g.stroke();
+     at(v==='h'?clr:v==='f'?drk:kon)
+     call('image',v+'-'+k,cv.toDataURL('image/png'),false)}})}
+  // риски давності: картинка тієї ж ширини, що й значок, із тим самим центром, — тож на кожному телефоні стоять рівно під ним
+  for(let d=1;d<=3;d++){const [cv,g]=cvs(96,124),box=(x,y,w,h,c)=>{const r=h/2;g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.fillStyle=c;g.fill()};
+   box(17,98,62,20,'rgba(8,11,18,.94)');for(let i=0;i<3;i++)box(23+i*18,103,14,10,i<d?'#fff':'rgba(255,255,255,.24)');
+   call('image','dv'+d,cv.toDataURL('image/png'),false)}
   for(const [k,home,hot] of [['pin',0,0],['pin-home',1,0],['pin-hot',1,1]]){const img=new Image();
    img.onload=()=>{const cv=document.createElement('canvas');cv.width=64;cv.height=84;cv.getContext('2d').drawImage(img,0,0,64,84);call('image',k,cv.toDataURL('image/png'),false)};
    img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(pinSvg(home,hot))}
@@ -59,8 +69,8 @@
   window.__appV=v;const now=Date.now();
   for(const e of v){const l=e.pts[e.pts.length-1];if(!l)continue;const o=e._off||{la:0,lo:0},t=T[e.type]||T.other,ended=e.status==='ended';
    let pos=[l.lon+o.lo,l.lat+o.la],co=0;try{const g=EST.get(e.id);if(g){const m=motPos(g,now),q=shownPos(e.id,g,now);pos=[q.lon,q.lat];co=m.coast?1:0}else if(ended){const h=endHold(e),k=TR[e.id]&&TR[e.id].mk;if(h&&h.gone)continue;if(k){const q=k.getLatLng();pos=[q.lng,q.lat]}}}catch(x){}   // завершена — там, де її значок на сторінці
-   let lab='';try{lab=P.labels&&!ended?hm(l.t||e.t)+' · '+(l.acc==='водосховище'?(/ЛБЗ/.test(l.label)?'від ЛБЗ':'над водою'):shortPl(l.label)):''}catch(x){}
-   f.push({type:'Feature',properties:{k:'h',id:e.id,t:T[e.type]?e.type:'other',c:t.c,e:ended?1:co?2:0,n:e.num!=null?'#'+e.num:'',l:lab,z:ended?0:sel===e.id?2:1},geometry:{type:'Point',coordinates:pos}})}
+   let lab='';try{lab=P.labels&&!ended?hm(l.t||e.t)+' · '+(l.acc==='водосховище'?(/ЛБЗ/.test(l.label)?'від ЛБЗ':'над водою'):shortPl(l.label)):'';if(co)lab='Орієнтовно'+(lab?'\n'+lab:'')}catch(x){}
+   f.push({type:'Feature',properties:{k:'h',id:e.id,t:T[e.type]?e.type:'other',c:t.c,e:ended?1:co?2:0,d:ended||(typeof REPLAY!=='undefined'&&REPLAY)?0:davOf(now-(l.t||e.t)),n:e.num!=null?'#'+e.num:'',l:lab,z:ended?0:sel===e.id?2:1},geometry:{type:'Point',coordinates:pos}})}
   try{if(me)f.push({type:'Feature',properties:{k:'me'},geometry:{type:'Point',coordinates:[me.lon,me.lat]}})}catch(x){}
   const pin=(p,i)=>f.push({type:'Feature',properties:{k:'pin',i},geometry:{type:'Point',coordinates:[p.lon,p.lat]}});
   try{for(const p of P.places)pin(p,PLHOT&&PLHOT.has(p.n)?'pin-hot':'pin-home');if(PIN)pin(PIN,'pin')}catch(x){}
@@ -81,7 +91,6 @@
 <style>html.app,html.app body{background:transparent!important}
 html.app #map{position:fixed!important;left:-40px!important;top:0!important;width:16px!important;height:16px!important;opacity:0!important;pointer-events:none!important}
 html.app #vign,html.app #flash{display:none!important}
-html:not(.x) .lgl-mk.coast{opacity:.72}html:not(.x) .lgl-mk.coast>*{filter:drop-shadow(0 0 0 transparent)}html:not(.x) .lgl-mk.coast::after{content:'';position:absolute;inset:-7px;border:1.5px dashed rgba(255,255,255,.55);border-radius:50%;pointer-events:none}
 html.app #ttl::after{content:' · Vulkan';font-size:11px;font-weight:600;color:#7fd1ff;opacity:.8}
 /* Як зникає ціль: «сигнал зник» (розсипається), «упала у воду» (пірнає, сплеск), «знешкоджено» (перекреслення, без вибуху) */
 #fx{position:fixed;inset:0;pointer-events:none;z-index:997;overflow:hidden}
@@ -217,7 +226,6 @@ body.hc{--mu:#c9cfdb}body.hc .lab,body.hc .agep{color:#fff!important;font-weight
 body.bigui #sheet,body.bigui #shUp,body.bigui #hud,body.bigui #tabbar,body.bigui #chips{zoom:1.12}body.bigui .mk{transform:scale(1.2)}
 body.eco .mk .scan,body.eco .mk .pr,body.eco .mk .lift,body.eco .halo,body.eco .wp,body.eco .rip,body.eco .wave{animation:none!important}
 body.lab-s .lab{font-size:10px!important}body.lab-l .lab{font-size:14px!important;font-weight:800}
-.mk.lost{opacity:.5!important}.mk.lost .sq{outline:2px dashed var(--c);outline-offset:3px}
 #tvX{display:none;position:fixed;z-index:5000;right:12px;top:calc(var(--top) + 12px);height:44px;padding:0 16px;align-items:center;border-radius:22px;border:1px solid var(--line2);background:rgba(12,14,22,.9);color:#fff;font:inherit;font-weight:800;font-size:14px;cursor:pointer}
 /* кнопки меню однакові на телефоні й комп'ютері; де саме стоїть меню — нижче, окремо для кожного */
 #tabbar>button{position:relative;width:64px;height:56px;border:0;background:none;color:#9aa4b8;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font:600 11px/1 inherit;font-family:inherit;cursor:pointer}
@@ -277,7 +285,7 @@ body.lab-s .lab{font-size:10px!important}body.lab-l .lab{font-size:14px!importan
 #tlR{width:100%;accent-color:#ffb020;height:34px}
 body.replay.sh-peek #sheet{transform:translateY(100%)!important}   /* на таймлайні згорнутий список ховаємо — його місце займає таймлайн */
 body.replay:not(.sh-peek) #tl{display:none!important}   /* відкрили список у минулому — таймлайн повернеться, коли згорнете список */
-body.replay #pushCard,body.replay #askCard{display:none!important}body.replay .mk .rim,body.replay .mk .agep,body.replay .lage{display:none}
+body.replay #pushCard,body.replay #askCard{display:none!important}body.replay .mk .rim,body.replay .mk .dv,body.replay .mk .agep,body.replay .lage{display:none}
 .mdl{position:fixed;inset:0;z-index:1006;display:none;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.45)}.mdl.show{display:flex}
 .mdl>div{width:100%;max-width:520px;max-height:82vh;overflow:auto;background:#12151e;border:1px solid var(--line2);border-radius:20px 20px 0 0;padding:16px 16px calc(var(--bot) + 16px);color:#fff}
 .mdl h3{margin:0 0 6px;font-size:19px}.mdl .x{float:right;border:0;background:rgba(255,255,255,.1);color:#fff;width:32px;height:32px;border-radius:50%}
@@ -537,13 +545,24 @@ a.lnk{color:#aab6ff;text-decoration:none}
 @keyframes bank{0%,100%{scale:1 1}50%{scale:.84 1}}
 .twd{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:8px;background:rgba(8,10,16,.8);border:1px dashed var(--c);color:#e9ebf5}
 .arw{width:0;height:0;margin:0 auto;border-left:6px solid transparent;border-right:6px solid transparent;border-bottom:12px solid var(--c);filter:drop-shadow(0 0 2px rgba(0,0,0,.8))}
-.lab{position:absolute;top:46px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:11px;font-weight:700;padding:2px 7px;border-radius:8px;
+.lab{position:absolute;top:47px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:11px;font-weight:700;padding:2px 7px;border-radius:8px;
  background:rgba(8,10,16,.82);border:1px solid color-mix(in srgb,var(--c) 45%,transparent);color:#e9ebf5;pointer-events:none;max-width:200px;overflow:hidden;text-overflow:ellipsis}
 .mk .sq{inset:7px!important;border-radius:50%!important;transform:none!important;border:0!important;box-shadow:0 0 0 2.5px var(--c),inset 0 2px 1px rgba(255,255,255,.14),0 8px 16px rgba(0,0,0,.55),0 0 18px color-mix(in srgb,var(--c) 45%,transparent)!important}
 .mk.ap .sq{box-shadow:0 0 0 2px var(--c),0 8px 16px rgba(0,0,0,.55)!important;outline:1.5px dashed color-mix(in srgb,var(--c) 70%,transparent);outline-offset:3px}
 .mk .ic{width:28px;height:28px}
 .mk .ic svg{filter:drop-shadow(0 0 .6px #000) drop-shadow(0 1px 1px rgba(0,0,0,.7)) drop-shadow(0 0 5px color-mix(in srgb,var(--c) 60%,transparent))!important}
 .mk .sq{background:radial-gradient(circle at 32% 24%,rgba(255,255,255,.28),transparent 30%),radial-gradient(circle at 50% 55%,color-mix(in srgb,var(--c) 16%,#0b0e17) 0,#07090f 75%)!important}
+/* Звідки відоме місце (27.12, власник: «Зроби спочатку 1 та 2»). Суцільний значок — місце назвав канал або ціль саме летить до нього.
+   Порожній, лише контур (.coast) — канал мовчить, місце вгадує карта. Розмір, кільце небезпеки й слово «Орієнтовно» в обох ті самі: здогад — не менша загроза */
+.mk:not(.end) .sq{background:var(--c)!important;box-shadow:0 0 0 2px var(--c),0 0 0 3.2px rgba(8,11,18,.85),0 8px 16px rgba(0,0,0,.5),0 0 18px color-mix(in srgb,var(--c) 45%,transparent)!important}
+.mk:not(.end) .ic svg{fill:#0b0e17;stroke:#0b0e17;filter:none!important}
+.lgl-mk.coast .mk:not(.end) .sq{background:rgba(8,11,18,.55)!important;box-shadow:0 0 0 2px var(--c),0 0 0 3.2px rgba(8,11,18,.75),inset 0 0 0 1.2px rgba(8,11,18,.75)!important;outline:0!important}
+.mk .kon{display:none}.mk .kon .k1{fill:var(--c);stroke:var(--c)}.lgl-mk.coast .mk .kon{display:inline}.lgl-mk.coast .mk .ful{display:none}
+.mk.dz1:not(.end) .sq,.lgl-mk.coast .mk.dz1:not(.end) .sq{box-shadow:inset 0 0 0 2px var(--c),0 0 0 1.5px #0b0e17,0 0 0 4.7px #ffb020,0 0 24px #ffb020!important}
+.mk.dz2:not(.end) .sq,.lgl-mk.coast .mk.dz2:not(.end) .sq{box-shadow:inset 0 0 0 2px var(--c),0 0 0 1.5px #0b0e17,0 0 0 4.7px #ff3d5a,0 0 28px #ff3d5a!important}
+/* Давність: як давно про ціль писав канал — три риски, дві, одна (межі — DAV). Без зеленого: свіжа ціль — не безпечна */
+.mk .dv{position:absolute;left:50%;top:37px;transform:translateX(-50%);z-index:3;display:flex;gap:2px;padding:2px 3px;border-radius:5px;background:rgba(8,11,18,.94);pointer-events:none}
+.mk .dv i{width:6px;height:4px;border-radius:2px;background:#fff}.mk .dv.d2 i:nth-child(3),.mk .dv.d1 i:nth-child(n+2){background:rgba(255,255,255,.24)}
 .mk .scan{position:absolute;inset:-4px;width:54px;height:54px;pointer-events:none;overflow:visible;opacity:.9}
 .mk.fly .scan{animation:scan 7s linear infinite}.mk.end .scan{display:none}
 @keyframes scan{to{rotate:360deg}}
@@ -559,7 +578,7 @@ a.lnk{color:#aab6ff;text-decoration:none}
 .mk .lift{transform:none!important}.mk.fly .lift{animation:bobc 2.6s ease-in-out infinite}@keyframes bobc{50%{transform:scale(1.045)}}
 .mk .stalk,.mk .gs{display:none!important}
 .mk.end .rim{display:none}
-.mk .agep{position:absolute;left:50%;top:40px;transform:translateX(-50%);font-size:10.5px;font-weight:800;color:#dfe4ee;background:rgba(8,11,18,.88);border:1px solid color-mix(in srgb,var(--c) 45%,transparent);padding:2px 6px;border-radius:7px;white-space:nowrap;pointer-events:none;font-variant-numeric:tabular-nums}
+.mk .agep{position:absolute;left:50%;top:47px;transform:translateX(-50%);font-size:10.5px;font-weight:800;color:#dfe4ee;background:rgba(8,11,18,.88);border:1px solid color-mix(in srgb,var(--c) 45%,transparent);padding:2px 6px;border-radius:7px;white-space:nowrap;pointer-events:none;font-variant-numeric:tabular-nums}
 .mk.end .agep{display:none}
 .lage{font-style:normal;color:var(--mu)}
 .lgl-mk.tgone{opacity:0!important;transition:opacity 1.5s;pointer-events:none}.lgl-mk.tghost{opacity:.45}.lgl-mk.coast .lab::before,.lgl-mk.coast .agep::before{content:attr(data-pk) ' · ';color:#d6c4ff}.lgl-mk.coast .agep{display:block}
@@ -995,6 +1014,10 @@ const angd=(a,b)=>{const d=Math.abs(a-b)%360;return d>180?360-d:d};
 const dest=(p,brg,d)=>{const la=p.lat+d/111.2*Math.cos(brg*R);return{lat:la,lon:p.lon+d/(111.2*Math.cos(la*R))*Math.sin(brg*R)}};
 const fmtKm=d=>d<1?Math.round(d*1000)+' м':d.toFixed(1).replace('.',',')+' км';
 const plural=(n,a,b,c)=>{n=Math.abs(n)%100;const k=n%10;return n>10&&n<20?c:k===1?a:k>1&&k<5?b:c};
+// Контур силуета для здогаду: ті самі фігури, товщі на w і кольором типу, а поверх них — темні. Рівна лінія довкола всього силуета, без фільтрів (вони гальмують телефон)
+const KON={},konOf=(k,c1,c2,w=2.5)=>{const id=k+c1;if(KON[id])return KON[id];const el=(T[k]||T.other).i.match(/<(?:path|circle|rect|text)\b[^>]*?(?:\/>|>[^<]*<\/text>)/g).filter(x=>!/(?:fill|stroke)="#(?:0b0e17|fff)"/.test(x)&&!/stroke-opacity="\.8"/.test(x)).map(x=>x.replace(/ (?:(?:fill|stroke)-opacity|class|fill)="(?!none)[^"]*"/g,''));
+ const thick=el.map(x=>x.includes('stroke="none"')?x.replace('stroke="none"',`stroke-width="${w}"`):/stroke-width="/.test(x)?x.replace(/stroke-width="([\d.]+)"/,(m,v)=>`stroke-width="${+(+v+w).toFixed(2)}"`):x.replace(/^<\w+/,m=>m+` stroke-width="${1+w}"`));
+ return KON[id]=`<g ${c1} stroke-linecap="round" stroke-linejoin="round">${thick.join('')}</g><g ${c2} stroke-linecap="round">${el.join('')}</g>`};
 const svgT=t=>`<svg viewBox="0 0 24 24">${t.i}</svg>`;
 const DIRS=['північ','північний схід','схід','південний схід','південь','південний захід','захід','північний захід'];
 const DIRS_S=['пн','пн-сх','сх','пд-сх','пд','пд-зх','зх','пн-зх'];
@@ -1123,14 +1146,16 @@ function drawPred(){
 const TR={};
 setTimeout(()=>map.on('zoomend',()=>{if(Object.values(TR).length)drawMap()}),0);
 const sigOf=e=>e.status+'|'+e.count+'|'+(e.toward?e.toward.label+e.toward.lat:'')+'|'+e.pts.map(p=>p.lat.toFixed(5)+','+p.lon.toFixed(5)).join(';')+'|'+(e.doubt||[]).length+'|'+P.unc;
+// Давність допису: до 3 хв — три риски, до 8 хв — дві, далі — одна. Однаково для всіх типів: людина читає «як давно писали», а не частку строку життя
+const DAV=[3*60000,8*60000],davOf=age=>age<=DAV[0]?3:age<=DAV[1]?2:1;
 const shortPl=s=>String(s||'').split(' — ')[0].split(',')[0].replace(/\s*\(або [^)]*\)/,'').trim();   // «Марганец (або Марганець)» → «Марганец»
 function icon(e,last,rot,op,isNew){
  const t=T[e.type]||T.other,ended=e.status==='ended',fresh=!ended&&Date.now()-e.t<180000,hasRot=rot!=null;
- const cls='mk '+(t.k||'')+(!ended?' fly':'')+(isNew?' pop':'')+(fresh?' new':'')+(APPROX.includes(last.acc)?' ap':'')+(ended?' end':'')+(!ended&&Date.now()-e.t>8*60000?' lost':'')+(sel===e.id?' sel':'')+(e._calm?' calm':'')+((g=>g?' dz'+g.lv:'')(dangerOf(e)));
+ const cls='mk '+(t.k||'')+(!ended?' fly':'')+(isNew?' pop':'')+(fresh?' new':'')+(APPROX.includes(last.acc)?' ap':'')+(ended?' end':'')+(sel===e.id?' sel':'')+(e._calm?' calm':'')+((g=>g?' dz'+g.lv:'')(dangerOf(e)));
  const lab=P.labels&&!ended?`<span class="lab">${hm(last.t||e.t)} · ${esc(last.acc==='водосховище'?(/ЛБЗ/.test(last.label)?'від ЛБЗ':'над водою'):shortPl(last.label))}<i class="lage"></i></span>`:ended?(isTransit(e)?'<span class="agep"></span>':''):'<span class="agep"></span>';
- const fo=e._fan&&e._fan.n>1?e._fan:null,fa=fo?2*Math.PI*fo.k/fo.n-Math.PI/2:0,fr=fo?(fo.n>4?26:20):0;
+ const fo=e._fan&&e._fan.n>1?e._fan:null,fa=fo?2*Math.PI*fo.k/fo.n-Math.PI/2:0,fr=fo?(fo.n>4?26:20):0,dv=ended?'':`<span class="dv d${davOf(Date.now()-(last.t||e.t))}"><i></i><i></i><i></i></span>`;
  return L.divIcon({className:'',iconSize:[46,46],iconAnchor:[23-Math.round(fr*Math.cos(fa)),23-Math.round(fr*Math.sin(fa))],
-  html:`<span class="${cls}" style="--c:${t.c};opacity:${op}"><span class="gs"></span><span class="stalk"></span><span class="lift">${e.num&&!ended?'<b class="numb">#'+e.num+'</b>':''}<span class="sq"></span>${ended?'':'<svg class="scan" viewBox="0 0 40 40"><circle cx="20" cy="20" r="18.6" fill="none" stroke="var(--c)" stroke-opacity=".55" stroke-width="1.2" stroke-dasharray="2 5.3"/><path d="M20 1.4a18.6 18.6 0 0 1 13.2 5.5" fill="none" stroke="var(--c)" stroke-width="2" stroke-linecap="round"/></svg>'}${ended?'':'<svg class="rim" viewBox="0 0 46 46"><circle cx="23" cy="23" r="21.5" fill="none" stroke="var(--c)" stroke-opacity=".12" stroke-width="2.5"/><circle class="ra" cx="23" cy="23" r="21.5" fill="none" stroke="var(--c)" stroke-opacity=".6" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="135 136" transform="rotate(-90 23 23)"/></svg>'}${hasRot&&!ended?`<span class="hd" style="transform:rotate(calc(${rot}deg - var(--mb,0deg)))"></span>`:''}<span class="ic" style="transform:rotate(calc(${hasRot?rot:0}deg - ${hasRot?'var(--mb,0deg)':'0deg'}))">${svgT(t)}</span>${e.count>1?(ended?'<b>'+e.count+'</b>':'<b class="swb">×'+e.count+'</b><span class="swm" style="--n:'+Math.min(e.count,6)+'">'+Array.from({length:Math.min(e.count,6)},(_,k)=>'<i style="--k:'+k+'"></i>').join('')+'</span>'):''}</span>${lab}</span>`});
+  html:`<span class="${cls}" style="--c:${t.c};opacity:${op}"><span class="gs"></span><span class="stalk"></span><span class="lift">${e.num&&!ended?'<b class="numb">#'+e.num+'</b>':''}<span class="sq"></span>${ended?'':'<svg class="scan" viewBox="0 0 40 40"><circle cx="20" cy="20" r="18.6" fill="none" stroke="var(--c)" stroke-opacity=".55" stroke-width="1.2" stroke-dasharray="2 5.3"/><path d="M20 1.4a18.6 18.6 0 0 1 13.2 5.5" fill="none" stroke="var(--c)" stroke-width="2" stroke-linecap="round"/></svg>'}${ended?'':'<svg class="rim" viewBox="0 0 46 46"><circle cx="23" cy="23" r="21.5" fill="none" stroke="var(--c)" stroke-opacity=".12" stroke-width="2.5"/><circle class="ra" cx="23" cy="23" r="21.5" fill="none" stroke="var(--c)" stroke-opacity=".6" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="135 136" transform="rotate(-90 23 23)"/></svg>'}${hasRot&&!ended?`<span class="hd" style="transform:rotate(calc(${rot}deg - var(--mb,0deg)))"></span>`:''}<span class="ic" style="transform:rotate(calc(${hasRot?rot:0}deg - ${hasRot?'var(--mb,0deg)':'0deg'}))">${ended?svgT(t):`<svg viewBox="0 0 24 24"><g class="ful">${t.i}</g><g class="kon">${konOf(T[e.type]?e.type:'other','class="k1"','')}</g></svg>`}</span>${e.count>1?(ended?'<b>'+e.count+'</b>':'<b class="swb">×'+e.count+'</b><span class="swm" style="--n:'+Math.min(e.count,6)+'">'+Array.from({length:Math.min(e.count,6)},(_,k)=>'<i style="--k:'+k+'"></i>').join('')+'</span>'):''}</span>${dv}${lab}</span>`});
 }
 function ripple(ll,c){if(reduce||fxCap(6))return;const r=L.marker(ll,{icon:L.divIcon({className:'',html:`<div class="rip" style="--c:${c}"></div>`,iconSize:[26,26],iconAnchor:[13,13]}),interactive:false}).addTo(layer);setTimeout(()=>layer.removeLayer(r),2100)}
 // Плавні завороти: крива Катмулла–Рома через точки маршруту (по 10 проміжних на відрізок)
@@ -1337,7 +1362,7 @@ function drawMap(force){
   setGhost(e);
   let o=TR[e.id],isNew=false;
   if(!o){o=TR[e.id]={id:e.id,grp:L.layerGroup().addTo(layer),sig:''};isNew=!!listSeen}
-  const s=sigOf(e)+'|'+e._fan.k+'/'+e._fan.n+'|'+(e._lane?e._lane.k+'/'+e._lane.n:'')+'|'+(sel?1:0)+'|'+(now-e.t>180000)+'|'+Math.round((now-e.t)/lim*6)+'|'+(sel===e.id)+'|'+P.labels+'|'+(e._calm?1:0);
+  const s=sigOf(e)+'|'+e._fan.k+'/'+e._fan.n+'|'+(e._lane?e._lane.k+'/'+e._lane.n:'')+'|'+(sel?1:0)+'|'+(now-e.t>180000)+'|'+davOf(now-(e.pts[e.pts.length-1].t||e.t))+'|'+Math.round((now-e.t)/lim*6)+'|'+(sel===e.id)+'|'+P.labels+'|'+(e._calm?1:0);
   if(force||o.sig!==s){drawTrack(o,e,isNew);o.sig=s}
   setEst(e);
  }
@@ -1403,7 +1428,7 @@ const FIRM=['точка','вулиця',"об'єкт",'село','район','�
 // 1) підліт: канал пише «підліт до X» — значок плавно летить до X від того місця, де був (або від попередньої точки чи з боку ЛБЗ),
 //    з типовою швидкістю цього типу; нове повідомлення не стрибає значком, а змінює курс;
 // 2) супровід за інерцією: після X — далі тим самим курсом, підправленим туди, куди такі цілі зазвичай летять звідси (навчання сервера),
-//    з обмеженням відстані; така позиція — орієнтовна (значок напівпрозорий, із пунктиром).
+//    з обмеженням відстані; така позиція — орієнтовна (значок порожній, лише контур).
 let APPLN=0;   // скільки разів сервер уже дав цілі: 0 — сторінку щойно відкрили
 const TRK=new Map();   // id -> де значок був востаннє: продовжуємо з цього місця, коли приходить нове повідомлення
 // FPV: канали попереджують про підліт, коли ціль за 1,5–3 км до точки — удень видно далі (~2,6 км), уночі ближче (~1,8 км)
@@ -1521,8 +1546,9 @@ function estLoop(t){if(!EST.size||document.hidden){estOn=false;return}
   if(el){if(el.classList.contains('coast')!==!!m.coast)el.classList.toggle('coast',!!m.coast)
    if(g.src==='transit'){const gone=m.disp>=g.cmax-.01;if(el.classList.contains('tgone')!==gone)el.classList.toggle('tgone',gone);if(el.classList.contains('tghost')!==!!g.ended)el.classList.toggle('tghost',!!g.ended)}   // на межі міста зникає; після відбою — напівпрозорий
    if(m.coast){if(!g._lb||!g._lb.isConnected)g._lb=el.querySelector('.lab,.agep');const pk=g.src==='transit'?(g.ended?'Орієнтовно · на '+g.tr+' · загрозу знято':'Транзит на '+g.tr+' · за каналом'):m.loit&&!(g.path&&m.disp<g.cmax-.01)?'Орієнтовно · кружляє':g.src==='hrom'?'Орієнтовно · у бік '+g.hn:g.approx&&g.tp?'Орієнтовно · далі: '+g.tp:!g.src||g.approx?'Орієнтовно':'Попередній курс'+(g.src==='toward'?' · за каналом':g.src==='admin'?' · вказано вручну':g.conf!=null?' · '+Math.round(g.conf*100)+'%':'');if(g._lb&&g._lb.dataset.pk!==pk)g._lb.dataset.pk=pk}   // відсоток — у скількох таких прогнозах напрямок справджувався
-   if(g._el!==el){g._el=el;g._co=undefined;g._a=el.querySelector('.agep,.lage');g._ra=el.querySelector('.rim .ra');g._rv=''}   // елементи шукаємо раз, а не 20 разів на секунду
+   if(g._el!==el){g._el=el;g._co=undefined;g._a=el.querySelector('.agep,.lage');g._ra=el.querySelector('.rim .ra');g._rv='';g._dv=el.querySelector('.dv')}   // елементи шукаємо раз, а не 20 разів на секунду
    const a=g._a;if(a){const tx=(a.classList.contains('lage')?' · ':'')+(age<8?'щойно':Math.floor(age/60)+':'+String(Math.floor(age%60)).padStart(2,'0')+' тому');if(a.textContent!==tx)a.textContent=tx}
+   if(g._dv){const c='dv d'+davOf(now-g.t0);if(g._dv.className!==c)g._dv.className=c}
    const ra=g._ra;if(ra&&g.exp>g.t0){const f=Math.max(0,Math.min(1,(g.exp-now)/(g.exp-g.t0))),C=135.1,v=(C*f).toFixed(1)+' 136';if(v!==g._rv){g._rv=v;ra.setAttribute('stroke-dasharray',v)}}}
   const wL=estPos(g,now).d,W=Math.max(.1,wL*(.14+.26*Math.min(1,(now-g.t0)/EST_MS)));
   if(g.ps===false&&m.passed)ripple([g.P.lat,g.P.lon],g.c);   // минула назване місце
@@ -1802,13 +1828,13 @@ function openDetail(id,refresh){
  // попередній курс від нейромережі сервера (шахеди й FPV)
  if(!ended&&e.course&&e.course.src==='admin')pbox=`<div class="sec">Попередній курс · вказано вручну</div><div class="note" style="padding:4px 6px">Курс${e.course.toward?' на '+esc(e.course.toward):' на '+dirOf(e.course.brg)} поставив адміністратор карти.</div>`+pbox;
  else if(!ended&&!e.nopos&&(e.type==='drone'||e.type==='fpv')){const c=e.course;
-  if(c&&c.src==='toward'){pbox=`<div class="sec">Попередній курс · за каналом</div><div class="note" style="padding:4px 6px">Канал написав напрямок: ${esc(c.toward||'')}. Значок рухається туди напівпрозорим, доки канал не назве нове місце.</div>`+pbox}
-  else if(c&&c.approx&&c.path&&c.path.length>1){pbox=`<div class="sec">Орієнтовний курс</div><div class="note" style="padding:4px 6px">${c.src==='wave'?`Куди щойно полетіли ${c.wave} ${plural(c.wave,'ціль','цілі','цілей')} цього типу поруч: на ${dirOf(c.brg)}.`:c.src==='kin'?`За двома останніми точками: далі на ${dirOf(c.brg)}.`:`Нейромережа: найімовірніше на ${dirOf(c.brg)}.`} Поки не можна певно сказати, що такі прогнози справджуються хоча б у 80% випадків, тому без відсотка. Значок рухається цим напрямком напівпрозорим з підписом «Орієнтовно», доки канал не назве нове місце.</div>`+pbox}
+  if(c&&c.src==='toward'){pbox=`<div class="sec">Попередній курс · за каналом</div><div class="note" style="padding:4px 6px">Канал написав напрямок: ${esc(c.toward||'')}. Значок рухається туди порожнім, лише контуром, доки канал не назве нове місце.</div>`+pbox}
+  else if(c&&c.approx&&c.path&&c.path.length>1){pbox=`<div class="sec">Орієнтовний курс</div><div class="note" style="padding:4px 6px">${c.src==='wave'?`Куди щойно полетіли ${c.wave} ${plural(c.wave,'ціль','цілі','цілей')} цього типу поруч: на ${dirOf(c.brg)}.`:c.src==='kin'?`За двома останніми точками: далі на ${dirOf(c.brg)}.`:`Нейромережа: найімовірніше на ${dirOf(c.brg)}.`} Поки не можна певно сказати, що такі прогнози справджуються хоча б у 80% випадків, тому без відсотка. Значок рухається цим напрямком порожнім, лише контуром, з підписом «Орієнтовно», доки канал не назве нове місце.</div>`+pbox}
   else if(c&&(c.src==='nn'||c.src==='place')&&c.path&&c.path.length>1){const ll=c.path.map(q=>({lat:q[0],lon:q[1]}));let L0=0;for(let i=1;i<ll.length;i++)L0+=km(ll[i-1],ll[i]);
    pbox=`<div class="sec">Попередній курс · нейромережа</div><div class="predbox"><div class="ph">${compass(c.brg)}<div><b>Курс на ${dirOf(c.brg)}</b><small>такі прогнози справджувались у ${Math.round(c.conf*100)}% випадків · шлях до ${fmtKm(L0)} від точки з каналу${c.v?' · ~'+c.v+' км/год':''}</small></div></div>
     ${(c.next||[]).length?c.next.map((x,k)=>`<div class="cand"><span>${esc(x.lb.replace(/^./,ch=>ch.toUpperCase()))}</span><em class="num">${Math.round((k?x.raw:x.p)*100)}%</em><span class="tr"><i style="width:${Math.round((k?x.raw:x.p)*100)}%"></i></span><small>${fmtKm(x.d)}</small></div>`).join(''):''}
     ${c.alt&&c.src!=='place'?`<div class="cand"><span>Можливо інакше: на ${dirOf(bearing(ll[0],{lat:c.alt.path[1][0],lon:c.alt.path[1][1]}))}</span><em class="num">${Math.round(c.alt.conf*100)}%</em><span class="tr"><i style="width:${Math.round(c.alt.conf*100)}%"></i></span></div>`:''}
-    <div class="note" style="padding:10px 0 0">Мережа вчиться на перельотах, які підтвердили канали${c.wave?`, і враховує, куди щойно полетіли ${c.wave} ${plural(c.wave,'ціль','цілі','цілей')} поруч`:''}. Значок на карті рухається цим курсом напівпрозорим, доки канал не напише нове місце. Це ймовірність, не факт.</div></div>`+pbox}
+    <div class="note" style="padding:10px 0 0">Мережа вчиться на перельотах, які підтвердили канали${c.wave?`, і враховує, куди щойно полетіли ${c.wave} ${plural(c.wave,'ціль','цілі','цілей')} поруч`:''}. Значок на карті рухається цим курсом порожнім, лише контуром, доки канал не напише нове місце. Це ймовірність, не факт.</div></div>`+pbox}
   else pbox=`<div class="sec">Попередній курс</div><div class="note" style="padding:4px 6px">Нейромережа зараз не дає курсу для цієї цілі: замало підтверджених перельотів поруч. Значок рухається біля точки з каналу за останніми точками з підписом «Орієнтовно».</div>`+pbox}
  $('#det').innerHTML=`<div class="hero" style="--c:${t.c}"><span class="badge${ended?'':' live'}">${svgT(t)}</span>
   <div><h3>${nameOf(e)}${e.count>1?' ×'+e.count:''}</h3><p>${e.stale?'Канал давно не оновлював — ймовірно, завершено':ended?'Загрозу завершено'+(ENDW[e.endK]?' · '+ENDW[e.endK]:''):e.pot?'Канал попереджає: обстрілу ще немає, але він може початися':e.nopos?'Канал повідомив без точного місця':(nowT()-e.t)/60000>10?'Оновлень немає '+Math.round((nowT()-e.t)/60000)+' хв, але канал загрозу не зняв — ціль може ще летіти':'Загроза триває'}${e.header&&!/^загроза/i.test(e.header)?' · '+esc(e.header):''}</p></div></div>
@@ -2702,10 +2728,12 @@ function quietText(){const act=visible().filter(e=>e.status!=='ended');if(act.le
  const m=Math.round((Date.now()-last)/60000);return m>=1?`Тихо вже ${m<60?m+' хв':Math.floor(m/60)+' год '+(m%60)+' хв'}${ref?' поруч з вами':''}`:''}
 // --- довідка, що нового, QR, простий режим ---
 function openHelp(){$('#helpB').innerHTML=`<h3>Як читати карту</h3>
- <p><b>Значок</b> — ціль. Номер угорі (#7) — порядковий за добу. Кільце довкола тане до зникнення цілі; під значком — скільки минуло з допису.</p>
+ <p><b>Значок</b> — ціль. Номер угорі (#7) — порядковий за добу. Кільце довкола тане до зникнення цілі.</p>
+ <p><b>Суцільний значок</b> — місце назвав канал. <b>Порожній, лише контур</b> — канал поки мовчить, і місце вгадує карта («Орієнтовно»). Небезпека від цього не менша.</p>
+ <p><b>Три риски під значком</b> — як давно про ціль писав канал: три — до 3 хвилин, дві — до 8, одна — давніше.</p>
  <p><b>«34 онлайн»</b> вгорі — скільки людей зараз дивиться карту. Кілька вкладок в одному браузері рахуються як одна людина, згорнута карта не рахується.</p>
  <p><b>Маршрут</b> — плавна лінія з дописів, яскравіша біля цілі. <b>Пунктир-«перфорація»</b> — приблизна ділянка (до центру села чи громади).</p>
- <p><b>Кільце «летить на …»</b> — канал назвав місце, до якого ціль ще летить: значок плавно підлітає до нього з типовою швидкістю (FPV — 50–60 км/год), враховуючи час у повідомленні. Напівпрозорий значок із пунктиром — орієнтовна позиція між повідомленнями. <b>Світлий слід уперед</b> — де ціль може бути зараз; росте, поки немає нових дописів.</p>
+ <p><b>Кільце «летить на …»</b> — канал назвав місце, до якого ціль ще летить: значок плавно підлітає до нього з типовою швидкістю (FPV — 50–60 км/год), враховуючи час у повідомленні. Далі, поки канал мовчить, значок порожній: його місце вгадує карта. <b>Світлий слід уперед</b> — де ціль може бути зараз; росте, поки немає нових дописів.</p>
  <p><b>Жовте/червоне кільце</b> на значку — ціль іде до вас або ваших місць. <b>Червона зона</b> — артобстріл (лише район, без точних місць).</p>
  <p><b>Офіційні тривоги</b> (вкладка «Шари») — зафарбовані області, райони й громади: <b style="color:#ffd02e">жовте</b> — жовтий рівень повітряної тривоги, <b style="color:#ff3347">червоне</b> — червоний, <b style="color:#ff8a1f">помаранчеве</b> — загроза артобстрілу, <b style="color:#c05cff">фіолетове</b> — вуличні бої, хімічна чи інша загроза. Джерело вказано біля перемикача. Дані доходять до карти із затримкою до хвилини-двох, тож сирена й застосунок «Повітряна тривога» можуть спрацювати раніше.</p>
  <p><b>Укриття громади</b> (вкладка «Шари») — кружечки з адресою: <b style="color:#3ddc84">зелений</b> — готове, <b style="color:#ffd166">жовтий</b> — обмежено готове, <b style="color:#7cc4ff">блакитний</b> — стан невідомий, <b style="color:#8d96a8">сірий</b> — не готове, туди не йдіть. Кнопка «Укриття поруч» показує найближчі й «не готових» не пропонує.</p>
