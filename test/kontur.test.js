@@ -25,7 +25,7 @@ test('давність рахується від допису з місцем, �
   const c = site(), e = ev('fpv', 1); e.pts[0].t = NOW - 9 * MIN; assert.ok(c.icon(e, e.pts[0], null, 1, false).html.includes('dv d1'));
   assert.match(H, /davOf\(now-g\.t0\)/, 'і оновлюється сама, без нового допису');
 });
-test('суцільний і порожній значок має кожен тип: той самий силует, без кола', () => {
+test('суцільний і порожній значок має кожен тип: той самий силует', () => {
   const c = site(), n = x => (x.match(/<(path|circle|text)/g) || []).length;
   for (const k of Object.keys(c.T)) {
     const [d1, f1] = c.silOf(k, 'f', '#abcdef').split('</g>'), o = c.silOf(k, 'o', '#abcdef').split('</g>');
@@ -35,7 +35,7 @@ test('суцільний і порожній значок має кожен ти
     for (const t of ['g', 'text']) assert.strictEqual((c.silOf(k, 'o', '#a').match(new RegExp('<' + t + '\\b', 'g')) || []).length, (c.silOf(k, 'o', '#a').match(new RegExp('</' + t + '>', 'g')) || []).length, k);
   }
   assert.match(c.silOf('uav', 'o', '#abcdef'), /<text[^>]*fill="#abcdef"/, 'знак питання видно і в порожньому');
-  const e = ev('fpv', 1), h = c.icon(e, e.pts[0], null, 1, false).html; assert.match(h, /class="ful">.*class="kon"/); assert.ok(!/class="(scan|rim)"/.test(h), 'кіл довкола немає');
+  const e = ev('fpv', 1), h = c.icon(e, e.pts[0], null, 1, false).html; assert.match(h, /class="ful">.*class="kon"/); assert.ok(!/class="(scan|rim)"/.test(h), 'ні обертових, ні «танучих» кілець: давність показують риски');
   e.status = 'ended'; assert.ok(!c.icon(e, e.pts[0], null, 1, false).html.includes('class="kon"'));
 });
 test('ніс дивиться туди, куди значок летить зараз; без руху — від попереднього місця', () => {
@@ -52,9 +52,10 @@ test('здогад: не напівпрозорий, а порожній; кіл
   for (const [s, b] of of(s => /\.coast/.test(s))) { assert.ok(!/(^|;)\s*opacity:/.test(b), 'здогад не слабшає: ' + s); assert.ok(!/drop-shadow/.test(b), 'без важких фільтрів: ' + s); }
   assert.ok(!rules.some(([s]) => /\.mk\.lost/.test(s)));
   const at = q => rules.findIndex(([s]) => s.split(',').some(x => x.trim() === q)), bare = at('.mk .sq');
-  const last = rules.map(([s]) => s).lastIndexOf('.mk .sq,.mk.ap .sq'); assert.ok(last > bare); assert.ok(/background:none!important/.test(rules[last][1]) && /box-shadow:none!important/.test(rules[last][1]), 'без кола');
-  for (const [lv, col] of [[1, '#ffb020'], [2, '#ff3d5a']]) { const i = at(`.mk.dz${lv}:not(.end) .sq`); assert.ok(i > last, 'кільце небезпеки сильніше'); assert.ok(rules[i][1].includes(col) && rules[i][1].includes('box-shadow')); }
-  assert.ok(!of(s => /\.coast/.test(s) && /\.(sq|ic)\b/.test(s)).length, 'здогад відрізняється лише контуром: розмір і кільце небезпеки ті самі');
+  const last = rules.map(([s]) => s).lastIndexOf('.mk .sq,.mk.ap .sq'); assert.ok(last > bare); assert.ok(/background:color-mix\(in srgb,var\(--c\) 20%/.test(rules[last][1]) && /--rg:0 0 0 2\.3px var\(--c\)/.test(rules[last][1]) && /box-shadow:var\(--rg\)/.test(rules[last][1]), 'коло кольору типу');
+  const co = at('.lgl-mk.coast .mk:not(.end) .sq'); assert.ok(co > last && /--rg:0 0 0 1\.6px var\(--c\)/.test(rules[co][1]) && !/inset|width|scale/.test(rules[co][1]), 'у здогаду коло того самого розміру, лише тонше');
+  for (const [lv, col] of [[1, '#ffb020'], [2, '#ff3d5a']]) { const i = at(`.mk.dz${lv}:not(.end) .sq`); assert.ok(i > last, 'кільце небезпеки сильніше'); assert.ok(rules[i][1].includes(col) && /box-shadow:var\(--rg\),/.test(rules[i][1]) && i > co); }
+  assert.ok(!of(s => /\.coast/.test(s) && /\.ic\b/.test(s)).length, 'силует здогаду того самого розміру');
   const dv = of(s => /\.dv\b/.test(s)).map(r => r[1]).join(';'); assert.ok(dv.includes('#fff') && !/green|#3ddc84|#2ee|var\(--c\)/.test(dv), 'давність без зеленого');
 });
 
