@@ -49,15 +49,15 @@ test('назви: коди HTML і теги прибрано; без назви 
 });
 
 // ---------- сторінка ----------
-function page({ tiles = {}, zoom = 13, wm = true, cfg = {}, code = 200, at = [34.39, 47.562] } = {}) {
+function page({ tiles = {}, zoom = 13, wm = true, cfg = { wm: true }, code = 200, at = [34.39, 47.562], home = false } = {}) {
   const a = HTML.indexOf('let WMO=[]'), b = HTML.indexOf('// --- міні-радар ---'); assert.ok(a > 0 && b > a); const kmL = HTML.match(/const R=Math\.PI\/180,km=[^\n]+\n/)[0];
   const els = {}, el = id => els[id] = els[id] || { innerHTML: '', textContent: '', cl: new Set(), get classList() { const c = this.cl; return { add: x => c.add(x), remove: x => c.delete(x), contains: x => c.has(x) }; } };
   const layers = [{ id: 'base', type: 'symbol' }, { id: 'ukrC', type: 'circle' }, { id: 'lgl1', type: 'line' }], sources = {}, asked = [], on = {}, st = { zoom, at };
   const m = { getStyle: () => ({ layers }), getSource: i => sources[i], addSource: (i, s) => sources[i] = { data: s.data, attribution: s.attribution, setData(d) { this.data = d; } }, getLayer: i => layers.find(l => l.id === i), addLayer: (l, before) => { const i = layers.findIndex(x => x.id === before); layers.splice(i < 0 ? layers.length : i, 0, l); },
     getZoom: () => st.zoom, getCenter: () => ({ lng: st.at[0], lat: st.at[1] }), getBounds: () => { const w = 360 / 2 ** st.zoom * .4, h = w * 1.2, [x, y] = st.at; return { getWest: () => x - w, getEast: () => x + w, getNorth: () => y + h, getSouth: () => y - h }; } };
-  const ctx = { P: { wm, tv: false }, cfg, console, setTimeout: (f, t) => t >= 5000 ? 1e9 : setTimeout(f, Math.min(t, 5)), clearTimeout, window: {}, document: { hidden: false, addEventListener() { } }, TO: () => undefined, esc: s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'), $: el, ML_: () => m, msgT: t => { ctx.said = t; },
+  const ctx = { P: { wm, tv: false }, cfg, standalone: () => home, console, setTimeout: (f, t) => t >= 5000 ? 1e9 : setTimeout(f, Math.min(t, 5)), clearTimeout, window: {}, document: { hidden: false, addEventListener() { } }, TO: () => undefined, esc: s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'), $: el, ML_: () => m, msgT: t => { ctx.said = t; },
     map: { on: (e, f) => { on[e] = f; }, getZoom: () => st.zoom + 1, getCenter: () => ({ lat: st.at[1], lng: st.at[0] }) }, fetch: async u => { asked.push(u); const k = u.replace('api/vikimapiia/', ''); return { status: tiles[k] === undefined && code === 200 ? 204 : code, json: async () => code === 200 ? tiles[k] : { why: 'limit', s: 60 } }; } };
-  vm.createContext(ctx); vm.runInContext(kmL + HTML.slice(a, b) + ';globalThis.X={wmSync,wmOn,wmHit,openWm,wmCells,omUrl,wmUI,all:()=>WMO}', ctx);
+  vm.createContext(ctx); vm.runInContext(kmL + HTML.slice(a, b) + ';globalThis.X={wmSync,wmOn,wmHit,openWm,wmCells,omUrl,wmUI,wmNo,ext,all:()=>WMO}', ctx);
   return { ctx, X: ctx.X, els, layers, sources, asked, on, st, wait: () => new Promise(r => setTimeout(r, 40)), html: () => els['#shB'].innerHTML };
 }
 const TILE = z => { const l = [obj(1, 'Старе місто', 34.39, 47.562, .004), obj(2, 'Школа <b>№9</b>', 34.3895, 47.5625, .0004), obj(3, 'Мікрорайон', 34.395, 47.558, .002)]; return { [z + '/' + V.xOf(34.39, z) + '/' + V.yOf(47.562, z)]: { o: l.map(o => V.pack(o, z)) } }; };
@@ -76,7 +76,15 @@ test('далеко — просимо наблизити; нахилена ка�
   const far = page({ zoom: 9, tiles: TILE(11) }); far.X.wmOn(); await far.wait(); assert.strictEqual(far.asked.length, 0); assert.match(far.ctx.said, /Наблизьте/); assert.match(far.els['#wmH'].textContent, /наблизьте/);
   const w = page({ zoom: 10.4, tiles: {} }); w.X.wmSync(); assert.ok(w.X.wmCells().length <= 24); await w.wait();
   const l = page({ code: 503 }); l.X.wmSync(); await l.wait(); assert.match(l.els['#wmH'].textContent, /зачекайте/); const n = l.asked.length; l.X.wmSync(1); await l.wait(); assert.strictEqual(l.asked.length, n, 'до паузи не повторюємо');
-  const k = page({ cfg: { wm: false } }); k.X.wmOn(); await k.wait(); assert.strictEqual(k.asked.length, 0); assert.match(k.els['#wmH'].textContent, /ще не підключено/);
+  const k = page({ cfg: { wm: false } }); k.X.wmOn(); await k.wait(); assert.strictEqual(k.asked.length, 0); assert.strictEqual(k.X.wmCells().length, 0);
+});
+test('Вікімапію відкладено: без ключа про неї ніде ні слова, навіть якщо людина колись увімкнула шар', async () => {
+  for (const cfg of [{}, { wm: false }]) { const p = page({ cfg, tiles: TILE(13) }); assert.ok(p.X.wmNo()); p.X.wmSync(); p.X.wmOn(); await p.wait(); assert.deepStrictEqual([p.asked.length, p.ctx.said, p.X.wmHit({ lat: 47.5625, lng: 34.3895 })], [0, undefined, null]); }
+  assert.ok(!page().X.wmNo()); assert.match(HTML, /\$\{wmNo\(\)\?'':tg\('wm','Вікімапія'/); assert.match(HTML, /\$\{wmNo\(\)\?'':'<b>Вікімапія<\/b>/); assert.doesNotMatch(HTML, /<li>[^<]*Вікімапі/);
+});
+test('чужі сайти: з початкового екрана — вікном поверх карти (без target), у браузері — новою вкладкою', () => {
+  const h = page({ home: true }), b = page(); assert.strictEqual(h.X.ext(), ' rel="noopener"'); assert.strictEqual(b.X.ext(), ' target="_blank" rel="noopener"');
+  h.X.openWm({ id: 2, n: 'Школа' }); assert.doesNotMatch(h.html(), /target=/); b.X.openWm({ id: 2, n: 'Школа' }); assert.match(b.html(), /target="_blank"/);
 });
 test('наближення змінилось: поки новий рівень вантажиться, попередні назви не зникають', async () => {
   const p = page({ tiles: { ...TILE(13), ...TILE(15) } }); p.X.wmSync(); await p.wait(); p.st.zoom = 15; p.X.wmSync(); assert.strictEqual(p.X.all().length, 3); await p.wait(); assert.strictEqual(p.X.all().length, 3); assert.ok(p.asked.some(u => /\/15\//.test(u)));
@@ -84,7 +92,7 @@ test('наближення змінилось: поки новий рівень 
 test('старі карти: посилання веде на те саме місце — Нікополь, Марганець, Покров, а між ними Великий Луг', () => {
   const u = (lon, lat, zoom = 13) => page({ at: [lon, lat], zoom }).X.omUrl(); assert.strictEqual(u(34.39, 47.57), 'https://oldmaps.com.ua/nikopol/?leftmap=1853&rightmap=google#14/47.5700/34.3900');
   assert.match(u(34.62, 47.65), /\/marganets\/\?leftmap=1853/); assert.match(u(34.1, 47.66), /\/pokrov\/\?leftmap=1507722/); assert.match(u(34.3, 47.45), /\/greatlug\/\?leftmap=91943/); assert.match(u(34.39, 47.57, 6), /#12\//); assert.match(u(34.39, 47.57, 19), /#16\//);
-  assert.match(HTML, /id="omA"[^>]*target="_blank" rel="noopener"/); assert.doesNotMatch(HTML, /oldmaps[^"'`]*\{z\}/i, 'плиток OldMaps у карті немає');
+  assert.match(HTML, /id="omA" href="\$\{esc\(omUrl\(\)\)\}"\$\{ext\(\)\}>/); assert.doesNotMatch(HTML, /<iframe[^>]*oldmaps/i, 'сайт забороняє показ у чужій сторінці'); assert.doesNotMatch(HTML, /oldmaps[^"'`]*\{z\}/i, 'плиток OldMaps у карті немає');
 });
 test('перемикач запам’ятовується, шар є в усіх правилах підкладки', () => {
   assert.match(HTML, /wm:ls\.get\('wm',false\)/); assert.match(HTML, /const save=[^\n]*'wm'/); assert.match(HTML, /if\(k==='wm'\)wmOn\(\)/); assert.strictEqual((HTML.match(/\^\(lgl\|wm\|ukr\)/g) || []).length, 2);
