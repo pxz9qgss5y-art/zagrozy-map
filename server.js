@@ -1553,26 +1553,24 @@ CACHE_MERGE[DSFILE] = c => { if (c && typeof c === 'object') for (const [k, v] o
 // Журнал, записаний до виправлення, містить ту саму ціль під десятками ключів — зливаємо записи зі спільною точкою (те саме місце в ту саму хвилину)
 // чи могла ціль долетіти з a до b за цей час (з запасом: хвилинна точність часу в каналах)
 const plausible = (a, b, type) => { const v = { missile: 1500, kab: 900 }[type] || 260; return km(a, b) <= 3 + v * Math.max(0, (b.t - a.t) + 120000) / 3600e3; };
-// Розрізати запис журналу там, де маршрут «стрибає» туди-назад (наслідок злиття двох різних цілей): різкий розворот >150° з плечима ≥12 км або неможлива швидкість
-function logSplit() {
-  let n = 0;
-  for (const [k, e] of Object.entries(EVLOG)) {
-    if (!e || !e.pts || e.pts.length < 3) continue;
-    const ps = e.pts.slice().sort((a, b) => a.t - b.t), parts = [[ps[0]]];
-    for (let i = 1; i < ps.length; i++) {
-      const cur = parts[parts.length - 1], a = cur[cur.length - 2], b = cur[cur.length - 1], c = ps[i];
-      let cut = !plausible(b, c, e.type);
-      if (!cut && a && km(a, b) >= 12 && km(b, c) >= 12) { const br = (p, q) => Math.atan2(q.lon - p.lon, q.lat - p.lat); let d = Math.abs(br(a, b) - br(b, c)) * 180 / Math.PI; if (d > 180) d = 360 - d; cut = d > 150; }
-      if (cut) parts.push([c]); else cur.push(c);
-    }
-    if (parts.length < 2) continue;
-    parts.forEach((pp, i) => { const key = i ? k + '~' + i : k; EVLOG[key] = { ...e, id: key, pts: pp, t: pp[pp.length - 1].t, t0: pp[0].t, mem: i ? [] : e.mem, num: i ? null : e.num }; });
-    n += parts.length - 1;
+// Уривки маршрутів. До 27.12 після кожного перезапуску журнал «ремонтувався»: запис різали там, де маршрут стрибає (наслідок злиття двох
+// цілей у старих версіях). Відколи ціль — це нитка дописів каналу, різало вже справжні цілі: канал пише місця одного шахеда з точністю до хвилини,
+// тож між сусідніми рядками буває 12–19 км. У повторі за 72 год з'являлися «цілі» без номера (27.12: шахеди №76 і №77), а в завершених
+// відрізаний хвіст так і лишався окремо. Тепер нічого не ріжемо, а вже збережені уривки («ключ~1», «ключ~2») повертаємо у свою ціль, без втрати точок
+function logStitch() {
+  let n = 0; const key = p => p.label + '|' + Math.round(p.t / 60000);
+  for (const [k, f] of Object.entries(EVLOG)) {
+    const m = /^(.+)~\d+$/.exec(k), a = m && EVLOG[m[1]]; if (!a || !a.pts || !f || !f.pts || (PR && PR.hiddenRec(f))) continue;
+    const seen = new Set(a.pts.map(key));
+    a.pts = a.pts.concat(f.pts.filter(p => !seen.has(key(p)))).sort((x, y) => x.t - y.t).slice(-300);
+    a.t = Math.max(a.t, f.t); a.t0 = Math.min(a.t0 || a.pts[0].t, a.pts[0].t); a.srcs = [...new Set([...(a.srcs || []), ...(f.srcs || [])])];
+    delete EVLOG[k]; n++;
   }
-  if (n) { log('журнал: розділено ' + n + ' хибно злитих маршрутів'); rDirty = true; }
+  if (n) { log('журнал: повернуто в маршрути ' + n + ' уривків'); rDirty = true; }
   return n;
 }
 function logDedupe() {
+  logStitch();
   const es = Object.values(EVLOG).filter(e => e && e.pts && e.pts.length).sort((a, b) => (a.t0 || a.pts[0].t) - (b.t0 || b.pts[0].t));
   const owner = new Map(); let merged = 0;
   for (const e of es) {
@@ -1588,7 +1586,6 @@ function logDedupe() {
   }
   for (const [k, e] of Object.entries(EVLOG)) for (const x of e.mem || [k]) ALIAS.set(x, k);
   if (merged) { log('журнал: злито ' + merged + ' дублікатів цілей'); rDirty = true; }
-  logSplit();
   return merged;
 }
 const isoDay = t => new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(t);
