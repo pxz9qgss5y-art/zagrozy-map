@@ -2,7 +2,7 @@
 
 ###### kadr-r
 
-<img src="200906-r-ruh.svg" width="640">
+<img src="200948-r-ruh.svg" width="640">
 
 .
 
