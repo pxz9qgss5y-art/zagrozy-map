@@ -2,7 +2,7 @@
 
 ###### kadr-d
 
-<img src="184739-d-krupno.svg" width="640">
+<img src="185015-d-krupno.svg" width="640">
 
 .
 
@@ -30,7 +30,7 @@
 
 ###### kadr-a
 
-<img src="184739-a-sait-temna.svg" width="640">
+<img src="185015-a-sait-temna.svg" width="640">
 
 .
 
@@ -58,7 +58,7 @@
 
 ###### kadr-b
 
-<img src="184739-b-sait-suputnyk.svg" width="640">
+<img src="185015-b-sait-suputnyk.svg" width="640">
 
 .
 
@@ -86,7 +86,35 @@
 
 ###### kadr-c
 
-<img src="184739-c-android.svg" width="640">
+<img src="185015-c-android.svg" width="640">
+
+.
+
+.
+
+.
+
+.
+
+.
+
+.
+
+.
+
+.
+
+.
+
+.
+
+.
+
+.
+
+###### kadr-e
+
+<img src="185015-e-nebezpeka.svg" width="640">
 
 .
 
