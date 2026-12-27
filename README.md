@@ -2,7 +2,7 @@
 
 ###### kadr-k
 
-<img src="203239-k-kola.svg" width="640">
+<img src="203355-k-kola.svg" width="640">
 
 .
 
