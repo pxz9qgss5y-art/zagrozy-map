@@ -1380,7 +1380,7 @@ function apprOf(ty,t){if(ty==='fpv'||ty==='mavic'){const a=sunAlt(t);return a>3?
 const APPR={fpv:2.2,mavic:2.2,molniya:2,lancet:2,drone:3,orlan:2.5,zala:2.5,supercam:2.5,uav:2,recon:2,other:1.5};   // звідки починати підліт, км
 const COAST={fpv:1,mavic:.8,molniya:.8,lancet:.8,drone:4,orlan:2.5,zala:2.5,supercam:2.5,uav:2,recon:1.5,other:1};    // супровід за інерцією, км
 const LOIT={fpv:.25,mavic:.15,molniya:.5,lancet:.5,drone:3,orlan:1,zala:1,supercam:1,uav:.8,recon:.8,other:.5};   // коло «барражування», км
-const VTOP={fpv:120,drone:300};   // найбільша швидкість підльоту до нового місця, км/год (FPV до 100–120 — зі слів власника карти)
+const VTOP={fpv:120,drone:300},CATCH={fpv:20e3,mavic:20e3,other:45e3,drone:60e3};   // найдовше наздоганяє нове місце з каналу, мс   // найбільша швидкість підльоту до нового місця, км/год (FPV до 100–120 — зі слів власника карти)
 const LEGMAX={fpv:110e3,mavic:120e3,drone:150e3,other:130e3};
 const VCO={drone:180};   // після останньої точки з каналу шахед летить не швидше 180 км/год (між точками значок встигає за часом дописів)
 function frontNear(p){let b=null;try{for(const l of (FRONTD&&FRONTD.lines)||[])for(let i=1;i<l.length;i++){const a={lat:l[i-1][0],lon:l[i-1][1]},c={lat:l[i][0],lon:l[i][1]};
@@ -1399,14 +1399,14 @@ function motOf(e){if(REPLAY||!P.est||!e||(e.scatter&&e.type==='arty')||e.nopos||
  if(e.exp&&now>e.exp)return null;   // ціль у русі весь час, поки загроза активна   // ціль у русі, поки загроза актуальна
  const ty=e.type,P_={lat:last.lat+of.la,lon:last.lon+of.lo},pr=predict(e),c=PRED[ty]||PRED.other,v=ty==='fpv'&&e.tv&&e.tv.v?Math.max(15,Math.min(120,e.tv.v)):Math.max(c.min,Math.min(c.max,speedOf(e)||(e.course&&e.course.v)||(pr?pr.v:c.typ)));   // FPV: швидкість саме цієї цілі від мережі часу   // FPV — 50–60 км/год; без швидкості з точок — типова за підтвердженими перельотами (з сервера)
  const k=TRK.get(e.id);let S=null,ts=last.t,live=false;
- if(k&&k.t0===last.t&&k.S!==undefined){S=k.S;ts=k.ts;live=k.live}                      // те саме повідомлення — лишаємо як було
+ if(k&&k.t0===last.t&&k.S!==undefined){S=k.S;ts=k.ts;live=k.live;var fromLbz=!!k.lbz}                      // те саме повідомлення — лишаємо як було
  else if(k&&k.D&&now-k.at<EST_MS+120000){S=k.D;ts=now;live=true}                     // нове повідомлення — летимо від того місця, де значок зараз
  else if(!e.scatter){let prev=null;for(let i=n-2;i>=0;i--){const q=e.pts[i];if(km(q,last)>.05){prev={lat:q.lat+of.la,lon:q.lon+of.lo};break}}
   if(prev){const d=km(prev,P_);S=dest(P_,bearing(P_,prev),Math.min(d,apprOf(ty,last.t)))}
   else{const f=frontNear(P_);if(f&&f.d>.3&&f.d<25)S=dest(P_,bearing(P_,f),Math.min(f.d*.8,apprOf(ty,last.t)))
    // нова FPV, канал одразу назвав місце: вона летить туди від ЛБЗ рівно, як і до кожного наступного місця (раніше пролітала весь шлях за 4 с).
    // Сторінку щойно відкрили — ціль уже в дорозі, тож значок одразу біля місця
-   if(!k&&APPLN&&f&&f.d>.3&&f.d<15&&(ty==='fpv'||ty==='mavic')&&now-last.t<5*60000&&!reduce){S={lat:f.lat,lon:f.lon};ts=now;live=true}}}
+   if(!k&&APPLN&&f&&f.d>.3&&f.d<15&&(ty==='fpv'||ty==='mavic')&&now-last.t<5*60000&&!reduce){S={lat:f.lat,lon:f.lon};ts=now;live=true;var fromLbz=true}}}
  if(S&&km(S,P_)<.05)S=null;
  const d=S?km(S,P_):0,legB=S?bearing(S,P_):null,lm=LEGMAX[ty]||LEGMAX.other;
  // канал пише із затримкою: час у рядку («🔺 20:53 НЗФ») — коли ціль була на підльоті, а повідомлення приходить пізніше.
@@ -1415,7 +1415,9 @@ function motOf(e){if(REPLAY||!P.est||!e||(e.scatter&&e.type==='arty')||e.nopos||
  let legMs=S?Math.min(lm,d/v*3600e3):0;
  // нове місце, коли значок уже в дорозі: летить від того місця, де він є, не швидше за найбільшу швидкість (FPV — 120 км/год), але не довше lm.
  // Рахуємо від миті, коли прийшов допис (ts), а не від «зараз»: інакше з кожним перемальовуванням шлях коротшав, і значок стрибав на місце (25.12)
- if(live)legMs=Math.max(6000,Math.min(lm,Math.max(arr-ts,d/(VTOP[ty]||c.max||120)*3600e3)));
+ // 27.12, власник: «FPV занадто далеко відлітають, не правдоподібно». Канал назвав нове місце — дрон уже там (дописи йдуть із запізненням),
+ // тож значок наздоганяє його рівно, але не довше CATCH (FPV — 20 с), а не до 110 с на 120 км/год: інакше він хвилинами летів кілометри позаду
+ if(live)legMs=Math.max(6000,Math.min(typeof fromLbz!=='undefined'&&fromLbz?lm:(CATCH[ty]||CATCH.other),lm,Math.max(arr-ts,d/(VTOP[ty]||c.max||120)*3600e3)));   // виліт нової FPV від ЛБЗ — як і був, рівно
  // куди далі: курс підліту, підправлений в бік найімовірнішого наступного місця (з прогнозу й навчання на минулих маршрутах)
  let ch=legB;const top=pr&&pr.cands&&pr.cands[0];
  if(top&&top.p>=35){const b2=bearing(P_,top),w=Math.min(.7,top.p/100);if(ch==null)ch=b2;else if(angd(ch,b2)<80){const x=Math.sin(ch*R)*(1-w)+Math.sin(b2*R)*w,y=Math.cos(ch*R)*(1-w)+Math.cos(b2*R)*w;ch=(Math.atan2(x,y)/R+360)%360}}
@@ -1439,7 +1441,7 @@ function motOf(e){if(REPLAY||!P.est||!e||(e.scatter&&e.type==='arty')||e.nopos||
  let alt=null;if(edge){path=edge;ch=bearing(P_,llp(path[1]));cmax=lenLL(path)}
  if(nn){path=[[P_.lat,P_.lon]].concat(nn.path.slice(1).map(q=>[q[0]+of.la,q[1]+of.lo]));ch=bearing(P_,llp(path[1]));cmax=lenLL(path);
   if(nn.alt&&Array.isArray(nn.alt.path)&&nn.alt.path.length>1)alt={path:[[P_.lat,P_.lon]].concat(nn.alt.path.slice(1).map(q=>[q[0]+of.la,q[1]+of.lo])),conf:nn.alt.conf}}   // друга можлива траєкторія
- TRK.set(e.id,Object.assign(k||{},{t0:last.t,S,ts,live}));
+ TRK.set(e.id,Object.assign(k||{},{t0:last.t,S,ts,live,lbz:typeof fromLbz!=='undefined'&&!!fromLbz}));
  return{ty,S,P:P_,ts,legMs,arr:ts+legMs,legB,ch,cmax,A:S?d:0,head:ch,v:VCO[ty]?Math.min(v,VCO[ty]):v,t0:last.t,moving:ch!=null,lab:shortPl(last.label),pr,exp:e.exp||0,loit:LOIT[ty]??LOIT.other,path,alt,conf:nn&&!nn.approx?nn.conf:null,src:edge?'hrom':nn?nn.src:null,hn:edge?genPl(snm):null,approx:!!(nn&&nn.approx)}}
 // де ціль «насправді» в момент t: до прибуття — у названій точці, після — за інерцією (час — від прибуття за часом каналу)
 function motQ(g,t){const tc=Math.max(0,t-(g.S?g.arr:g.ts))/3600e3;let p=g.P,s=0,b=g.ch,te=0,lo=false;   // te — коли скінчився прямий відрізок, год
@@ -1474,8 +1476,8 @@ let estRb=false,unclT=0;const PAGE0=Date.now();
 function glide(k,p,g,now){const q=k.D,dt=q?now-k.at:1e9;if(k.dv&&now>=k.dv.t1)k.dv=null;
  const sh=x=>{const f=k.dv?(k.dv.t1-now)/(k.dv.t1-k.dv.t0):0;return f>0?{...x,lat:x.lat+k.dv.la*f,lon:x.lon+k.dv.lo*f}:x};
  if(!q||dt>EST_MS||reduce||now-PAGE0<8000){k.dv=null;return p}   // сторінку щойно відкрили: межі громад і ЛБЗ ще вантажаться — значок одразу на своє місце
- const s=sh(p),top=VTOP[g.ty]||120,late=dt>3000;if(km(q,s)<=.03+(late?0:Math.max(g.v||0,top)*2*dt/3600e3))return s;
- const d=km(q,p);k.dv={la:q.lat-p.lat,lo:q.lon-p.lon,t0:now,t1:now+(late?2500:Math.max(3000,Math.min(60000,d/(top/2)*3600e3)))};return{...p,lat:q.lat,lon:q.lon}}
+ const s=sh(p),top=Math.max(VTOP[g.ty]||120,g.A&&g.legMs?g.A/g.legMs*3600e3:0),late=dt>3000;if(km(q,s)<=.03+(late?0:Math.max(g.v||0,top)*2*dt/3600e3))return s;   // наздоганяння нового місця (до CATCH) — теж не стрибок
+ const d=km(q,p);k.dv={la:q.lat-p.lat,lo:q.lon-p.lon,t0:now,t1:now+(late?2500:Math.max(3000,Math.min(CATCH[g.ty]||CATCH.other,d/(top/2)*3600e3)))};return{...p,lat:q.lat,lon:q.lon}}
 function estLoop(t){if(!EST.size||document.hidden){estOn=false;return}
  if(t-estLast<50){requestAnimationFrame(estLoop);return}estLast=t;const now=Date.now();
  for(const [id,g] of [...EST]){if(g.exp&&now>g.exp){estDrop(id);continue}
