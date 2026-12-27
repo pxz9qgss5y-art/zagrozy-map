@@ -1097,7 +1097,15 @@ function focus(ll,z){z=z||Math.max(map.getZoom(),14);
  const pt=map.project(L.latLng(ll),z).add([0,off]);map.flyTo(map.unproject(pt,z),z,{duration:reduce?0:1.1,easeLinearity:.2})}
 
 // ===================== Прогноз руху =====================
-// Напрямок і швидкість — з останніх точок маршруту (свіжіші важать більше). Конус — розкид напрямку.
+// Напрямок і швидкість — з останніх точок маршруту (свіжіші важать більше). Сектор — куди ціль може полетіти далі.
+// Ширина сектора — з перельотів 2026 року (27.12): FPV ±90° (півколо, слово власника) накриває 75% наступних місць за рік і 80% за
+// останній місяць, раніше 41–44%; шахед ±72° — 80–82%, раніше 50%. Решта типів — за розкидом напрямку, як було: для них замало даних.
+// len — скільки малюємо: шахед далі 20 км від місця за один крок майже не літає (95% ближче 18 км), а за швидкістю вийшло б 50 км.
+const SEKT={fpv:90,drone:72},SLEN={drone:20},VMAX={drone:200};
+// Чи може ціль летіти до місця x (d — км до нього): на цьому тримаються «до вас», червоне кільце і сповіщення (те саме правило на сервері, letytDo).
+// FPV — у півколі сектора або біля одного з трьох здогадів мережі (до 3 км); решта — у секторі. k, q — запас дальності й кута
+function letyt(e,pr,x,d,k,q=1){if(d<=pr.dist*(e.type==='fpv'?1:k)&&angd(bearing(pr.last,x),pr.brg)<=pr.half*(SEKT[e.type]?1:q))return true;
+ return e.type==='fpv'&&!!(e.course&&Array.isArray(e.course.next))&&e.course.next.slice(0,3).some(n=>km(n,x)<=3)}
 // Ймовірні місця — населені пункти й відомі точки в конусі: чим ближче до осі й ближче за відстанню, тим вища ймовірність.
 // мережа часу (сервер, e.tv): хвилини до відстані d за прогнозом саме цієї FPV; «рання» оцінка — насправді не раніше ~у 70%.
 // Показуємо не пізніше, ніж теперішній розрахунок: людям безпечніше думати, що часу менше.
@@ -1110,16 +1118,16 @@ function predict(e){
  if(!segs.length)return null;
  let sx=0,sy=0,sw=0;segs.forEach((s,k)=>{const w=Math.pow(2,k);sx+=Math.sin(s.b*R)*w;sy+=Math.cos(s.b*R)*w;sw+=w});
  const brg=(Math.atan2(sx,sy)/R+360)%360,Rb=Math.min(1,Math.hypot(sx,sy)/sw),spread=Math.sqrt(Math.max(0,-2*Math.log(Rb||1e-6)))/R;
- let half=Math.max(18,Math.min(70,16+spread*.9));if(segs.length===1)half=Math.max(half,34);
+ let half=Math.max(18,Math.min(70,16+spread*.9));if(segs.length===1)half=Math.max(half,34);if(SEKT[e.type])half=SEKT[e.type];
  const vs=segs.map(s=>s.v).filter(v=>v&&v>c.min*.5&&v<c.max*1.6).sort((a,b)=>a-b);
- const v=Math.max(c.min,Math.min(c.max,vs.length?vs[vs.length>>1]:c.typ));
+ const v=Math.max(c.min,Math.min(VMAX[e.type]||c.max,vs.length?vs[vs.length>>1]:c.typ));   // шахед — не швидше 200, як на сервері: між точками каналу «швидкість» буває й 600
  const last=e.pts[e.pts.length-1],age=(Date.now()-last.t)/60000;if(age>c.h*1.6)return null;
  const dist=v*c.h/60;
  const passed=e.pts.slice(0,-1);
  const cands=[];
  const dLa=dist*1.2/111,dLo=dLa/Math.max(.2,Math.cos(last.lat*R));
  for(const p of PLACES){if(Math.abs(p[1]-last.lat)>dLa||Math.abs(p[2]-last.lon)>dLo)continue;const q={lat:p[1],lon:p[2]},d=km(last,q);if(d<0.5||d>dist*1.2)continue;   // спершу дешева рамка, далі точна відстань
-  const a=angd(bearing(last,q),brg);if(a>half*1.25)continue;if(passed.some(x=>km(x,q)<0.8))continue;
+  const a=angd(bearing(last,q),brg);if(a>half*(SEKT[e.type]?1:1.25))continue;if(passed.some(x=>km(x,q)<0.8))continue;
   const s=Math.exp(-1.6*(a/half)**2)*Math.exp(-d/(dist*.9))*(p[3]===1?1.35:p[3]>=4?1.25:1);cands.push({n:p[0],lat:q.lat,lon:q.lon,d,s,eta:etaOf(e,d,v)})}
  // історія: куди дрони з цього місця летіли раніше (сервер навчився) — підсилює відповідні варіанти
  const mxS=cands.reduce((a,x)=>Math.max(a,x.s),.05);
@@ -1130,15 +1138,15 @@ function predict(e){
  const top=[];for(const x of cands){if(top.some(t=>km(t,x)<1.2||t.n===x.n))continue;top.push(x);if(top.length>=4)break}
  const tot=top.reduce((a,x)=>a+x.s,0)+.35*(top[0]?top[0].s:1);
  top.forEach(x=>x.p=Math.max(3,Math.round(x.s/tot*100)));
- let toMe=null;if(me){const d=km(last,me),a=angd(bearing(last,me),brg);if(d<=dist*1.15&&a<=half)toMe={d,eta:etaOf(e,d,v)}}
- return{brg,half,v,dist,h:c.h,last,cands:top,toMe,age};
+ let toMe=null;if(me){const d=km(last,me);if(letyt(e,{brg,half,dist,last},me,d,1.15))toMe={d,eta:etaOf(e,d,v)}}
+ return{brg,half,v,dist,len:Math.min(dist,SLEN[e.type]||dist),h:c.h,last,cands:top,toMe,age};
 }
 function conePoly(p,brg,half,d,n=18){const out=[[p.lat,p.lon]];for(let i=0;i<=n;i++){const q=dest(p,brg-half+2*half*i/n,d);out.push([q.lat,q.lon])}return out}
 function drawPred(){
  predL.clearLayers();if(!P.pred)return;
  const act=visible().filter(e=>e.status!=='ended'&&e.pts.length>1);
  for(const e of act){const pr=predict(e);if(!pr)continue;const t=T[e.type]||T.other,isSel=sel===e.id||act.length===1;
-  [[1,.16],[.66,.13],[.33,.1]].forEach(([f,o])=>L.polygon(conePoly(pr.last,pr.brg,pr.half,pr.dist*f),{stroke:f===1,color:'#b78cff',weight:1,opacity:.55,dashArray:'3 6',
+  [[1,.16],[.66,.13],[.33,.1]].forEach(([f,o])=>L.polygon(conePoly(pr.last,pr.brg,pr.half,pr.len*f,pr.half>60?36:18),{stroke:f===1,color:'#b78cff',weight:1,opacity:.55,dashArray:'3 6',
    fillColor:t.c,fillOpacity:o,className:'cone',interactive:false}).addTo(predL));
   {const c0=pr.toMe?{n:'до вас',eta:pr.toMe.eta}:pr.cands[0]&&pr.cands[0].p>=20?pr.cands[0]:null,of=e._off||{la:0,lo:0};
    if(c0&&c0.eta<=45)L.marker([pr.last.lat+of.la,pr.last.lon+of.lo],{icon:L.divIcon({className:'',html:'',iconSize:[0,0]}),interactive:false})
@@ -1147,11 +1155,11 @@ function drawPred(){
   for(const c of pr.cands.slice(0,3)){if(c.p<15)continue;const d=km(pr.last,c),cp=dest(pr.last,pr.brg,d*.55),pp=[];
    for(let i=0;i<=16;i++){const u=i/16,a=(1-u)*(1-u),b=2*u*(1-u),q=u*u;pp.push([a*pr.last.lat+b*cp.lat+q*c.lat,a*pr.last.lon+b*cp.lon+q*c.lon])}
    L.polyline(pp,{color:t.c,weight:1.5+5*c.p/100,opacity:.25+.55*c.p/100,interactive:false}).addTo(predL)}
-  const tip=dest(pr.last,pr.brg,pr.dist);
+  const tip=dest(pr.last,pr.brg,pr.len);
   L.polyline([[pr.last.lat,pr.last.lon],[tip.lat,tip.lon]],{color:'#d6c4ff',weight:2.5,opacity:.9,className:'pvec',interactive:false}).addTo(predL);
   L.marker([tip.lat,tip.lon],{icon:L.divIcon({className:'',html:`<div class="parr"><svg viewBox="0 0 24 24" style="transform:rotate(calc(${pr.brg}deg - var(--mb,0deg)))"><path d="M12 3l7 16-7-4-7 4z"/></svg></div>`,iconSize:[22,22],iconAnchor:[11,11]}),interactive:false}).addTo(predL);
-  if(isSel){[1/3,2/3].forEach(f=>{const q=dest(pr.last,pr.brg,pr.dist*f);L.marker([q.lat,q.lon],{icon:L.divIcon({className:'',html:'',iconSize:[0,0]}),interactive:false})
-    .bindTooltip('~'+Math.round(pr.h*f)+' хв',{permanent:true,direction:'center',className:'pring'}).addTo(predL)});
+  if(isSel){[1/3,2/3].forEach(f=>{const q=dest(pr.last,pr.brg,pr.len*f);L.marker([q.lat,q.lon],{icon:L.divIcon({className:'',html:'',iconSize:[0,0]}),interactive:false})
+    .bindTooltip('~'+Math.max(1,Math.round(pr.len*f/pr.v*60))+' хв',{permanent:true,direction:'center',className:'pring'}).addTo(predL)});
    pr.cands.forEach(c=>L.circleMarker([c.lat,c.lon],{radius:5,color:'#d6c4ff',weight:2,fillColor:'#7d5cff',fillOpacity:.9}).bindTooltip(esc(c.n)+' · '+c.p+'%',{permanent:true,direction:'right',offset:[8,0],className:'pc'}).addTo(predL))}
  }
  try{dcl()}catch{}
@@ -1627,7 +1635,7 @@ function drawLevel(){
  else if(!act.length){title='СПОКІЙНО';txt=me?'Поруч загроз немає':'Загроз не зафіксовано'}
  else if(plMsg&&!(me&&near[0]&&near[0].d<=3)){lv=3;title='НЕБЕЗПЕКА';txt=plMsg;goT=plGo}
  else if(me&&near[0]&&(near[0].d<=3||toMe)){lv=3;title='НЕБЕЗПЕКА';const x=toMe||near[0],t=T[x.e.type]||T.other;
-  txt=toMe?`${t.n} рухається у ваш бік · ~${Math.max(1,Math.round(toMe.pr.toMe.eta))} хв`:(l=>toHr(me,l,3)?`${t.n} ${hrTxt(l)}`:`${t.n} за ${fmtKm(x.d)} від вас`)(x.e.pts[x.e.pts.length-1]);goT=x.e.id}
+  txt=toMe?`${t.n} ${x.e.type==='fpv'?'може летіти до вас':'рухається у ваш бік'} · ~${Math.max(1,Math.round(toMe.pr.toMe.eta))} хв`:(l=>toHr(me,l,3)?`${t.n} ${hrTxt(l)}`:`${t.n} за ${fmtKm(x.d)} від вас`)(x.e.pts[x.e.pts.length-1]);goT=x.e.id}
  else{lv=2;title='УВАГА';const n=thrN(act);
   txt=near[0]?`${n} ${plural(n,'загроза','загрози','загроз')} · найближча ${near[0].d<1?fmtKm(near[0].d):Math.round(near[0].d)+' км'}`:`${n} ${plural(n,'загроза','загрози','загроз')} ${act.every(e=>e.nopos&&/суміжн/i.test((e.lines||[]).join()))?'у суміжних громадах':'у районі'}`;
   if(act.every(e=>e.pot))txt=act.some(e=>e.type==='arty')?'Канал попереджає про можливий артобстріл':'Канал попереджає про можливу загрозу';
@@ -1840,9 +1848,9 @@ function openDetail(id,refresh){
   dur?['Тривалість',dur+' хв · '+e.pts.length+' '+plural(e.pts.length,'пункт','пункти','пунктів')]:['Джерел',String((e.srcs||[e.src]).length)]];
  let pbox='';
  if(P.pred&&!ended&&!e.nopos){
-  if(pr)pbox=`<div class="sec">Прогноз · ймовірно</div><div class="predbox"><div class="ph">${compass(pr.brg)}<div><b>Курс на ${dirOf(pr.brg)}</b><small>${e.type==='drone'&&pr.v>200?'за часом дописів ~'+Math.round(pr.v)+' км/год, швидше, ніж зазвичай':'~'+Math.round(pr.v)+' км/год'} · горизонт ${pr.h} хв · розкид ±${Math.round(pr.half)}°</small></div></div>
-   ${pr.cands.length?pr.cands.map((c,k)=>`<div class="cand"><span>${esc(c.n)}${c.hist?`<span class="hist">історія ×${c.hist}</span>`:''}</span><em class="num">${c.p}%</em><span class="tr"><i style="width:${c.p}%;animation-delay:${k*90}ms"></i></span><small>${fmtKm(c.d)} · ~${Math.max(1,Math.round(c.eta))} хв</small></div>`).join(''):'<div class="cand"><span style="color:var(--mu);font-weight:500">У конусі руху немає відомих населених пунктів</span></div>'}
-   ${pr.toMe?`<div class="tome">${I.warn} Ви в конусі руху · ~${fmtKm(pr.toMe.d)}, приблизно ${Math.max(1,Math.round(pr.toMe.eta))} хв</div>`:''}
+  if(pr)pbox=`<div class="sec">Прогноз · ймовірно</div><div class="predbox"><div class="ph">${compass(pr.brg)}<div><b>Курс на ${dirOf(pr.brg)}</b><small>~${Math.round(pr.v)} км/год · горизонт ${pr.h} хв · розкид ±${Math.round(pr.half)}°</small></div></div>
+   ${pr.cands.length?pr.cands.map((c,k)=>`<div class="cand"><span>${esc(c.n)}${c.hist?`<span class="hist">історія ×${c.hist}</span>`:''}</span><em class="num">${c.p}%</em><span class="tr"><i style="width:${c.p}%;animation-delay:${k*90}ms"></i></span><small>${fmtKm(c.d)} · ~${Math.max(1,Math.round(c.eta))} хв</small></div>`).join(''):'<div class="cand"><span style="color:var(--mu);font-weight:500">У секторі руху немає відомих населених пунктів</span></div>'}
+   ${pr.toMe?`<div class="tome">${I.warn} Ви в секторі руху · ~${fmtKm(pr.toMe.d)}, приблизно ${Math.max(1,Math.round(pr.toMe.eta))} хв</div>`:''}
    <div class="note" style="padding:10px 0 0">Розрахунок за напрямком останніх точок. Дрон може змінити курс будь-якої миті — це не факт, а ймовірність.</div></div>`;
   else pbox=`<div class="sec">Прогноз</div><div class="note" style="padding:4px 6px">Замало точок для прогнозу — потрібно щонайменше два різні місця на маршруті.</div>`;
  }
@@ -1882,7 +1890,7 @@ function openDetail(id,refresh){
  if(last)setTimeout(()=>fit(e),reduce?0:250);
 }
 function fit(e){if(!e.pts.length)return;const pr=P.pred?predict(e):null,of=e._off||{la:0,lo:0},ll=e.pts.map(p=>[p.lat+of.la,p.lon+of.lo]);
- if(pr){const q=dest(pr.last,pr.brg,pr.dist);ll.push([q.lat,q.lon])}
+ if(pr){const q=dest(pr.last,pr.brg,pr.len);ll.push([q.lat,q.lon])}
  if(ll.length===1){focus(ll[0],14);return}
  const tp=document.querySelector('#chips').getBoundingClientRect().bottom,sv=sheetVisible(),pad=innerHeight-tp-sv>260?52:14;   // мало місця (піднята шторка) — менші відступи
  map.flyToBounds(L.latLngBounds(ll),{paddingTopLeft:[44,tp+pad],paddingBottomRight:[44,sv+pad],maxZoom:15,duration:reduce?0:1.1})}
@@ -1906,7 +1914,7 @@ function drawLayers(){const ic=p=>`<svg class="i" viewBox="0 0 24 24">${p}</svg>
   ${tg('alarm','Офіційні тривоги','області, райони й громади всієї України<span id="alrH"></span>','#ff3347')}
   ${tg('ukr','Укриття громади','<span id="ukrH"></span><br>'+Object.values(UKS).map(([c,n])=>`<span class="uks" style="--c:${c}">${n}</span>`).join(' '),'#3ddc84')}
   ${tg('front','Лінія фронту','ЛБЗ і окупована територія'+(FRONT&&FRONT.date?' · станом на '+FRONT.date.split('-').reverse().join('.')+((Date.now()-Date.parse(FRONT.date))/864e5>30?' — дані давні, можуть не збігатися':''):''),'#ff4d4d')}${tg('hpulse','Пульс громад','громада з ціллю світиться','#ff9a3d')}
-  ${tg('pred','Прогноз руху','конус і гілки до ймовірних сіл','#b78cff')}${tg('est','Рух цілей','плавний супровід між повідомленнями, як на радарі','#2ee6c8')}
+  ${tg('pred','Прогноз руху','куди ціль може полетіти далі: FPV — півколо, шахед — широкий сектор','#b78cff')}${tg('est','Рух цілей','плавний супровід між повідомленнями, як на радарі','#2ee6c8')}
   ${tg('comets','Світлі імпульси','«комети» по маршруту','#ffb020')}${tg('heat','Теплова карта','де літали найчастіше','#ff5a3d')}
   ${tg('corr','Коридори польотів','звичні маршрути заходу','#4fb3ff')}${tg('unc','Коло точності','наскільки точне місце','#8d96a8')}${tg('labels','Підписи','час і місце біля значка','#c9cfdb')}${tg('radar','Міні-радар','кільця 2, 5, 10 км навколо вас','#3ddc84')}${tg('shel','Укриття з OpenStreetMap','поруч з вами, без тих, що є у списку громади','#3ddc84')}${tg('grid','Сітка 1 км','для швидкого орієнтування','#ffffff')}${tg('iso','Час від ЛБЗ','лінії «FPV ~2/5/10 хв» (орієнтовно)','#ffb020')}</div>
  <div class="sec">Вид карти</div><div class="fchips" id="layArea"><button data-ar="me">Мій район</button><button data-ar="all">Уся Нікопольщина</button><button data-ar="ua">Уся Україна</button><button data-ar="save">＋ Зберегти вид</button></div>${(P.views||[]).length?`<div class="fchips" id="layViews">${P.views.map((v,i)=>`<button data-v="${i}">${esc(v.n)}</button><button data-vd="${i}" aria-label="Видалити">✕</button>`).join('')}</div>`:''}
@@ -2000,7 +2008,7 @@ function drawSettings(){
 $('#setBtn').onclick=()=>{if(view==='set'){go('list');return}drawSettings();go('set');if(low())setSheet('half')};
 function predUI(){$('#predBtn').classList.toggle('on',P.pred)}
 $('#predBtn').onclick=()=>{P.pred=!P.pred;save();predUI();requestAnimationFrame(()=>setTimeout(()=>drawAll(true),0));   // кнопка перемикається одразу, карта перемальовується наступним кадром
- tip(P.pred?'Прогноз руху увімкнено — фіолетовий конус показує ймовірний напрямок':'Прогноз руху вимкнено');
+ tip(P.pred?'Прогноз руху увімкнено — фіолетовий сектор показує, куди ціль може полетіти далі':'Прогноз руху вимкнено');
  if(P.pred&&!PLACES.length)loadPlaces();if(view==='det'&&sel)openDetail(sel)};
 predUI();
 
@@ -2359,7 +2367,7 @@ function dangerOf(e){if(!e||e.status==='ended'||e.nopos||!e.pts||!e.pts.length||
  const last=e.pts[e.pts.length-1],tg=[];if(me)tg.push({n:'вас',lat:me.lat,lon:me.lon,you:1});for(const p of (P.places||[]))if(p&&p.lat!=null)tg.push({n:p.n||p.name||'ваше місце',lat:p.lat,lon:p.lon});
  if(!tg.length)return null;const pr=e.type==='arty'?null:predict(e);let best=null;
  for(const x of tg){const d=kmE(x,last);let eta=null;
-  if(pr){const a=angd(bearing(last,x),pr.brg);if(a<=pr.half*1.1&&d<=pr.dist*1.3)eta=etaOf(e,d,pr.v)}
+  if(pr&&letyt(e,pr,x,d,1.3,1.1))eta=etaOf(e,d,pr.v);
   const lv=d<=3||(eta!=null&&eta<=5)?2:(d<=8||(eta!=null&&eta<=20))?1:0;
   if(lv&&(!best||lv>best.lv||(lv===best.lv&&(eta??99)<(best.eta??99))))best={lv,n:x.n,you:x.you,eta,d}}
  return best}

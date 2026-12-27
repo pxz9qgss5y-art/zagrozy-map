@@ -2309,6 +2309,16 @@ setTimeout(async () => { try { const l = await readCache(LFILE); if (l === null)
 // ===================== Прогноз на сервері (для сповіщень) =====================
 const PREDS = { fpv: [40, 70, 110, 5], mavic: [20, 40, 65, 8], molniya: [60, 95, 140, 8], lancet: [60, 95, 130, 8], drone: [110, 165, 200, 15],
   orlan: [60, 100, 150, 10], zala: [60, 90, 130, 10], supercam: [60, 90, 130, 10], recon: [40, 80, 140, 10], uav: [40, 80, 180, 8], other: [40, 70, 150, 6] };
+// Ширина сектора — як на сторінці (SEKT у public/index.html), з перельотів 2026 року: FPV ±90° — 75% наступних місць, шахед ±72° — 80%
+const SEKTS = { fpv: 90, drone: 72 }, FPV_KM = 5;
+// Чи може ціль летіти до місця pl. FPV — у півколі до 5 км (стільки намальовано на карті) або не далі 3 км від одного з трьох здогадів
+// мережі. На перельотах 27.11–27.12 проти вузького сектора до 10 км: сповіщень у середньому на 17% менше (у центрі
+// Нікополя на 40% більше), про ціль, що справді підлетіла, 28% проти 18%, а попереджено 82% місць, куди вона прилетіла, проти 65%.
+// Саме лише півколо до 10 км — 83%, але сповіщень у 1,6 раза більше, ніж було.
+function letytDo(e, p, pl, d) {
+  if (d <= (e.type === 'fpv' ? FPV_KM : p.dist * 1.1) && angD(brgOf(p.last, pl), p.brg) <= p.half) return true;
+  return e.type === 'fpv' && !!(e.course && Array.isArray(e.course.next)) && e.course.next.slice(0, 3).some(n => km(n, pl) <= 3);
+}
 const brgOf = (a, b) => (Math.atan2((b.lon - a.lon) * Math.cos(a.lat * Math.PI / 180), b.lat - a.lat) * 180 / Math.PI + 360) % 360;
 const angD = (a, b) => { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; };
 function predictS(e) {
@@ -2318,7 +2328,7 @@ function predictS(e) {
   if (!segs.length) return null;
   let sx = 0, sy = 0, sw = 0; segs.forEach((s, k) => { const w = 2 ** k; sx += Math.sin(s.b * Math.PI / 180) * w; sy += Math.cos(s.b * Math.PI / 180) * w; sw += w; });
   const brg = (Math.atan2(sx, sy) * 180 / Math.PI + 360) % 360, Rb = Math.min(1, Math.hypot(sx, sy) / sw);
-  let half = Math.max(18, Math.min(70, 16 + Math.sqrt(Math.max(0, -2 * Math.log(Rb || 1e-6))) * 180 / Math.PI * 0.9)); if (segs.length === 1) half = Math.max(half, 34);
+  let half = Math.max(18, Math.min(70, 16 + Math.sqrt(Math.max(0, -2 * Math.log(Rb || 1e-6))) * 180 / Math.PI * 0.9)); if (segs.length === 1) half = Math.max(half, 34); if (SEKTS[e.type]) half = SEKTS[e.type];
   const vs = segs.map(s => s.v).filter(v => v && v > mn * .5 && v < mx * 1.6).sort((a, b) => a - b);
   const v = Math.max(mn, Math.min(mx, vs.length ? vs[vs.length >> 1] : typ)), last = e.pts[e.pts.length - 1];
   if ((Date.now() - last.t) / 60000 > h * 1.6) return null;
@@ -2802,8 +2812,8 @@ function pushCheck(evs) {
         else if (pr.pred && !quiet) {
           const p = predictS(e); if (!p) continue;
           const dp = km(p.last, pl);
-          if (dp <= p.dist * 1.1 && angD(brgOf(p.last, pl), p.brg) <= p.half)
-            once(id + '|' + ek + '|' + pl.n + '|p', () => sendPush(id, { title: '🧭 ' + tn + ' рухається в бік: ' + pl.n, body: 'Ймовірно ~' + Math.max(1, Math.round(e.tv ? Math.min(dp / p.v * 60, tvEta(e.tv, dp, true)) : dp / p.v * 60)) + ' хв · зараз ' + where, tag: String(ek).slice(0, 60), url: '/?e=' + encodeURIComponent(e.k || e.id) }));
+          if (letytDo(e, p, pl, dp))
+            once(id + '|' + ek + '|' + pl.n + '|p', () => sendPush(id, { title: '🧭 ' + tn + (e.type === 'fpv' ? ' може летіти в бік: ' : ' рухається в бік: ') + pl.n, body: 'Ймовірно ~' + Math.max(1, Math.round(e.tv ? Math.min(dp / p.v * 60, tvEta(e.tv, dp, true)) : dp / p.v * 60)) + ' хв · зараз ' + where, tag: String(ek).slice(0, 60), url: '/?e=' + encodeURIComponent(e.k || e.id) }));
         }
       }
     }
