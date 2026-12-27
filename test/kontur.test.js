@@ -65,21 +65,32 @@ test('застосунок Android: суцільний, порожній і за
   const c = { Date: FD, Math, JSON, Object, Promise, Array, String, encodeURIComponent, isFinite, location: { search: '?app=1', origin: 'https://k' }, devicePixelRatio: 2.75, addEventListener() { }, setInterval() { }, clearTimeout() { }, setTimeout: f => timers.push(f), getComputedStyle: () => ({}),
     document: { documentElement: { classList: { add() { } } }, createElement: () => ({ getContext: g2, toDataURL: () => 'data:' }) }, Image: class { set src(u) { this.onload(); } }, ZagrozyApp: A };
   c.window = c; vm.createContext(c);
-  vm.runInContext(`let REPLAY=false,sel=null,me=null,PIN=null,PLHOT=null;const P={labels:true,places:[]},hm=()=>'20:00',pinSvg=()=>'',EST=new Map(),TR={};${TYPES}${KONS}${line(/const DAV=.*/)}${line(/const shortPl=.*/)}${HEAD}
+  vm.runInContext(`let REPLAY=false,reduce=false,sel=null,me=null,PIN=null,PLHOT=null;const P={labels:true,places:[]},hm=()=>'20:00',pinSvg=()=>'',EST=new Map(),TR={};${TYPES}${KONS}${line(/const DAV=.*/)}${line(/const shortPl=.*/)}${HEAD}
 const motPos=g=>({coast:g.coast,b:g.b}),shownPos=(id,g)=>({lat:47.6,lon:34.5});globalThis.EST=EST;globalThis.T=T;` + code, c);
   const m = { getStyle: () => st, on() { }, jumpTo() { } }; c.APPhook(m);
   const a = ev('fpv', 1), b = ev('drone', 5), d = ev('fpv', 12, { id: 'z', status: 'ended' }); c.EST.set(a.id, { coast: false }); c.EST.set(b.id, { coast: true, b: 47.4 });
   c.APPheads([a, b, d]); timers.splice(0).forEach(f => f());
   const p = sent['app-heads'].features.filter(f => f.properties.k === 'h').map(f => f.properties);
-  assert.deepStrictEqual(p.map(x => [x.e, x.d]), [[0, 3], [2, 2], [1, 0]]); assert.deepStrictEqual(p.map(x => [x.q, x.r]), [[0, 0], [1, 47], [0, 0]], 'ніс за курсом, коли курс відомий');
+  assert.deepStrictEqual(p.map(x => [x.e, x.d]), [[0, 3], [2, 2], [1, 0]]); assert.deepStrictEqual(p.map(x => x.q), [0, 1, 0]); assert.ok(Math.abs(p[1].r - 47) <= 3, 'ніс за курсом, з легким погойдуванням'); assert.strictEqual(p[2].r, 0); assert.ok(p.every(x => x.a === ''), 'поки кадри не готові — звичайний значок');
   assert.ok(!p[0].l.includes('Орієнтовно') && p[1].l.startsWith('Орієнтовно\n'), 'слово видно лише там, де місце вгадане');
-  const src = code.slice(code.indexOf('const HL=['), code.indexOf('const sig=')); const HL = vm.runInNewContext('const LBL=2;' + src + ';HL');
+  const src = code.slice(code.indexOf('const HL=['), code.indexOf('const sig=')); const HL = vm.runInNewContext('const LBL=2,ISZ=1;' + src + ';HL');
   const J = x => JSON.parse(JSON.stringify(x)), hd = HL.find(l => l.id === 'app-head'), gl = HL.find(l => l.id === 'app-glow');   // саме ці два шари застосунок 2.x питає про дотик
-  for (const l of [hd, gl]) { assert.strictEqual(l.type, 'symbol'); assert.deepStrictEqual(J(l.layout['icon-image']), ['concat', ['match', ['get', 'e'], 1, 'h-', 2, 'o-', 'f-'], ['get', 't']]); }
+  for (const l of [hd, gl]) { assert.strictEqual(l.type, 'symbol'); assert.deepStrictEqual(J(l.layout['icon-image']), ['concat', ['match', ['get', 'e'], 1, 'h-', 2, 'o-', 'f-'], ['get', 't'], ['get', 'a']]); }
   assert.deepStrictEqual([J(hd.layout['icon-rotate']), hd.layout['icon-rotation-alignment'], hd.layout['icon-pitch-alignment']], [['get', 'r'], 'map', 'viewport']); assert.ok(!gl.layout['icon-rotate']); assert.ok(!HL.some(l => l.id === 'app-coast'));
   assert.ok(HL.some(l => l.id === 'app-dav'));
   return new Promise(ok => { const on = {}; m.on = (e, f) => { on[e] = f; }; c.APPhook(m); on.styledata(); timers.splice(0).forEach(f => f()); setImmediate(() => { for (const k of Object.keys(c.T)) for (const v of ['f-', 'o-', 'h-']) assert.ok(imgs.includes(v + k), v + k); for (const n of ['dv1', 'dv2', 'dv3']) assert.ok(imgs.includes(n), n); ok(); }); });
 });
 
+test('силуети рухаються: у кожного типу є рухома частина або погойдування; кадри для застосунку різні й цілі', () => {
+  const c = site(), css = [...H.matchAll(/<style>([\s\S]*?)<\/style>/g)].map(m => m[1]).join('\n');
+  for (const [k, t] of Object.entries(c.T)) {
+    const cl = [...t.i.matchAll(/class="[^"]*?(a-[a-z]+)" data-c="[\d.]+ [\d.]+"/g)].map(m => m[1]); assert.ok(cl.length || t.k === 'bomb', k); assert.strictEqual((t.i.match(/a-[a-z]+"/g) || []).length, cl.length, k + ': у кожної рухомої частини є центр');
+    for (const x of cl) assert.ok(css.includes(`.mk.fly .${x},`), k + ' ' + x);
+    for (const m of ['f', 'o']) { const F = [0, 1, 2, 3].map(a => c.silOf(k, m, '#abc', a)); assert.ok(!/NaN|undefined/.test(F.join('')), k); if (cl.length) assert.ok(new Set(F.slice(0, 3)).size === 3, k + ': кадри різні'); assert.ok(!/class="[^"]*a-/.test(F[1]), k); }
+  }
+  assert.match(css, /\.mk\.calm \[class\*="a-"\],body\.eco \.mk \[class\*="a-"\][^{]*\{animation:none!important\}/, 'багато цілей і економний режим — без руху');
+  assert.match(css, /@media \(prefers-reduced-motion:reduce\)\{\.mk \[class\*="a-"\]/, 'людина просила менше руху — без руху');
+  assert.match(H, /const still=|still=\(\)=>reduce\|\|P\.eco/);
+});
 test('довідка пояснює новий вигляд', () => { const h = H.slice(H.indexOf('function openHelp()'), H.indexOf('function openHelp()') + 6000); assert.match(h, /Суцільний значок/); assert.match(h, /Порожній, лише контур/); assert.match(h, /Три риски під значком/); assert.ok(!/Напівпрозорий значок/.test(h));
   assert.ok(!/рухається[^.<]{0,40}напівпрозорим/.test(H), 'і картка цілі більше не каже «напівпрозорим»'); });
