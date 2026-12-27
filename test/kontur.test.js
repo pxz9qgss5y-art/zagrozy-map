@@ -28,6 +28,7 @@ test('давність рахується від допису з місцем, �
 test('суцільний і порожній значок має кожен тип: той самий силует', () => {
   const c = site(), n = x => (x.match(/<(path|circle|text)/g) || []).length;
   for (const k of Object.keys(c.T)) {
+    if (c.T[k].o) continue;   // FPV — свій малюнок, окремий тест
     const [d1, f1] = c.silOf(k, 'f', '#abcdef').split('</g>'), o = c.silOf(k, 'o', '#abcdef').split('</g>');
     assert.ok(n(d1) >= 1 && n(d1) === n(f1), k); assert.strictEqual(o.length, 4, k + ': темний обвід, кольоровий контур, темна середина'); assert.ok(n(o[0]) === n(d1) && n(o[1]) === n(d1) && n(o[2]) === n(d1), k);
     assert.ok(f1.includes('fill="#abcdef"') && o[1].includes('stroke="#abcdef"') && !o[2].includes('#abcdef'), k); assert.ok(!/opacity|NaN|undefined/.test(o.join('') + d1 + f1), k);
@@ -35,7 +36,7 @@ test('суцільний і порожній значок має кожен ти
     for (const t of ['g', 'text']) assert.strictEqual((c.silOf(k, 'o', '#a').match(new RegExp('<' + t + '\\b', 'g')) || []).length, (c.silOf(k, 'o', '#a').match(new RegExp('</' + t + '>', 'g')) || []).length, k);
   }
   assert.match(c.silOf('uav', 'o', '#abcdef'), /<text[^>]*fill="#abcdef"/, 'знак питання видно і в порожньому');
-  const e = ev('fpv', 1), h = c.icon(e, e.pts[0], null, 1, false).html; assert.match(h, /class="ful">.*class="kon"/); assert.ok(!/class="(scan|rim)"/.test(h), 'ні обертових, ні «танучих» кілець: давність показують риски');
+  const e = ev('drone', 1), h = c.icon(e, e.pts[0], null, 1, false).html; assert.match(h, /class="ful">.*class="kon"/); assert.ok(!/class="(scan|rim)"/.test(h), 'ні обертових, ні «танучих» кілець: давність показують риски');
   e.status = 'ended'; assert.ok(!c.icon(e, e.pts[0], null, 1, false).html.includes('class="kon"'));
 });
 test('ніс дивиться туди, куди значок летить зараз; без руху — від попереднього місця', () => {
@@ -101,3 +102,9 @@ test('погойдування не відводить ніс від курсу:
   const top = k => { let a = 0; for (let t = 0; t < 6000; t += 20) a = Math.max(a, Math.abs(sway(k, t, 7))); return a; }; for (const k of ['kab', 'drone']) assert.ok(top(k) > 2.9 && top(k) <= 3, k); assert.ok(top('fpv') <= 4); assert.strictEqual(top('arty'), 0);
 });
 test('номер стоїть у кутку й не розтягується на весь значок', () => { assert.match(H, /\.mk \.numb\{position:absolute;left:-6px;right:auto;top:-6px;/); });
+test('FPV — такий, як був на карті: свій малюнок і кільця, а здогад — порожній; лише в нього', () => {
+  const c = site(); assert.deepStrictEqual(Object.keys(c.T).filter(k => c.T[k].o), ['fpv']); const f = c.silOf('fpv', 'f', '#abcdef'), o = c.silOf('fpv', 'o', '#abcdef');
+  assert.ok((f.match(/fill-opacity="\.26"/g) || []).length === 4 && f.includes('<rect x="9.1" y="8.2"')); assert.ok(!/fill-opacity/.test(o) && o.includes('fill="#0b0e17"')); for (const s of [f, o]) { assert.strictEqual((s.match(/<g/g) || []).length, (s.match(/<\/g>/g) || []).length); assert.ok(!/NaN|undefined/.test(s)); }
+  const h = ty => { const e = ev(ty, 1); return c.icon(e, e.pts[0], null, 1, false).html; }; assert.match(h('fpv'), /class="mk quad zhy fly.*class="scan".*class="rim".*class="dv d3"/s); assert.ok(!/zhy|class="(scan|rim)"/.test(h('mavic')));
+  const e = ev('fpv', 1, { status: 'ended' }); assert.ok(!/class="(scan|rim)"/.test(c.icon(e, e.pts[0], null, 1, false).html)); assert.match(H, /ra\.setAttribute\('stroke-dasharray',v\)/, 'кільце тане');
+});
