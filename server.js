@@ -3315,12 +3315,17 @@ function berehInfo() {
   for (const n of ['Нікополь', ...Object.keys(MIS.regions()), ...HROMS.map(h => h.key)]) { if (seen.has(norm(n)) || /район/i.test(n)) continue; seen.add(norm(n)); let p = null; try { const x = parsePost('proba/0', t, '🔴 Загроза FPV\n🔺 ' + hh + ' ' + n).tracks[0]; p = x && x.pts[0]; } catch { }
     const lab = p && String(p.label).replace(/ — (від ЛБЗ|над водосховищем).*$/, '').replace(/ \(громада\)$/, ''); if (!p || seen.has('=' + lab)) continue; seen.add('=' + lab); const z = p.shore; list.push(z ? { n: lab, lat: z.lat, lon: z.lon, near: z.near, bl: !!z.bl } : { n: lab }); }
   chanCtx.delete('proba'); for (const [k, e] of Object.entries(QLOG)) if (e.posts.includes('proba/0')) { e.posts = e.posts.filter(q => q !== 'proba/0'); if (!e.posts.length) delete QLOG[k]; }
-  list.sort((a, b) => (a.lon || 99) - (b.lon || 99)); const was = BEREH; let def = [];
-  try { BEREH = null; const ln = (Array.isArray(loc.reservoir) ? loc.reservoir : []).map(q => ({ lat: +q[0], lon: +q[1] })), L = MIS.list.filter(r => !RIGHT || pip(r, [RIGHT])), v = [];
-    for (let i = 1; i < ln.length; i++) { const a = ln[i - 1], b = ln[i], k = Math.max(1, Math.round(km(a, b) / 3)); for (let j = i === 1 ? 0 : 1; j <= k; j++) v.push({ lat: a.lat + (b.lat - a.lat) * j / k, lon: a.lon + (b.lon - a.lon) * j / k }); }
-    for (const q of v) { let r = null, d = 12; for (const x of L) { const y = km(q, x); if (y < d) { d = y; r = x; } } if (!r || d < 1.2) continue; const f = 1 / d, p = { lat: +(r.lat + (q.lat - r.lat) * f).toFixed(5), lon: +(r.lon + (q.lon - r.lon) * f).toFixed(5) }, e = def[def.length - 1]; if (!e || km(e, p) > 1.5) def.push(p); }
-  } finally { BEREH = was; }
-  return { pts: BEREH || [], def: def.map(q => [q.lat, q.lon]), list };
+  list.sort((a, b) => (a.lon || 99) - (b.lon || 99));
+  return { pts: BEREH || [], def: vodaLine(), list };
+}
+// Вода біля нашого берега: лінія за 1 км від прибережних місць таблиці в бік середини водосховища. Чернетка для панелі й точка, куди карта ставить «впав в акваторії»
+let vodaM = { k: null, v: [] };
+function vodaLine() {
+  const k = MIS.list, k2 = loc.reservoir; if (vodaM.k === k && vodaM.k2 === k2) return vodaM.v; const def = [];
+  const ln = (Array.isArray(loc.reservoir) ? loc.reservoir : []).map(q => ({ lat: +q[0], lon: +q[1] })), L = MIS.list.filter(r => !RIGHT || pip(r, [RIGHT])), v = [];
+  for (let i = 1; i < ln.length; i++) { const a = ln[i - 1], b = ln[i], k = Math.max(1, Math.round(km(a, b) / 3)); for (let j = i === 1 ? 0 : 1; j <= k; j++) v.push({ lat: a.lat + (b.lat - a.lat) * j / k, lon: a.lon + (b.lon - a.lon) * j / k }); }
+  for (const q of v) { let r = null, d = 12; for (const x of L) { const y = km(q, x); if (y < d) { d = y; r = x; } } if (!r || d < 1.2) continue; const f = 1 / d, p = { lat: +(r.lat + (q.lat - r.lat) * f).toFixed(5), lon: +(r.lon + (q.lon - r.lon) * f).toFixed(5) }, e = def[def.length - 1]; if (!e || km(e, p) > 1.5) def.push(p); }
+  vodaM = { k, k2, v: def.map(q => [q.lat, q.lon]) }; return vodaM.v;
 }
 const PRM = (() => { try { return require('./pravky'); } catch (e) { log('правки:', e.message); return null; } })();
 const PRDEF = { channels: CHANNELS.slice(), defType: cfg.defaultType || 'other', poll: POLL / 1000, ttl: TTL / 60000, maxA: { ...MAX_ACTIVE }, vmax: { ...VMAX }, konTg: KON_TG, ask: askConf, askText: (() => { try { return require('./prohannia').TEXT; } catch { return { title: '', body: '' }; } })(), perem: peremConf };
@@ -3432,7 +3437,7 @@ const HANDLE = (req, res) => {
   if (p === '/api/alarm') return big(ALM.view(u.searchParams.get('v')));
   if (p === '/api/ukryttia') return big(UKRT.view(u.searchParams.get('v')));
   if (p === '/api/river') return ref(RIVER);
-  if (p === '/api/front') return ref(loc.front && Array.isArray(loc.front.lines) ? { date: loc.front.date || '', lines: loc.front.lines, occ: loc.front.occ || null } : { lines: [] });
+  if (p === '/api/front') return ref(loc.front && Array.isArray(loc.front.lines) ? { date: loc.front.date || '', lines: loc.front.lines, occ: loc.front.occ || null, voda: vodaLine() } : { lines: [] });
   if (p === '/api/pravky') return json(PRV);   // написи, вигляд, оголошення й позначки власника (без секретів: те саме бачить кожна карта)
   if (p === '/api/areas') return ref(HROMS.filter(h => h.lines).map(h => ({ key: h.key, label: h.label, lines: h.lines, centre: h.centre ? [h.centre.lat, h.centre.lon] : null })));
   if (p === '/api/hromadas') return ref(HROMS.map(h => ({ name: h.label, centre: h.centre ? h.centre.name : null, boundary: !!h.lines,

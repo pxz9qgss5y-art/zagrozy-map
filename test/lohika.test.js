@@ -84,7 +84,7 @@ test('новини про те, що вже сталося, — не загро�
 
 // ---- сторінка
 const line = s => { const l = html.split('\n').find(x => x.startsWith(s)); assert.ok(l, s); return l + '\n'; };
-const page = () => new Function('km', 'AREAS', 'hromOf', line('const nearOf=') + line('const kmE=') + line('const hromE=') + line('const genPl=') + line('const toHr=') + line(' hrTxt=') + line('function endPt(') + ';return{kmE,hromE,toHr,hrTxt,endPt}')(km, { 'Марганецька МТГ': [], 'Нікопольська МТГ': [] }, p => p.lat > 47.6 ? 'Марганецька МТГ' : null);
+const page = () => new Function('km', 'AREAS', 'hromOf', line('const nearOf=') + line('const kmE=') + line('const hromE=') + line('const genPl=') + line('const toHr=') + line(' hrTxt=') + 'const endHold=()=>null;' + line('function endPt(') + ';return{kmE,hromE,toHr,hrTxt,endPt}')(km, { 'Марганецька МТГ': [], 'Нікопольська МТГ': [] }, p => p.lat > 47.6 ? 'Марганецька МТГ' : null);
 
 test('людина в центрі громади, у бік якої летить ціль, бачить небезпеку, а не «далеко»', () => {
   const p = page(), me = { lat: 47.64, lon: 34.62 }, l = { lat: 47.545, lon: 34.65, c: { lat: 47.645, lon: 34.62 }, hto: 1, label: 'у бік Марганецької МТГ', acc: 'громада' };
