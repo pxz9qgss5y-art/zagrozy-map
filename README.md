@@ -1,8 +1,8 @@
 Тимчасові знімки проби «контур і давність». ЦІЛІ ТЕСТОВІ, не справжні. Не частина карти.
 
-<img src="184334-a-karta.svg" width="834">
+<img src="184410-a-karta.svg" width="834">
 
-<img src="184334-a-suput.svg" width="834">
+<img src="184410-a-suput.svg" width="834">
 
 .
 
