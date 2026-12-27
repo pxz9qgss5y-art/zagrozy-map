@@ -142,3 +142,12 @@ test('загроза, про яку написало лише дзеркало, 
   for (const m of [11, 14, 18]) { clock.t = K(17, m, 0); const v = list().filter(e => (e.links || []).some(l => /203669$/.test(l))); assert.strictEqual(v.length, 1); assert.strictEqual(v[0].status, 'active', '17:' + m); }
   add('ShoKudaNik', 221241, K(17, 21, 44), '🟢 Загроза FPV\n◻️ 17:21 Сигнал зник\n◻️ 17:08 с. Вищетарасівка\n◻️ 17:08 Мирівська СТГ'); clock.t = K(17, 23, 0); assert.ok(list().every(e => e.status === 'ended'), 'основний канал завершив — завершена й на карті');
 });
+
+test('сторінка: шахед, як і FPV (27.12, власник): нове місце наздоганяє за 20 с, а далі не відлітає за кілька кілометрів від місця з каналу', () => {
+  const S = page(), t0 = S.clock.t, from = { lat: 47.60, lon: 34.30 }, to = { lat: 47.62, lon: 34.43 };
+  S.TRK.set('s', { t0: t0 - 3e5, D: from, at: t0 - 50, S: null, ts: t0 - 3e5 });
+  const e = { id: 's', type: 'drone', status: 'active', exp: t0 + 3600e3, pts: [{ lat: 47.60, lon: 34.30, t: t0 - 3 * 60000, acc: 'село', label: 'a' }, { ...to, t: t0 - 20000, acc: 'село', label: 'b' }] };
+  const g = S.motOf(e); assert.ok(g.legMs <= 20000, 'наздоганяє ' + g.legMs + ' мс');
+  let far = 0; for (let t = t0 + 21000; t < t0 + 10 * 60000; t += 5000) far = Math.max(far, km(S.motPos0(g, t).p, to));
+  assert.ok(far < 4, 'найдалі від місця з каналу ' + far.toFixed(1) + ' км');
+});
