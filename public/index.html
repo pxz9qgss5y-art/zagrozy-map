@@ -10,10 +10,10 @@
  let M=null,quiet=false,sent='',stT=0,lastHit='',iconsDone=false;const DT={},DQ={};
  const call=(f,...a)=>{try{A[f](...a)}catch(e){}};
  const abs=u=>typeof u==='string'&&u[0]==='/'&&u[1]!=='/'?location.origin+u:u;
- const LBL=Math.max(1.9,(62/(window.devicePixelRatio||2.75)+1)/12);   // підпис — під рисками: значок у точках екрана всюди однаковий, а літери ростуть зі щільністю екрана
+ const LBL=Math.max(2.3,(80/(window.devicePixelRatio||2.75)+1)/12);   // підпис — під рисками: значок у точках екрана всюди однаковий, а літери ростуть зі щільністю екрана
  const HL=[
-  {id:'app-glow',type:'circle',source:'app-heads',filter:['all',['==',['get','k'],'h'],['==',['get','e'],0]],paint:{'circle-radius':24,'circle-color':['get','c'],'circle-opacity':.2,'circle-blur':.5}},
-   {id:'app-head',type:'symbol',source:'app-heads',filter:['==',['get','k'],'h'],layout:{'icon-image':['concat',['match',['get','e'],1,'h-',2,'o-','f-'],['get','t']],'icon-allow-overlap':true,'icon-ignore-placement':true,'symbol-sort-key':['get','z']},paint:{'icon-opacity':['case',['==',['get','e'],1],.5,1]}},
+  // app-head і app-glow — саме ці два шари застосунок питає про дотик, тож значок має бути в одному з них: з носом за курсом — app-head, без курсу — app-glow
+  ...[['app-glow',0],['app-head',1]].map(([id,q])=>({id,type:'symbol',source:'app-heads',filter:['all',['==',['get','k'],'h'],['==',['get','q'],q]],layout:{'icon-image':['concat',['match',['get','e'],1,'h-',2,'o-','f-'],['get','t']],...(q?{'icon-rotate':['get','r'],'icon-rotation-alignment':'map','icon-pitch-alignment':'viewport'}:{}),'icon-allow-overlap':true,'icon-ignore-placement':true,'symbol-sort-key':['get','z']},paint:{'icon-opacity':['case',['==',['get','e'],1],.5,1]}})),
   {id:'app-dav',type:'symbol',source:'app-heads',filter:['all',['==',['get','k'],'h'],['>',['get','d'],0]],layout:{'icon-image':['concat','dv',['to-string',['get','d']]],'icon-allow-overlap':true,'icon-ignore-placement':true,'symbol-sort-key':['get','z']}},
   {id:'app-num',type:'symbol',source:'app-heads',filter:['all',['==',['get','k'],'h'],['!=',['get','n'],'']],layout:{'text-field':['get','n'],'text-font':['Noto Sans Bold'],'text-size':13,'text-offset':[0,-2.4],'text-allow-overlap':true,'text-ignore-placement':true},paint:{'text-color':'#ffd166','text-halo-color':'#0b0f17','text-halo-width':2.2}},
   {id:'app-lbl',type:'symbol',source:'app-heads',filter:['all',['==',['get','k'],'h'],['!=',['get','l'],'']],layout:{'text-field':['get','l'],'text-font':['Noto Sans Bold'],'text-size':12,'text-anchor':'top','text-offset':[0,LBL],'text-allow-overlap':false},paint:{'text-color':'#ffffff','text-halo-color':'#0b0f17','text-halo-width':2}},
@@ -27,18 +27,13 @@
   const g=sig(st);if(g===sent)return;sent=g;call('style',JSON.stringify(st));icons()}
  function icons(){if(iconsDone||typeof T==='undefined')return;iconsDone=true;
   // три вигляди кожного типу, як на сайті: f- суцільний (місце назвав канал), o- порожній (місце вгадує карта), h- завершена ціль
-  const DK='#0b0e17',cvs=(w,h)=>{const cv=document.createElement('canvas');cv.width=w;cv.height=h;return[cv,cv.getContext('2d')]};
-  for(const [k,t] of Object.entries(T)){const one=(c,i)=>{const img=new Image();return new Promise(ok=>{img.onload=()=>ok(img);
-    img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="54" height="54" fill="${c}" stroke="${c}" stroke-linecap="round" stroke-linejoin="round">${i}</svg>`)})};
-   Promise.all([one(t.c,t.i),one(DK,t.i),one(DK,konOf(k,`fill="${t.c}" stroke="${t.c}"`,''))]).then(([clr,drk,kon])=>{const n=96,m=n/2;
-    for(const v of ['h','f','o']){const [cv,g]=cvs(n,n),at=im=>g.drawImage(im,m-27,m-27,54,54);
-     g.beginPath();g.arc(m,m,m-6,0,7);g.fillStyle=v==='h'?'rgba(11,15,23,.93)':v==='f'?t.c:'rgba(8,11,18,.55)';g.fill();
-     if(v==='o'){g.lineWidth=8;g.strokeStyle='rgba(8,11,18,.75)';g.stroke()}g.lineWidth=v==='o'?4.5:5;g.strokeStyle=t.c;g.stroke();
-     at(v==='h'?clr:v==='f'?drk:kon)
-     call('image',v+'-'+k,cv.toDataURL('image/png'),false)}})}
-  // риски давності: картинка тієї ж ширини, що й значок, із тим самим центром, — тож на кожному телефоні стоять рівно під ним
-  for(let d=1;d<=3;d++){const [cv,g]=cvs(96,124),box=(x,y,w,h,c)=>{const r=h/2;g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.fillStyle=c;g.fill()};
-   box(17,98,62,20,'rgba(8,11,18,.94)');for(let i=0;i<3;i++)box(23+i*18,103,14,10,i<d?'#fff':'rgba(255,255,255,.24)');
+  const cvs=(w,h)=>{const cv=document.createElement('canvas');cv.width=w;cv.height=h;return[cv,cv.getContext('2d')]};
+  for(const [k,t] of Object.entries(T))for(const [v,m,c] of [['f','f',t.c],['o','o',t.c],['h','f','#9aa1b0']]){const img=new Image(),n=120;
+   img.onload=()=>{const [cv,g]=cvs(n,n);g.drawImage(img,0,0,n,n);call('image',v+'-'+k,cv.toDataURL('image/png'),false)};
+   img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -2 28 28" width="${n}" height="${n}">${silOf(k,m,c)}</svg>`)}
+  // риски давності: картинка з тим самим центром, що й значок, — тож на кожному телефоні стоять рівно під ним
+  for(let d=1;d<=3;d++){const [cv,g]=cvs(96,158),box=(x,y,w,h,c)=>{const r=h/2;g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.fillStyle=c;g.fill()};
+   box(17,136,62,20,'rgba(8,11,18,.94)');for(let i=0;i<3;i++)box(23+i*18,141,14,10,i<d?'#fff':'rgba(255,255,255,.24)');
    call('image','dv'+d,cv.toDataURL('image/png'),false)}
   for(const [k,home,hot] of [['pin',0,0],['pin-home',1,0],['pin-hot',1,1]]){const img=new Image();
    img.onload=()=>{const cv=document.createElement('canvas');cv.width=64;cv.height=84;cv.getContext('2d').drawImage(img,0,0,64,84);call('image',k,cv.toDataURL('image/png'),false)};
@@ -68,9 +63,9 @@
  window.APPheads=v=>{const f=[];
   window.__appV=v;const now=Date.now();
   for(const e of v){const l=e.pts[e.pts.length-1];if(!l)continue;const o=e._off||{la:0,lo:0},t=T[e.type]||T.other,ended=e.status==='ended';
-   let pos=[l.lon+o.lo,l.lat+o.la],co=0;try{const g=EST.get(e.id);if(g){const m=motPos(g,now),q=shownPos(e.id,g,now);pos=[q.lon,q.lat];co=m.coast?1:0}else if(ended){const h=endHold(e),k=TR[e.id]&&TR[e.id].mk;if(h&&h.gone)continue;if(k){const q=k.getLatLng();pos=[q.lng,q.lat]}}}catch(x){}   // завершена — там, де її значок на сторінці
+   let pos=[l.lon+o.lo,l.lat+o.la],co=0,r=headOf(e);try{const g=EST.get(e.id);if(g){const m=motPos(g,now),q=shownPos(e.id,g,now);pos=[q.lon,q.lat];co=m.coast?1:0}else if(ended){const h=endHold(e),k=TR[e.id]&&TR[e.id].mk;if(h&&h.gone)continue;if(k){const q=k.getLatLng();pos=[q.lng,q.lat]}}}catch(x){}   // завершена — там, де її значок на сторінці
    let lab='';try{lab=P.labels&&!ended?hm(l.t||e.t)+' · '+(l.acc==='водосховище'?(/ЛБЗ/.test(l.label)?'від ЛБЗ':'над водою'):shortPl(l.label)):'';if(co)lab='Орієнтовно'+(lab?'\n'+lab:'')}catch(x){}
-   f.push({type:'Feature',properties:{k:'h',id:e.id,t:T[e.type]?e.type:'other',c:t.c,e:ended?1:co?2:0,d:ended||(typeof REPLAY!=='undefined'&&REPLAY)?0:davOf(now-(l.t||e.t)),n:e.num!=null?'#'+e.num:'',l:lab,z:ended?0:sel===e.id?2:1},geometry:{type:'Point',coordinates:pos}})}
+   f.push({type:'Feature',properties:{k:'h',id:e.id,t:T[e.type]?e.type:'other',c:t.c,e:ended?1:co?2:0,q:r==null?0:1,r:r==null?0:Math.round(r),d:ended||(typeof REPLAY!=='undefined'&&REPLAY)?0:davOf(now-(l.t||e.t)),n:e.num!=null?'#'+e.num:'',l:lab,z:ended?0:sel===e.id?2:1},geometry:{type:'Point',coordinates:pos}})}
   try{if(me)f.push({type:'Feature',properties:{k:'me'},geometry:{type:'Point',coordinates:[me.lon,me.lat]}})}catch(x){}
   const pin=(p,i)=>f.push({type:'Feature',properties:{k:'pin',i},geometry:{type:'Point',coordinates:[p.lon,p.lat]}});
   try{for(const p of P.places)pin(p,PLHOT&&PLHOT.has(p.n)?'pin-hot':'pin-home');if(PIN)pin(PIN,'pin')}catch(x){}
@@ -95,8 +90,8 @@ html.app #ttl::after{content:' · Vulkan';font-size:11px;font-weight:600;color:#
 /* Як зникає ціль: «сигнал зник» (розсипається), «упала у воду» (пірнає, сплеск), «знешкоджено» (перекреслення, без вибуху) */
 #fx{position:fixed;inset:0;pointer-events:none;z-index:997;overflow:hidden}
 #fx .fx{position:absolute;left:0;top:0;width:0;height:0}
-#fx .fi{position:absolute;left:-17px;top:-17px;width:34px;height:34px;border-radius:50%;background:rgba(11,15,23,.93);border:2.5px solid var(--c);display:grid;place-items:center;box-shadow:0 0 14px color-mix(in srgb,var(--c) 60%,transparent)}
-#fx .fi svg{width:20px;height:20px;fill:var(--c);stroke:var(--c);stroke-linecap:round;stroke-linejoin:round}
+#fx .fi{position:absolute;left:-17px;top:-17px;width:34px;height:34px;display:grid;place-items:center}
+#fx .fi svg{width:34px;height:34px;overflow:visible;fill:var(--c);stroke:var(--c);stroke-linecap:round;stroke-linejoin:round}
 #fx .fly .fi{opacity:.8}
 #fx .lost.calmE .fi{animation:fxShrink 1.4s .2s ease-in forwards}
 #fx .lost:not(.calmE) .fi{animation:fxFlick 1.3s steps(1) forwards,fxShrink 1.6s .5s cubic-bezier(.5,0,.9,.4) forwards}
@@ -224,7 +219,7 @@ body.pick #sheet,body.pick #tabbar,body.pick #alr,body.replay #alr{visibility:hi
 #elder .ebl{margin-top:16px;background:none;border:1px solid rgba(255,255,255,.3);color:#fff;padding:12px 18px;border-radius:14px;font:inherit;font-size:16px}
 body.hc{--mu:#c9cfdb}body.hc .lab,body.hc .agep{color:#fff!important;font-weight:900!important;background:#000!important}body.hc .sec{color:#e9edf5}
 body.bigui #sheet,body.bigui #shUp,body.bigui #hud,body.bigui #tabbar,body.bigui #chips{zoom:1.12}body.bigui .mk{transform:scale(1.2)}
-body.eco .mk .scan,body.eco .mk .pr,body.eco .mk .lift,body.eco .halo,body.eco .wp,body.eco .rip,body.eco .wave{animation:none!important}
+body.eco .mk .lift,body.eco .halo,body.eco .wp,body.eco .rip,body.eco .wave{animation:none!important}
 body.lab-s .lab{font-size:10px!important}body.lab-l .lab{font-size:14px!important;font-weight:800}
 #tvX{display:none;position:fixed;z-index:5000;right:12px;top:calc(var(--top) + 12px);height:44px;padding:0 16px;align-items:center;border-radius:22px;border:1px solid var(--line2);background:rgba(12,14,22,.9);color:#fff;font:inherit;font-weight:800;font-size:14px;cursor:pointer}
 /* кнопки меню однакові на телефоні й комп'ютері; де саме стоїть меню — нижче, окремо для кожного */
@@ -266,7 +261,7 @@ body.lab-s .lab{font-size:10px!important}body.lab-l .lab{font-size:14px!importan
 .fchips button{height:36px;padding:0 12px;border-radius:12px;border:1px solid var(--line2);background:transparent;color:#c9cfdb;font:inherit;font-weight:700;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
 .fchips button.on{border-color:#ffb020;background:rgba(255,176,32,.14);color:#ffd58a}.fchips svg{width:16px;height:16px;fill:currentColor;stroke:currentColor}
 @media (prefers-reduced-motion:reduce){#tabbar #tbC.hot{animation:none}}
-.mk .numb{position:absolute;left:-6px;top:-6px;z-index:3;min-width:20px;height:16px;padding:0 4px;border-radius:8px;background:#0b0e17;border:1.5px solid var(--c);color:#fff;font:800 10px/13px system-ui;text-align:center}
+.mk .numb{position:absolute;left:50%;right:auto;top:-17px;transform:translateX(-50%);z-index:3;min-width:20px;height:16px;padding:0 4px;border-radius:8px;background:#0b0e17;border:1.5px solid var(--c);color:#fff;font:800 10px/13px system-ui;text-align:center}
 .mk.dz1 .sq{box-shadow:0 0 0 3px #ffb020,0 0 22px #ffb020!important}.mk.dz2 .sq{box-shadow:0 0 0 3px #ff3d5a,0 0 26px #ff3d5a!important;animation:dzp 1s ease-in-out infinite}
 @keyframes dzp{50%{box-shadow:0 0 0 5px #ff3d5a,0 0 40px #ff3d5a}}
 .mk.morph .lift{animation:morph .7s cubic-bezier(.2,.9,.3,1.3)!important}@keyframes morph{0%{transform:scale(.4);filter:blur(5px)}60%{filter:blur(0)}100%{transform:scale(1)}}
@@ -285,7 +280,7 @@ body.lab-s .lab{font-size:10px!important}body.lab-l .lab{font-size:14px!importan
 #tlR{width:100%;accent-color:#ffb020;height:34px}
 body.replay.sh-peek #sheet{transform:translateY(100%)!important}   /* на таймлайні згорнутий список ховаємо — його місце займає таймлайн */
 body.replay:not(.sh-peek) #tl{display:none!important}   /* відкрили список у минулому — таймлайн повернеться, коли згорнете список */
-body.replay #pushCard,body.replay #askCard{display:none!important}body.replay .mk .rim,body.replay .mk .dv,body.replay .mk .agep,body.replay .lage{display:none}
+body.replay #pushCard,body.replay #askCard{display:none!important}body.replay .mk .dv,body.replay .mk .agep,body.replay .lage{display:none}
 .mdl{position:fixed;inset:0;z-index:1006;display:none;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.45)}.mdl.show{display:flex}
 .mdl>div{width:100%;max-width:520px;max-height:82vh;overflow:auto;background:#12151e;border:1px solid var(--line2);border-radius:20px 20px 0 0;padding:16px 16px calc(var(--bot) + 16px);color:#fff}
 .mdl h3{margin:0 0 6px;font-size:19px}.mdl .x{float:right;border:0;background:rgba(255,255,255,.1);color:#fff;width:32px;height:32px;border-radius:50%}
@@ -519,8 +514,6 @@ a.lnk{color:#aab6ff;text-decoration:none}
 .mk .hd{position:absolute;inset:-12px;transition:transform .8s var(--ease);pointer-events:none}
 .mk .hd::before{content:"";position:absolute;left:50%;top:0;margin-left:-6px;border:6px solid transparent;border-bottom:9px solid var(--c);border-top:0;filter:drop-shadow(0 0 4px var(--c))}
 .mk b{position:absolute;right:-8px;top:-8px;background:var(--c);color:#05060a;border-radius:10px;font-size:11.5px;font-weight:850;padding:0 6px;line-height:19px;box-shadow:0 2px 6px rgba(0,0,0,.45);z-index:2}
-.mk.new::after{content:"";position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;border:2px solid var(--c);animation:ring3d 1.8s infinite;pointer-events:none}
-@keyframes ring3d{from{transform:scale(.45,.17);opacity:1}to{transform:scale(1.7,.62);opacity:0}}   /* хвиля по «землі» — сплюснута, як у перспективі */
 .mk.end{filter:grayscale(.9) brightness(.8)}.mk.end .sq{box-shadow:none}
 .mk.sel{transform:scale(1.22)}
 /* «майже 3D»: значок висить над землею — тінь на місці загрози, тонка ніжка, блиск і фаска на корпусі */
@@ -545,40 +538,31 @@ a.lnk{color:#aab6ff;text-decoration:none}
 @keyframes bank{0%,100%{scale:1 1}50%{scale:.84 1}}
 .twd{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:8px;background:rgba(8,10,16,.8);border:1px dashed var(--c);color:#e9ebf5}
 .arw{width:0;height:0;margin:0 auto;border-left:6px solid transparent;border-right:6px solid transparent;border-bottom:12px solid var(--c);filter:drop-shadow(0 0 2px rgba(0,0,0,.8))}
-.lab{position:absolute;top:47px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:11px;font-weight:700;padding:2px 7px;border-radius:8px;
+.lab{position:absolute;top:53px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:11px;font-weight:700;padding:2px 7px;border-radius:8px;
  background:rgba(8,10,16,.82);border:1px solid color-mix(in srgb,var(--c) 45%,transparent);color:#e9ebf5;pointer-events:none;max-width:200px;overflow:hidden;text-overflow:ellipsis}
 .mk .sq{inset:7px!important;border-radius:50%!important;transform:none!important;border:0!important;box-shadow:0 0 0 2.5px var(--c),inset 0 2px 1px rgba(255,255,255,.14),0 8px 16px rgba(0,0,0,.55),0 0 18px color-mix(in srgb,var(--c) 45%,transparent)!important}
 .mk.ap .sq{box-shadow:0 0 0 2px var(--c),0 8px 16px rgba(0,0,0,.55)!important;outline:1.5px dashed color-mix(in srgb,var(--c) 70%,transparent);outline-offset:3px}
 .mk .ic{width:28px;height:28px}
 .mk .ic svg{filter:drop-shadow(0 0 .6px #000) drop-shadow(0 1px 1px rgba(0,0,0,.7)) drop-shadow(0 0 5px color-mix(in srgb,var(--c) 60%,transparent))!important}
 .mk .sq{background:radial-gradient(circle at 32% 24%,rgba(255,255,255,.28),transparent 30%),radial-gradient(circle at 50% 55%,color-mix(in srgb,var(--c) 16%,#0b0e17) 0,#07090f 75%)!important}
-/* Звідки відоме місце (27.12, власник: «Зроби спочатку 1 та 2»). Суцільний значок — місце назвав канал або ціль саме летить до нього.
+/* Силуети без кола, у стилі військових карт (27.12, власник: «Зроби значки як на віражі… наші стилізуй»). Суцільний — місце назвав канал або ціль саме летить до нього.
    Порожній, лише контур (.coast) — канал мовчить, місце вгадує карта. Розмір, кільце небезпеки й слово «Орієнтовно» в обох ті самі: здогад — не менша загроза */
-.mk:not(.end) .sq{background:var(--c)!important;box-shadow:0 0 0 2px var(--c),0 0 0 3.2px rgba(8,11,18,.85),0 8px 16px rgba(0,0,0,.5),0 0 18px color-mix(in srgb,var(--c) 45%,transparent)!important}
-.mk:not(.end) .ic svg{fill:#0b0e17;stroke:#0b0e17;filter:none!important}
-.lgl-mk.coast .mk:not(.end) .sq{background:rgba(8,11,18,.55)!important;box-shadow:0 0 0 2px var(--c),0 0 0 3.2px rgba(8,11,18,.75),inset 0 0 0 1.2px rgba(8,11,18,.75)!important;outline:0!important}
-.mk .kon{display:none}.mk .kon .k1{fill:var(--c);stroke:var(--c)}.lgl-mk.coast .mk .kon{display:inline}.lgl-mk.coast .mk .ful{display:none}
-.mk.dz1:not(.end) .sq,.lgl-mk.coast .mk.dz1:not(.end) .sq{box-shadow:inset 0 0 0 2px var(--c),0 0 0 1.5px #0b0e17,0 0 0 4.7px #ffb020,0 0 24px #ffb020!important}
-.mk.dz2:not(.end) .sq,.lgl-mk.coast .mk.dz2:not(.end) .sq{box-shadow:inset 0 0 0 2px var(--c),0 0 0 1.5px #0b0e17,0 0 0 4.7px #ff3d5a,0 0 28px #ff3d5a!important}
+.mk .sq,.mk.ap .sq{inset:0!important;background:none!important;box-shadow:none!important;outline:0!important}
+.mk.ap:not(.end) .sq{outline:1.5px dashed color-mix(in srgb,var(--c) 55%,transparent)!important;outline-offset:-1px}
+.mk .ic{width:40px;height:40px}.mk .ic svg{overflow:visible;filter:none!important}
+.mk .kon{display:none}.lgl-mk.coast .mk .kon{display:inline}.lgl-mk.coast .mk .ful{display:none}
+/* коло є лише в небезпечної цілі */
+.mk.dz1:not(.end) .sq{outline:0!important;background:rgba(8,11,18,.3)!important;box-shadow:0 0 0 1px #0b0e17,0 0 0 4px #ffb020,0 0 22px #ffb020!important}
+.mk.dz2:not(.end) .sq{outline:0!important;background:rgba(8,11,18,.3)!important;box-shadow:0 0 0 1px #0b0e17,0 0 0 4px #ff3d5a,0 0 26px #ff3d5a!important}
 /* Давність: як давно про ціль писав канал — три риски, дві, одна (межі — DAV). Без зеленого: свіжа ціль — не безпечна */
-.mk .dv{position:absolute;left:50%;top:37px;transform:translateX(-50%);z-index:3;display:flex;gap:2px;padding:2px 3px;border-radius:5px;background:rgba(8,11,18,.94);pointer-events:none}
+.mk .dv{position:absolute;left:50%;top:43px;transform:translateX(-50%);z-index:3;display:flex;gap:2px;padding:2px 3px;border-radius:5px;background:rgba(8,11,18,.94);pointer-events:none}
 .mk .dv i{width:6px;height:4px;border-radius:2px;background:#fff}.mk .dv.d2 i:nth-child(3),.mk .dv.d1 i:nth-child(n+2){background:rgba(255,255,255,.24)}
-.mk .scan{position:absolute;inset:-4px;width:54px;height:54px;pointer-events:none;overflow:visible;opacity:.9}
-.mk.fly .scan{animation:scan 7s linear infinite}.mk.end .scan{display:none}
-@keyframes scan{to{rotate:360deg}}
-.mk.fly .pr{transform-box:fill-box;transform-origin:center;animation:prop .22s linear infinite}
-@keyframes prop{to{rotate:360deg}}
-.mk.fly .fl,.badge .fl{animation:flame .18s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:50% 0}
-@keyframes flame{to{scale:1 1.35;opacity:.75}}
 .mk.fly.quad .ic svg{animation:hover 1.8s ease-in-out infinite}
-@media (prefers-reduced-motion:reduce){.mk .scan,.mk .pr,.mk .fl{animation:none!important}}
 .mk .hd{inset:1px}.mk .hd::before{top:-4px}
-.mk .rim{position:absolute;inset:0;width:46px;height:46px;pointer-events:none;overflow:visible}
 /* значок точно в своїй точці: без «підйому» над землею — інакше на карті здається, що він не по центру кола точності */
 .mk .lift{transform:none!important}.mk.fly .lift{animation:bobc 2.6s ease-in-out infinite}@keyframes bobc{50%{transform:scale(1.045)}}
 .mk .stalk,.mk .gs{display:none!important}
-.mk.end .rim{display:none}
-.mk .agep{position:absolute;left:50%;top:47px;transform:translateX(-50%);font-size:10.5px;font-weight:800;color:#dfe4ee;background:rgba(8,11,18,.88);border:1px solid color-mix(in srgb,var(--c) 45%,transparent);padding:2px 6px;border-radius:7px;white-space:nowrap;pointer-events:none;font-variant-numeric:tabular-nums}
+.mk .agep{position:absolute;left:50%;top:53px;transform:translateX(-50%);font-size:10.5px;font-weight:800;color:#dfe4ee;background:rgba(8,11,18,.88);border:1px solid color-mix(in srgb,var(--c) 45%,transparent);padding:2px 6px;border-radius:7px;white-space:nowrap;pointer-events:none;font-variant-numeric:tabular-nums}
 .mk.end .agep{display:none}
 .lage{font-style:normal;color:var(--mu)}
 .lgl-mk.tgone{opacity:0!important;transition:opacity 1.5s;pointer-events:none}.lgl-mk.tghost{opacity:.45}.lgl-mk.coast .lab::before,.lgl-mk.coast .agep::before{content:attr(data-pk) ' · ';color:#d6c4ff}.lgl-mk.coast .agep{display:block}
@@ -686,7 +670,7 @@ body.pvNoPid :is(.pidW,.pidCh){display:none!important}
 .swm{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px 0 0 -29px;border-radius:50%;border:1.5px dashed var(--c);opacity:.55;pointer-events:none;animation:swr 14s linear infinite}
 .swm i{position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:var(--c);box-shadow:0 0 6px var(--c);transform:rotate(calc(var(--k) * 360deg / var(--n))) translateY(-29px)}
 @keyframes swr{to{transform:rotate(360deg)}}
-.mk b.swb{right:-14px;top:-12px;font-size:12px;padding:0 7px;line-height:20px;border:1.5px solid #05060a}
+.mk b.swb{right:-18px;top:-3px;font-size:12px;padding:0 7px;line-height:20px;border:1.5px solid #05060a}
 body.eco .swm{animation:none}@media (prefers-reduced-motion:reduce){.swm{animation:none}}
 #nightV{position:fixed;inset:0;pointer-events:none;z-index:99999;background:#ff7a2a;mix-blend-mode:multiply;opacity:0;transition:opacity .8s}
 body.night #nightV{opacity:.42}
@@ -708,7 +692,7 @@ body.night{--night:1}
 /* Багато цілей одразу: другорядні значки без «живих» ефектів (світіння — статичне, без фільтра і обертань), головні — як завжди */
 .mk.calm .ic svg,.ghost.calm{filter:none!important}.ghost.calm svg{animation:none!important}
 .mk.calm .ic::before{content:"";position:absolute;inset:-6px;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--c) 42%,transparent) 0,transparent 70%);pointer-events:none;z-index:-1}
-.mk.calm .scan,.mk.calm .pr,.mk.calm .fl,.mk.calm .ic svg,.mk.calm .lift,.mk.calm .swm{animation:none!important}
+.mk.calm .ic svg,.mk.calm .lift,.mk.calm .swm{animation:none!important}
 /* картки поза екраном браузер не розкладає — список зі сотнею цілей не гальмує */
 .card{content-visibility:auto;contain-intrinsic-size:auto 76px}
 /* підпис джерел карти згорнутий у «i»; розгортається натисканням */
@@ -967,23 +951,24 @@ window.L={
 </script>
 <script>
 // ===================== Типи загроз =====================
-// Силуети (вигляд згори, ніс угору — повертаються за напрямком руху). Спрощені обриси за публічними фото.
+// Силуети (вигляд згори, ніс угору — повертаються за напрямком руху). Власні малюнки в одному стилі: суцільна пляма кольору типу й тонкий темний контур, без кола.
+// class="zn" — темна позначка всередині; у порожньому значку вона кольорова.
 const T={
- fpv:{n:'FPV',c:'#2ee6c8',k:'quad',i:'<g class="pr"><circle cx="5.4" cy="5.4" r="4.1" fill-opacity=".26" stroke="none"/><path d="M1.8000000000000003 5.4h7.2" stroke-width="1" stroke-opacity=".8" fill="none"/></g><g class="pr"><circle cx="18.6" cy="5.4" r="4.1" fill-opacity=".26" stroke="none"/><path d="M15.000000000000002 5.4h7.2" stroke-width="1" stroke-opacity=".8" fill="none"/></g><g class="pr"><circle cx="5.4" cy="18.6" r="4.1" fill-opacity=".26" stroke="none"/><path d="M1.8000000000000003 18.6h7.2" stroke-width="1" stroke-opacity=".8" fill="none"/></g><g class="pr"><circle cx="18.6" cy="18.6" r="4.1" fill-opacity=".26" stroke="none"/><path d="M15.000000000000002 18.6h7.2" stroke-width="1" stroke-opacity=".8" fill="none"/></g><path d="M6.3 6.3l11.4 11.4M17.7 6.3L6.3 17.7" stroke-width="2.4" stroke-linecap="round" fill="none"/><circle cx="5.4" cy="5.4" r="1.5" stroke="none"/><circle cx="18.6" cy="5.4" r="1.5" stroke="none"/><circle cx="5.4" cy="18.6" r="1.5" stroke="none"/><circle cx="18.6" cy="18.6" r="1.5" stroke="none"/><rect x="9.1" y="8.2" width="5.8" height="7.8" rx="1.8" stroke="none"/><circle cx="12" cy="9.9" r="1.15" fill="#0b0e17" stroke="none"/>'},
- molniya:{n:'Молнія',c:'#ffd84a',k:'plane',i:'<rect x="10.9" y="3" width="2.2" height="16.6" rx="1.1" stroke="none"/><rect x="1.8" y="7.3" width="20.4" height="2.7" rx="1.3" stroke="none"/><path d="M7.8 17.6h8.4v2H7.8z" stroke="none"/><path d="M12 8v9" stroke="#0b0e17" stroke-opacity=".45" stroke-width=".9" fill="none"/><g class="pr"><path d="M9.3 2.6h5.4" stroke-width="1.5" stroke-linecap="round" fill="none"/></g>'},
- lancet:{n:'Ланцет',c:'#ff7a3d',k:'plane',i:'<rect x="10.85" y="1.8" width="2.3" height="19" rx="1.15" stroke="none"/><path d="M12 6.6 5.2 3.4M12 6.6l6.8-3.2" stroke-width="1.9" stroke-linecap="round" fill="none"/><path d="M12 15.4 3.6 11.8M12 15.4l8.4-3.6" stroke-width="2.2" stroke-linecap="round" fill="none"/><circle cx="12" cy="3.2" r=".8" fill="#0b0e17" stroke="none"/><g class="pr"><path d="M9.8 21.5h4.4" stroke-width="1.5" stroke-linecap="round" fill="none"/></g>'},
- drone:{n:'Шахед',c:'#ffa62b',k:'plane',i:'<path d="M12 2.1 21.4 17.6 21 19.5 12 17.1 3 19.5 2.6 17.6Z" stroke="none"/><path d="M20.5 15.4l1.5-.5.5 4.4-1.3.3zM3.5 15.4 2 14.9l-.5 4.4 1.3.3z" stroke="none"/><path d="M12 5v11.4" stroke="#0b0e17" stroke-opacity=".55" stroke-width="1.3" fill="none"/><path d="M7 14.6 12 7.2l5 7.4" stroke="#0b0e17" stroke-opacity=".3" stroke-width=".9" fill="none"/><g class="pr"><path d="M9.4 19.3h5.2" stroke-width="1.7" stroke-linecap="round" fill="none"/></g>'},
- orlan:{n:'Орлан',c:'#86e39a',k:'plane',i:'<rect x="10.9" y="2.4" width="2.2" height="15.6" rx="1.1" stroke="none"/><rect x=".8" y="7.5" width="22.4" height="2.2" rx="1.1" stroke="none"/><path d="M8.2 17.1h7.6v1.8H8.2z" stroke="none"/><path d="M11.4 18.6h1.2v3h-1.2z" stroke="none"/><g class="pr"><path d="M9.4 12.6h5.2" stroke-width="1.5" stroke-linecap="round" fill="none"/></g>'},
- zala:{n:'ZALA',c:'#9fd6ff',k:'plane',i:'<path d="M12 4.4 23 13.6 20.6 15 12 10.9 3.4 15 1 13.6Z" stroke="none"/><rect x="10.9" y="7.8" width="2.2" height="7.8" rx="1.1" stroke="none"/><path d="M12 6v8" stroke="#0b0e17" stroke-opacity=".45" stroke-width=".9" fill="none"/><g class="pr"><path d="M9.6 16.6h4.8" stroke-width="1.5" stroke-linecap="round" fill="none"/></g>'},
- supercam:{n:'Supercam',c:'#cdb0ff',k:'plane',i:'<path d="M12 3.6C13.4 3.6 14.2 4.8 14.4 6.2C17.8 7 21 10 23.2 14.4L22.5 15.6C20.2 13.6 17.6 12.4 15.2 12.3C14.4 14.4 13.4 15.6 12 15.6S9.6 14.4 8.8 12.3C6.4 12.4 3.8 13.6 1.5 15.6L.8 14.4C3 10 6.2 7 9.6 6.2C9.8 4.8 10.6 3.6 12 3.6Z" stroke="none"/><circle cx="12" cy="8.3" r="1.4" fill="#0b0e17" stroke="none"/><path d="M10.8 11.2h2.4v2.1h-2.4z" fill="#0b0e17" fill-opacity=".45" stroke="none"/><path d="M3 14.4l2.6-1.6M21 14.4l-2.6-1.6" stroke="#0b0e17" stroke-opacity=".55" stroke-width=".8" fill="none"/><g class="pr"><path d="M9.2 2.5h5.6" stroke-width="1.6" stroke-linecap="round" fill="none"/></g>'},
- mavic:{n:'Мавік/скиди',c:'#52d0ff',k:'quad',i:'<g class="pr"><circle cx="6" cy="6.4" r="3.3" fill-opacity=".26" stroke="none"/><path d="M3.1 6.4h5.8" stroke-width="1" stroke-opacity=".8" fill="none"/></g><g class="pr"><circle cx="18" cy="6.4" r="3.3" fill-opacity=".26" stroke="none"/><path d="M15.1 6.4h5.8" stroke-width="1" stroke-opacity=".8" fill="none"/></g><g class="pr"><circle cx="6" cy="17.6" r="3.3" fill-opacity=".26" stroke="none"/><path d="M3.1 17.6h5.8" stroke-width="1" stroke-opacity=".8" fill="none"/></g><g class="pr"><circle cx="18" cy="17.6" r="3.3" fill-opacity=".26" stroke="none"/><path d="M15.1 17.6h5.8" stroke-width="1" stroke-opacity=".8" fill="none"/></g><path d="M7.4 7.6l3 2.4M16.6 7.6l-3 2.4M7.4 16.4l3-2.2M16.6 16.4l-3-2.2" stroke-width="2" stroke-linecap="round" fill="none"/><rect x="9.2" y="7.6" width="5.6" height="9.4" rx="2.4" stroke="none"/><circle cx="12" cy="8.4" r="1.4" fill="#0b0e17" stroke="none"/>'},
- uav:{n:'Невизначений БпЛА',c:'#ffbd7a',k:'',i:'<circle cx="12" cy="12" r="8.6" fill="none" stroke-width="2.2"/><text x="12" y="16.6" text-anchor="middle" font-size="13" font-weight="800" font-family="system-ui,sans-serif" stroke="none">?</text>'},
- recon:{n:'Розвідник',c:'#66d4ef',k:'eye',i:'<path d="M12 5.6C6.4 5.6 2.8 12 2.8 12s3.6 6.4 9.2 6.4 9.2-6.4 9.2-6.4S17.6 5.6 12 5.6Z" stroke="none"/><circle cx="12" cy="12" r="3.6" fill="#0b0e17" stroke="none"/><circle cx="12" cy="12" r="1.7" stroke="none"/><circle cx="13.3" cy="10.7" r=".8" fill="#fff" fill-opacity=".8" stroke="none"/>'},
- missile:{n:'Ракета',c:'#ff3d5a',k:'missile',i:'<path d="M12 1.4c1.9 2.5 2.4 6 2.4 9.6v5.4l3.6 3.9-3.6-.9-2.4 2.6-2.4-2.6-3.6.9 3.6-3.9V11c0-3.6.5-7.1 2.4-9.6z" stroke="none"/><path d="M12 3.2v12" stroke="#0b0e17" stroke-opacity=".4" stroke-width=".9" fill="none"/><path class="fl" d="M12 20.4c-1.1 1.3-1.3 2.5 0 3.4 1.3-.9 1.1-2.1 0-3.4z" fill="#ffd27a" stroke="none"/>'},
- kab:{n:'КАБ',c:'#bd85ff',k:'bomb',i:'<path d="M12 2.2c2.6 0 4 3.6 4 8.6 0 3.4-1.8 5.6-4 5.6s-4-2.2-4-5.6c0-5 1.4-8.6 4-8.6z" stroke="none"/><path d="M2.6 10.2h18.8v1.7H2.6z" stroke="none"/><path d="M8.6 16.2 6.8 21.4h10.4l-1.8-5.2z" stroke="none"/><path d="M12 4v11" stroke="#0b0e17" stroke-opacity=".4" stroke-width=".9" fill="none"/>'},
- arty:{n:'Артобстріл',c:'#ff4d4d',k:'arty',i:'<path d="M12 2.4c1.9 1.6 2.7 4 2.7 6.7V17H9.3V9.1c0-2.7.8-5.1 2.7-6.7z" stroke="none"/><rect x="8.8" y="17.7" width="6.4" height="2.7" rx=".7" stroke="none"/><path d="M12 5v11" stroke="#0b0e17" stroke-opacity=".4" stroke-width=".9" fill="none"/><path d="M5.6 8.5v7M18.4 8.5v7M3.4 11v4.5M20.6 11v4.5" stroke-width="1.3" stroke-linecap="round" fill="none" stroke-opacity=".6"/>'},
- other:{n:'Загроза',c:'#a3a8bd',k:'',i:'<circle cx="12" cy="12" r="6"/>'}};
-const ROT={fpv:1,mavic:1,molniya:1,lancet:1,drone:1,orlan:1,zala:1,supercam:1,missile:1,kab:1};
+ fpv:{n:'FPV',c:'#2ee6c8',k:'quad',i:'<path d="M6 6l12 12M18 6 6 18" stroke-width="2.4" stroke-linecap="round" fill="none"/><circle cx="5.2" cy="5.2" r="4.2" stroke="none"/><circle cx="18.8" cy="5.2" r="4.2" stroke="none"/><circle cx="5.2" cy="18.8" r="4.2" stroke="none"/><circle cx="18.8" cy="18.8" r="4.2" stroke="none"/><path d="M10.7 6.4h2.6l.6 1.8 1.7 1.9v5.3l-1.8 2h-3.6l-1.8-2v-5.3l1.7-1.9z" stroke="none"/><circle class="zn" cx="5.2" cy="5.2" r="1.7" fill="#0b0e17" stroke="none"/><circle class="zn" cx="18.8" cy="5.2" r="1.7" fill="#0b0e17" stroke="none"/><circle class="zn" cx="5.2" cy="18.8" r="1.7" fill="#0b0e17" stroke="none"/><circle class="zn" cx="18.8" cy="18.8" r="1.7" fill="#0b0e17" stroke="none"/>'},
+ molniya:{n:'Молнія',c:'#ffd84a',k:'plane',i:'<path d="M1 7.4c0-.5.4-.8.9-.8h20.2c.5 0 .9.3.9.8v2.7c0 .5-.4.8-.9.8H1.9c-.5 0-.9-.3-.9-.8z" stroke="none"/><path d="M10.6 3.4h2.8v8.4l-.7 9.6h-1.4l-.7-9.6z" stroke="none"/><path d="M7 17.6h10v2.7H7z" stroke="none"/><path d="M8.8 2.8h6.4" stroke-width="1.3" stroke-linecap="round" fill="none"/>'},
+ lancet:{n:'Ланцет',c:'#ff7a3d',k:'plane',i:'<path d="M12 .9c.9 0 1.5.9 1.5 2.1v18.2h-3V3c0-1.2.6-2.1 1.5-2.1z" stroke="none"/><path d="M11 5.8 3.4 8.2v2.4l7.6-.9zM13 5.8l7.6 2.4v2.4L13 9.7zM11 14.2l-9.4 3.4V20l9.4-1.5zM13 14.2l9.4 3.4V20L13 18.5z" stroke="none"/><path d="M9.3 22.4h5.4" stroke-width="1.3" stroke-linecap="round" fill="none"/>'},
+ drone:{n:'Шахед',c:'#ffa62b',k:'plane',i:'<path d="M12 1.4c1.2 0 1.8 1.1 1.9 2.7l.2 3.3 7.5 10.4v-1.9h1.2v6.3h-1.2v-1.1h-7.3l-.5 1.5h-3.6l-.5-1.5H2.4v1.1H1.2v-6.3h1.2v1.9L9.9 7.4l.2-3.3c.1-1.6.7-2.7 1.9-2.7z" stroke="none"/>'},
+ orlan:{n:'Орлан',c:'#86e39a',k:'plane',i:'<path d="M12 7 .7 7.9v1.7L12 10.9l11.3-1.3V7.9z" stroke="none"/><path d="M12 2.8c1 0 1.4.8 1.4 2.1v6.5l-.7 9h-1.4l-.7-9V4.9c0-1.3.4-2.1 1.4-2.1z" stroke="none"/><path d="M8 18.4h8v1.8H8z" stroke="none"/><path d="M9.4 2.5h5.2" stroke-width="1.1" stroke-linecap="round" fill="none"/>'},
+ zala:{n:'ZALA',c:'#9fd6ff',k:'plane',i:'<path d="M12 4.2c1 0 1.6.9 1.9 2.1l9.5 8.3-.5 2.6-7.4-3.4-1.7.4-.9 2.6h-1.8l-.9-2.6-1.7-.4-7.4 3.4-.5-2.6 9.5-8.3c.3-1.2.9-2.1 1.9-2.1z" stroke="none"/>'},
+ supercam:{n:'Supercam',c:'#cdb0ff',k:'plane',i:'<path d="M12 4.6c1.4 0 2.2 1.1 2.5 2.5 3.6.9 6.8 3.7 9 8l-.8 1.3c-2.4-2-5-3.1-7.5-3.2-.7 2-1.7 3.2-3.2 3.2s-2.5-1.2-3.2-3.2c-2.5.1-5.1 1.2-7.5 3.2l-.8-1.3c2.2-4.3 5.4-7.1 9-8 .3-1.4 1.1-2.5 2.5-2.5z" stroke="none"/><path d="M9.3 4.1h5.4" stroke-width="1.1" stroke-linecap="round" fill="none"/>'},
+ mavic:{n:'Мавік/скиди',c:'#52d0ff',k:'quad',i:'<path d="M10.4 9.4 5 6.6M13.6 9.4 19 6.6M10.4 14.4l-5 3.4M13.6 14.4l5 3.4" stroke-width="2.1" stroke-linecap="round" fill="none"/><circle cx="4.4" cy="6.2" r="3" stroke="none"/><circle cx="19.6" cy="6.2" r="3" stroke="none"/><circle cx="4.9" cy="18.2" r="3" stroke="none"/><circle cx="19.1" cy="18.2" r="3" stroke="none"/><path d="M12 4.4c1.7 0 2.6 1.1 2.7 2.8l.3 8c0 2.4-1.2 4-3 4s-3-1.6-3-4l.3-8c.1-1.7 1-2.8 2.7-2.8z" stroke="none"/>'},
+ uav:{n:'Невизначений БпЛА',c:'#ffbd7a',k:'',i:'<path d="M10.9 2.3c.6-.7 1.6-.7 2.2 0l8.2 8.6c.6.6.6 1.6 0 2.2l-8.2 8.6c-.6.7-1.6.7-2.2 0l-8.2-8.6c-.6-.6-.6-1.6 0-2.2z" stroke="none"/><text class="zn" x="12" y="16.7" text-anchor="middle" font-size="13.5" font-weight="800" font-family="system-ui,sans-serif" fill="#0b0e17" stroke="none">?</text>'},
+ recon:{n:'Розвідник',c:'#66d4ef',k:'eye',i:'<path d="M9.8 6.2.8 8.6v2l9 1.2zM14.2 6.2l9 2.4v2l-9 1.2z" stroke="none"/><path d="M12 2.2c2.2 0 3.6 1.9 3.6 4.9 0 4.2-1.2 7.3-2.4 9.6h-2.4c-1.2-2.3-2.4-5.4-2.4-9.6 0-3 1.4-4.9 3.6-4.9z" stroke="none"/><path d="M11 15.6 6.6 20.4v1.4l5.4-2.2 5.4 2.2v-1.4L13 15.6z" stroke="none"/><circle class="zn" cx="12" cy="7.6" r="1.9" fill="#0b0e17" stroke="none"/>'},
+ missile:{n:'Ракета',c:'#ff3d5a',k:'missile',i:'<path d="M12 .8c1.5 2 2 4.4 2 7V10l5 4.4v2.4l-5-1.6v3.4l2.6 2.4v1.6l-3.4-.8h-2.4l-3.4.8V21l2.6-2.4v-3.4l-5 1.6v-2.4l5-4.4V7.8c0-2.6.5-5 2-7z" stroke="none"/>'},
+ kab:{n:'КАБ',c:'#bd85ff',k:'bomb',i:'<path d="M12 1c2.3 0 3.6 3 3.6 7v5.6c0 2-.7 3.5-1.5 4.8h-4.2c-.8-1.3-1.5-2.8-1.5-4.8V8c0-4 1.3-7 3.6-7z" stroke="none"/><path d="M8 17.6h8l1.2 4.6H6.8z" stroke="none"/><path d="M9 9.6 2 13.6v1.7l7-2.5zM15 9.6l7 4v1.7l-7-2.5z" stroke="none"/>'},
+ arty:{n:'Артобстріл',c:'#ff4d4d',k:'arty',i:'<path d="M12 1.8c2.2 2 3.4 4.8 3.4 8.2v7H8.6v-7c0-3.4 1.2-6.2 3.4-8.2z" stroke="none"/><path d="M8.6 18.3h6.8v3.1H8.6z" stroke="none"/><path d="M5.2 9.5v7M18.8 9.5v7M2.4 12.5v4M21.6 12.5v4" stroke-width="1.5" stroke-linecap="round" fill="none"/>'},
+ other:{n:'Загроза',c:'#a3a8bd',k:'',i:'<path d="M10.9 3.3c.6-.7 1.6-.7 2.2 0l7.2 7.6c.6.6.6 1.6 0 2.2l-7.2 7.6c-.6.7-1.6.7-2.2 0l-7.2-7.6c-.6-.6-.6-1.6 0-2.2z" stroke="none"/><text class="zn" x="12" y="16.3" text-anchor="middle" font-size="12.5" font-weight="800" font-family="system-ui,sans-serif" fill="#0b0e17" stroke="none">!</text>'}};
+const ROT={fpv:1,mavic:1,molniya:1,lancet:1,drone:1,orlan:1,zala:1,supercam:1,recon:1,missile:1,kab:1};
 const APPROX=['місто','громада','пошук OSM','пошук Visicom','центр','неточно','водосховище','навчено','приблизно'];
 // радіус невизначеності (км): наскільки точно відоме місце
 const ACCR={'відео':.08,'точка':.15,'вулиця':.35,"об'єкт":.3,'район':.9,'траса':1.2,'село':1.3,'місцевість':1.5,'навчено':.9,'приблизно':.9,'пошук OSM':1.5,'пошук Visicom':1.2,'неточно':2.5,'центр':2,'місто':4,'водосховище':3,'громада':7};
@@ -1015,10 +1000,11 @@ const dest=(p,brg,d)=>{const la=p.lat+d/111.2*Math.cos(brg*R);return{lat:la,lon:
 const fmtKm=d=>d<1?Math.round(d*1000)+' м':d.toFixed(1).replace('.',',')+' км';
 const plural=(n,a,b,c)=>{n=Math.abs(n)%100;const k=n%10;return n>10&&n<20?c:k===1?a:k>1&&k<5?b:c};
 // Контур силуета для здогаду: ті самі фігури, товщі на w і кольором типу, а поверх них — темні. Рівна лінія довкола всього силуета, без фільтрів (вони гальмують телефон)
-const KON={},konOf=(k,c1,c2,w=2.5)=>{const id=k+c1;if(KON[id])return KON[id];const el=(T[k]||T.other).i.match(/<(?:path|circle|rect|text)\b[^>]*?(?:\/>|>[^<]*<\/text>)/g).filter(x=>!/(?:fill|stroke)="#(?:0b0e17|fff)"/.test(x)&&!/stroke-opacity="\.8"/.test(x)).map(x=>x.replace(/ (?:(?:fill|stroke)-opacity|class|fill)="(?!none)[^"]*"/g,''));
- const thick=el.map(x=>x.includes('stroke="none"')?x.replace('stroke="none"',`stroke-width="${w}"`):/stroke-width="/.test(x)?x.replace(/stroke-width="([\d.]+)"/,(m,v)=>`stroke-width="${+(+v+w).toFixed(2)}"`):x.replace(/^<\w+/,m=>m+` stroke-width="${1+w}"`));
- return KON[id]=`<g ${c1} stroke-linecap="round" stroke-linejoin="round">${thick.join('')}</g><g ${c2} stroke-linecap="round">${el.join('')}</g>`};
-const svgT=t=>`<svg viewBox="0 0 24 24">${t.i}</svg>`;
+// Значок цілі: 'f' — суцільний, 'o' — порожній (лише контур). Темний обвід лежить під кольором, тому силует видно і на темній карті, і на супутнику
+const SIL={},silOf=(k,m,c)=>{const id=k+m+c;if(SIL[id])return SIL[id];const E=(T[k]||T.other).i.match(/<(?:path|circle|text)\b[^>]*?(?:\/>|>[^<]*<\/text>)/g),zn=x=>x.includes('class="zn"'),b=E.filter(x=>!zn(x)),z=E.filter(zn),DK='#0b0e17';
+ const g=(cl,w)=>`<g fill="${cl}" stroke="${cl}" stroke-linecap="round" stroke-linejoin="round">${b.map(x=>!w?x:x.includes('stroke="none"')?x.replace('stroke="none"',`stroke-width="${w}"`):x.replace(/stroke-width="([\d.]+)"/,(_,v)=>`stroke-width="${+(+v+w).toFixed(2)}"`)).join('')}</g>`;
+ return SIL[id]=m==='f'?g(DK,2)+g(c,0)+z.join(''):g(DK,4.2)+g(c,2.7)+g(DK,0)+z.map(x=>x.replace(`fill="${DK}"`,`fill="${c}"`)).join('')};
+const svgT=t=>`<svg viewBox="0 0 24 24">${t.i}</svg>`,svgF=k=>`<svg viewBox="0 0 24 24">${silOf(k,'f','var(--c)')}</svg>`;
 const DIRS=['північ','північний схід','схід','південний схід','південь','південний захід','захід','північний захід'];
 const DIRS_S=['пн','пн-сх','сх','пд-сх','пд','пд-зх','зх','пн-зх'];
 const dirOf=(b,s)=>(s?DIRS_S:DIRS)[Math.round(b/45)%8];
@@ -1149,13 +1135,17 @@ const sigOf=e=>e.status+'|'+e.count+'|'+(e.toward?e.toward.label+e.toward.lat:''
 // Давність допису: до 3 хв — три риски, до 8 хв — дві, далі — одна. Однаково для всіх типів: людина читає «як давно писали», а не частку строку життя
 const DAV=[3*60000,8*60000],davOf=age=>age<=DAV[0]?3:age<=DAV[1]?2:1;
 const shortPl=s=>String(s||'').split(' — ')[0].split(',')[0].replace(/\s*\(або [^)]*\)/,'').trim();   // «Марганец (або Марганець)» → «Марганец»
+// Куди дивиться ніс силуета: туди, куди значок летить зараз; без руху — від попереднього місця до останнього; невідомо — null (ніс угору)
+function headOf(e){const P_=e.pts||[],a=P_[P_.length-2],b=P_[P_.length-1];if(!ROT[e.type]||e.scatter)return null;
+ if(e.status!=='ended')try{const g=EST.get(e.id),m=g&&motPos(g,Date.now());if(m&&m.b!=null)return m.b}catch{}
+ return a&&b&&km(a,b)>0.05?bearing(a,b):null}
 function icon(e,last,rot,op,isNew){
- const t=T[e.type]||T.other,ended=e.status==='ended',fresh=!ended&&Date.now()-e.t<180000,hasRot=rot!=null;
+ const ty=T[e.type]?e.type:'other',t=T[ty],ended=e.status==='ended',fresh=!ended&&Date.now()-e.t<180000,hasRot=rot!=null;
  const cls='mk '+(t.k||'')+(!ended?' fly':'')+(isNew?' pop':'')+(fresh?' new':'')+(APPROX.includes(last.acc)?' ap':'')+(ended?' end':'')+(sel===e.id?' sel':'')+(e._calm?' calm':'')+((g=>g?' dz'+g.lv:'')(dangerOf(e)));
  const lab=P.labels&&!ended?`<span class="lab">${hm(last.t||e.t)} · ${esc(last.acc==='водосховище'?(/ЛБЗ/.test(last.label)?'від ЛБЗ':'над водою'):shortPl(last.label))}<i class="lage"></i></span>`:ended?(isTransit(e)?'<span class="agep"></span>':''):'<span class="agep"></span>';
  const fo=e._fan&&e._fan.n>1?e._fan:null,fa=fo?2*Math.PI*fo.k/fo.n-Math.PI/2:0,fr=fo?(fo.n>4?26:20):0,dv=ended?'':`<span class="dv d${davOf(Date.now()-(last.t||e.t))}"><i></i><i></i><i></i></span>`;
  return L.divIcon({className:'',iconSize:[46,46],iconAnchor:[23-Math.round(fr*Math.cos(fa)),23-Math.round(fr*Math.sin(fa))],
-  html:`<span class="${cls}" style="--c:${t.c};opacity:${op}"><span class="gs"></span><span class="stalk"></span><span class="lift">${e.num&&!ended?'<b class="numb">#'+e.num+'</b>':''}<span class="sq"></span>${ended?'':'<svg class="scan" viewBox="0 0 40 40"><circle cx="20" cy="20" r="18.6" fill="none" stroke="var(--c)" stroke-opacity=".55" stroke-width="1.2" stroke-dasharray="2 5.3"/><path d="M20 1.4a18.6 18.6 0 0 1 13.2 5.5" fill="none" stroke="var(--c)" stroke-width="2" stroke-linecap="round"/></svg>'}${ended?'':'<svg class="rim" viewBox="0 0 46 46"><circle cx="23" cy="23" r="21.5" fill="none" stroke="var(--c)" stroke-opacity=".12" stroke-width="2.5"/><circle class="ra" cx="23" cy="23" r="21.5" fill="none" stroke="var(--c)" stroke-opacity=".6" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="135 136" transform="rotate(-90 23 23)"/></svg>'}${hasRot&&!ended?`<span class="hd" style="transform:rotate(calc(${rot}deg - var(--mb,0deg)))"></span>`:''}<span class="ic" style="transform:rotate(calc(${hasRot?rot:0}deg - ${hasRot?'var(--mb,0deg)':'0deg'}))">${ended?svgT(t):`<svg viewBox="0 0 24 24"><g class="ful">${t.i}</g><g class="kon">${konOf(T[e.type]?e.type:'other','class="k1"','')}</g></svg>`}</span>${e.count>1?(ended?'<b>'+e.count+'</b>':'<b class="swb">×'+e.count+'</b><span class="swm" style="--n:'+Math.min(e.count,6)+'">'+Array.from({length:Math.min(e.count,6)},(_,k)=>'<i style="--k:'+k+'"></i>').join('')+'</span>'):''}</span>${dv}${lab}</span>`});
+  html:`<span class="${cls}" style="--c:${t.c};opacity:${op}"><span class="gs"></span><span class="stalk"></span><span class="lift">${e.num&&!ended?'<b class="numb">#'+e.num+'</b>':''}<span class="sq"></span>${hasRot&&!ended&&t.k==='quad'?`<span class="hd" style="transform:rotate(calc(${rot}deg - var(--mb,0deg)))"></span>`:''}<span class="ic" style="transform:${hasRot?`rotate(calc(${rot}deg - var(--mb,0deg)))`:'none'}"><svg viewBox="0 0 24 24"><g class="ful">${silOf(ty,'f','var(--c)')}</g>${ended?'':`<g class="kon">${silOf(ty,'o','var(--c)')}</g>`}</svg></span>${e.count>1?(ended?'<b>'+e.count+'</b>':'<b class="swb">×'+e.count+'</b><span class="swm" style="--n:'+Math.min(e.count,6)+'">'+Array.from({length:Math.min(e.count,6)},(_,k)=>'<i style="--k:'+k+'"></i>').join('')+'</span>'):''}</span>${dv}${lab}</span>`});
 }
 function ripple(ll,c){if(reduce||fxCap(6))return;const r=L.marker(ll,{icon:L.divIcon({className:'',html:`<div class="rip" style="--c:${c}"></div>`,iconSize:[26,26],iconAnchor:[13,13]}),interactive:false}).addTo(layer);setTimeout(()=>layer.removeLayer(r),2100)}
 // Плавні завороти: крива Катмулла–Рома через точки маршруту (по 10 проміжних на відрізок)
@@ -1264,7 +1254,7 @@ function drawTrack(o,e,isNew){
   L.marker([tw.lat,tw.lon],{interactive:false,icon:L.divIcon({className:'',iconSize:[0,0],html:`<span class="twd" style="--c:${t.c}">напрямок · ${esc(shortPl(tw.label))}</span>`})}).addTo(o.grp)}
  (e.doubt||[]).forEach(p=>L.marker([p.lat,p.lon],{icon:L.divIcon({className:'',html:`<div class="dq" style="--c:${t.c}">?</div>`,iconSize:[24,24],iconAnchor:[12,12]})})
   .bindTooltip('Сумнівно: '+esc(p.label)+' · '+hm(p.t)+'<br><small>не збігається з маршрутом — не враховано</small>',{direction:'top',offset:[0,-10]}).on('click',()=>openDetail(e.id)).addTo(o.grp));
- const rot=!e.scatter&&prev&&ROT[e.type]&&km(prev,last)>0.05?bearing(prev,last):null;
+ const rot=headOf(e);
  if(!o.mk){o.mk=L.marker(old||[LS.lat,LS.lon],{icon:icon(e,last,rot,op,isNew),zIndexOffset:ended?0:1000}).on('click',()=>quickCard(o.id)).addTo(layer)}
  else{o.mk.setIcon(icon(e,last,rot,op,false));o.mk.setZIndexOffset(ended?0:sel===e.id?2000:1000)}
  if(o.morph&&Date.now()-o.morph<900){const me_=o.mk.getElement&&o.mk.getElement(),mm=me_&&me_.querySelector('.mk');if(mm)mm.classList.add('morph')}
@@ -1546,10 +1536,11 @@ function estLoop(t){if(!EST.size||document.hidden){estOn=false;return}
   if(el){if(el.classList.contains('coast')!==!!m.coast)el.classList.toggle('coast',!!m.coast)
    if(g.src==='transit'){const gone=m.disp>=g.cmax-.01;if(el.classList.contains('tgone')!==gone)el.classList.toggle('tgone',gone);if(el.classList.contains('tghost')!==!!g.ended)el.classList.toggle('tghost',!!g.ended)}   // на межі міста зникає; після відбою — напівпрозорий
    if(m.coast){if(!g._lb||!g._lb.isConnected)g._lb=el.querySelector('.lab,.agep');const pk=g.src==='transit'?(g.ended?'Орієнтовно · на '+g.tr+' · загрозу знято':'Транзит на '+g.tr+' · за каналом'):m.loit&&!(g.path&&m.disp<g.cmax-.01)?'Орієнтовно · кружляє':g.src==='hrom'?'Орієнтовно · у бік '+g.hn:g.approx&&g.tp?'Орієнтовно · далі: '+g.tp:!g.src||g.approx?'Орієнтовно':'Попередній курс'+(g.src==='toward'?' · за каналом':g.src==='admin'?' · вказано вручну':g.conf!=null?' · '+Math.round(g.conf*100)+'%':'');if(g._lb&&g._lb.dataset.pk!==pk)g._lb.dataset.pk=pk}   // відсоток — у скількох таких прогнозах напрямок справджувався
-   if(g._el!==el){g._el=el;g._co=undefined;g._a=el.querySelector('.agep,.lage');g._ra=el.querySelector('.rim .ra');g._rv='';g._dv=el.querySelector('.dv')}   // елементи шукаємо раз, а не 20 разів на секунду
+   if(g._el!==el){g._el=el;g._co=undefined;g._a=el.querySelector('.agep,.lage');g._ic=ROT[g.ty]&&el.querySelector('.ic');g._hd=el.querySelector('.hd');g._r=null;g._dv=el.querySelector('.dv')}   // елементи шукаємо раз, а не 20 разів на секунду
    const a=g._a;if(a){const tx=(a.classList.contains('lage')?' · ':'')+(age<8?'щойно':Math.floor(age/60)+':'+String(Math.floor(age%60)).padStart(2,'0')+' тому');if(a.textContent!==tx)a.textContent=tx}
    if(g._dv){const c='dv d'+davOf(now-g.t0);if(g._dv.className!==c)g._dv.className=c}
-   const ra=g._ra;if(ra&&g.exp>g.t0){const f=Math.max(0,Math.min(1,(g.exp-now)/(g.exp-g.t0))),C=135.1,v=(C*f).toFixed(1)+' 136';if(v!==g._rv){g._rv=v;ra.setAttribute('stroke-dasharray',v)}}}
+   if(g._ic&&m.b!=null){const r0=g._r,r=r0==null?m.b:r0+((m.b-r0)%360+540)%360-180;   // ніс — туди, куди значок справді летить зараз, а не куди летіла ціль між двома дописами
+    if(r0==null||Math.abs(r-r0)>2){g._r=r;const s=`rotate(calc(${r.toFixed(0)}deg - var(--mb,0deg)))`;g._ic.style.transform=s;if(g._hd)g._hd.style.transform=s}}}
   const wL=estPos(g,now).d,W=Math.max(.1,wL*(.14+.26*Math.min(1,(now-g.t0)/EST_MS)));
   if(g.ps===false&&m.passed)ripple([g.P.lat,g.P.lon],g.c);   // минула назване місце
   if(t-g.wt>(heavyMap()?1000:250)||m.passed!==g.ps){g.wt=t;g.ps=m.passed;g.lay.clearLayers();estRb=true;
@@ -2118,11 +2109,11 @@ function fxSound(kind){if(!P.sound||!ac)return;try{if(ac.state!=='running')ac.re
  else{const o=ac.createOscillator();o.type='sine';o.frequency.setValueAtTime(kind==='down'?520:760,t0);o.frequency.exponentialRampToValueAtTime(kind==='down'?260:180,t0+.5);
   g.gain.setValueAtTime(.0001,t0);g.gain.exponentialRampToValueAtTime(.18,t0+.03);g.gain.exponentialRampToValueAtTime(.0001,t0+.55);o.connect(g);o.start(t0);o.stop(t0+.6)}}catch{}}
 // значок долітає до останнього місця, і лише там починається анімація завершення; show — намалювати сам значок (коли завершені приховано й на карті його вже немає)
-function fxFly(e,a,b,ms,show,done){const t=T[e.type]||T.other,el=document.createElement('div');el.className='fx fly';el.style.setProperty('--c',t.c);if(show)el.innerHTML=`<div class="fi">${svgT(t)}</div>`;fxBox().appendChild(el);
+function fxFly(e,a,b,ms,show,done){const t=T[e.type]||T.other,el=document.createElement('div');el.className='fx fly';el.style.setProperty('--c',t.c);if(show)el.innerHTML=`<div class="fi">${svgF(e.type)}</div>`;fxBox().appendChild(el);
  const t0=Date.now();FX.push({el,fly:1,a,b,ll:a,t0,t1:t0+ms,end:t0+ms+60000,done});const q=fxXY(a);if(q)el.style.transform=`translate(${q[0]}px,${q[1]}px)`;if(!fxOn){fxOn=true;requestAnimationFrame(fxLoop)}}
 function fxEnd(e,kind,ll){if(!ll||!isFinite(ll.lat)||FX.length>12)return;const t=T[e.type]||T.other,lite=P.eco||reduce;
  const calm=kind==='out'||kind==='clear',el=document.createElement('div');el.className='fx '+(kind==='open'?'fell':calm?'lost calmE':kind);el.style.setProperty('--c',t.c);
- const tm=hm(e.t&&Math.abs(Date.now()-e.t)<30*60000?e.t:Date.now());let h=`<div class="fi">${svgT(t)}</div>`;
+ const tm=hm(e.t&&Math.abs(Date.now()-e.t)<30*60000?e.t:Date.now());let h=`<div class="fi">${svgF(e.type)}</div>`;
  const rnd=(a,b)=>a+Math.random()*(b-a);
  if(kind==='water'){h=`<div class="sh"></div>`+h+`<div class="fl"></div>`;if(!lite){for(let i=0;i<3;i++)h+=`<div class="rp" style="animation-delay:${.85+i*.32}s"></div>`;
    for(let i=0;i<12;i++){const a=rnd(-1,1);h+=`<div class="dr" style="--dx:${(a*46).toFixed(0)}px;animation-delay:.85s"><i style="--up:${-rnd(22,52).toFixed(0)}px;animation-delay:.85s"></i></div>`}}
@@ -2728,13 +2719,13 @@ function quietText(){const act=visible().filter(e=>e.status!=='ended');if(act.le
  const m=Math.round((Date.now()-last)/60000);return m>=1?`Тихо вже ${m<60?m+' хв':Math.floor(m/60)+' год '+(m%60)+' хв'}${ref?' поруч з вами':''}`:''}
 // --- довідка, що нового, QR, простий режим ---
 function openHelp(){$('#helpB').innerHTML=`<h3>Як читати карту</h3>
- <p><b>Значок</b> — ціль. Номер угорі (#7) — порядковий за добу. Кільце довкола тане до зникнення цілі.</p>
+ <p><b>Значок</b> — ціль. Номер угорі (#7) — порядковий за добу. Силует — вигляд згори, ніс дивиться туди, куди летить ціль; колір — тип.</p>
  <p><b>Суцільний значок</b> — місце назвав канал. <b>Порожній, лише контур</b> — канал поки мовчить, і місце вгадує карта («Орієнтовно»). Небезпека від цього не менша.</p>
  <p><b>Три риски під значком</b> — як давно про ціль писав канал: три — до 3 хвилин, дві — до 8, одна — давніше.</p>
  <p><b>«34 онлайн»</b> вгорі — скільки людей зараз дивиться карту. Кілька вкладок в одному браузері рахуються як одна людина, згорнута карта не рахується.</p>
  <p><b>Маршрут</b> — плавна лінія з дописів, яскравіша біля цілі. <b>Пунктир-«перфорація»</b> — приблизна ділянка (до центру села чи громади).</p>
  <p><b>Кільце «летить на …»</b> — канал назвав місце, до якого ціль ще летить: значок плавно підлітає до нього з типовою швидкістю (FPV — 50–60 км/год), враховуючи час у повідомленні. Далі, поки канал мовчить, значок порожній: його місце вгадує карта. <b>Світлий слід уперед</b> — де ціль може бути зараз; росте, поки немає нових дописів.</p>
- <p><b>Жовте/червоне кільце</b> на значку — ціль іде до вас або ваших місць. <b>Червона зона</b> — артобстріл (лише район, без точних місць).</p>
+ <p><b>Жовте/червоне кільце</b> довкола значка — ціль іде до вас або ваших місць. <b>Червона зона</b> — артобстріл (лише район, без точних місць).</p>
  <p><b>Офіційні тривоги</b> (вкладка «Шари») — зафарбовані області, райони й громади: <b style="color:#ffd02e">жовте</b> — жовтий рівень повітряної тривоги, <b style="color:#ff3347">червоне</b> — червоний, <b style="color:#ff8a1f">помаранчеве</b> — загроза артобстрілу, <b style="color:#c05cff">фіолетове</b> — вуличні бої, хімічна чи інша загроза. Джерело вказано біля перемикача. Дані доходять до карти із затримкою до хвилини-двох, тож сирена й застосунок «Повітряна тривога» можуть спрацювати раніше.</p>
  <p><b>Укриття громади</b> (вкладка «Шари») — кружечки з адресою: <b style="color:#3ddc84">зелений</b> — готове, <b style="color:#ffd166">жовтий</b> — обмежено готове, <b style="color:#7cc4ff">блакитний</b> — стан невідомий, <b style="color:#8d96a8">сірий</b> — не готове, туди не йдіть. Кнопка «Укриття поруч» показує найближчі й «не готових» не пропонує.</p>
  <p><b>Уся карта на екрані телефона</b> — потягніть нижню панель до кінця вниз або торкніться «Карта». Повернути панель: стрілка над меню, «Карта» ще раз або «Загрози».</p>
