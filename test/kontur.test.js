@@ -100,3 +100,4 @@ test('погойдування не відводить ніс від курсу:
   const src = H.split('\n').find(l => l.trim().startsWith('const sway=')), sway = new Function('T', 'still', src + ';return sway')({ kab: { k: 'bomb' }, drone: { k: 'plane' }, fpv: { k: 'quad' }, arty: { k: '' } }, () => false);
   const top = k => { let a = 0; for (let t = 0; t < 6000; t += 20) a = Math.max(a, Math.abs(sway(k, t, 7))); return a; }; for (const k of ['kab', 'drone']) assert.ok(top(k) > 2.9 && top(k) <= 3, k); assert.ok(top('fpv') <= 4); assert.strictEqual(top('arty'), 0);
 });
+test('номер стоїть у кутку й не розтягується на весь значок', () => { assert.match(H, /\.mk \.numb\{position:absolute;left:-6px;right:auto;top:-6px;/); });
