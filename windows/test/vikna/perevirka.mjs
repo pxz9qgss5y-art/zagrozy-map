@@ -141,5 +141,12 @@ if (process.env.ZHYVA !== '0') {
 }
 // ---- повторне встановлення поверх і видалення ----
 { run('--server', SRV, '--tray'); await wait(2500); const r = spawnSync(SETUP, ['/S'], { timeout: 60000 }); is('встановлюється поверх', r.status === 0 && fs.existsSync(EXE)); }
+if (MYSHA) {      // те саме, але як людина: вікна встановлювача
+  spawnSync(path.join(DIR, 'Vydalyty.exe'), ['/S'], { timeout: 30000 }); await until(() => !fs.existsSync(DIR), 25000);
+  spawn(SETUP, [], { detached: true, stdio: 'ignore' }).unref(); const W = () => (P('windows').split(/\r?\n/).find(x => /Карта загроз/.test(x.split('|')[3] || '') && !/Нікоп/.test(x)) || '').split('|')[3];
+  const w = await until(W, 15000); is('вікно встановлювача', !!w, w); await wait(800); shot('13-vstanovliuvach'); press(w, 'Встановити');
+  is('встановило', !!await until(() => fs.existsSync(LNK), 20000)); await wait(2500); shot('14-gotovo'); press(W(), 'Завершити'); is('після встановлення карта відкрилась', !!await until(() => P('windows').includes('|' + MAP), 25000));
+  await wait(6000); shot('15-pislia-vstanovlennia'); spawnSync(EXE, ['--quit'], { timeout: 20000 }); await wait(1500);
+}
 { const u = path.join(DIR, 'Vydalyty.exe'); spawnSync(u, ['/S'], { timeout: 30000 }); is('видалилась', !!await until(() => !fs.existsSync(DIR), 25000), fs.existsSync(DIR) ? fs.readdirSync(DIR).join(', ') : ''); is('слідів немає', !fs.existsSync(LNK) && !reg('HKCU\\Software\\Classes\\zagrozy-map') && !reg('HKCU\\Software\\Classes\\AppUserModelId\\ua.zagrozy.map') && !reg('HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Zagrozy') && !fs.existsSync(path.join(AD, 'Zagrozy')) && !fs.existsSync(path.join(LA, 'Zagrozy'))); }
 say(bad ? 'НЕ ПРОЙШЛО: ' + bad : 'УСЕ ПРОЙШЛО'); process.exit(0);

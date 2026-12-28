@@ -57,5 +57,8 @@ jobs:
         env:
           TOKEN: ${{ github.token }}
         run: |
-          cd "$RUNNER_TEMP/znimky" && rm -f dopysy.json && git init -q && git add -A && git -c user.name=perevirka -c user.email=perevirka@users.noreply.github.com commit -qm "${{ matrix.os }} ${{ github.sha }}"
+          [ -f "$RUNNER_TEMP/znimky/rezultat.txt" ] || exit 0
+          cd "$RUNNER_TEMP/znimky"
+          rm -f dopysy.json; git init -q; git add -A
+          git -c user.name=perevirka -c user.email=perevirka@users.noreply.github.com commit -qm "${{ matrix.os }} ${{ github.sha }}"
           git push -q -f "https://x-access-token:$TOKEN@github.com/${{ github.repository }}" HEAD:refs/znimky/${{ matrix.os }}

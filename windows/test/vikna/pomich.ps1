@@ -48,7 +48,7 @@ switch ($do) {
     $w = Win $a; if (!$w) { "немає вікна $a"; break }
     $x = [Windows.Automation.AutomationElement]::FromHandle([IntPtr][long]($w -split '\|')[0]).FindFirst('Descendants', (New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty), $b))
     if (!$x) { "немає кнопки $b"; break }
-    $x.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); "натиснуто $b"
+    [void][W]::PostMessage([IntPtr]$x.Current.NativeWindowHandle, 0xF5, [IntPtr]::Zero, [IntPtr]::Zero); "натиснуто $b"
   }
   'wshot' { $w = Win $b; if (!$w) { "немає вікна $b"; break }; $f = $w -split '\|'; $q = $f[2] -split ','; $m = New-Object Drawing.Bitmap ([int]$q[2]), ([int]$q[3]); $g = [Drawing.Graphics]::FromImage($m); $d = $g.GetHdc(); $o = [W]::PrintWindow([IntPtr][long]$f[0], $d, 2); $g.ReleaseHdc($d); $m.Save($a, [Drawing.Imaging.ImageFormat]::Png); "$($q[2])x$($q[3]) $o" }
   'size' { [W]::Size([int]$a, [int]$b) }
