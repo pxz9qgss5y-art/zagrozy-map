@@ -38,14 +38,14 @@ test('«комети» летять по землі: у 3D — на висоті
   const p = page(); assert.strictEqual(p.X.cometData()[0].path[0][2], 0, 'рельєфу ще немає'); p.X.set3d(false); const z = p.X.cometData()[0].path.map(q => Math.round(q[2])); assert.deepStrictEqual([...z], [344, 345]);
   p.c.P.d3 = false; assert.strictEqual(p.X.cometData()[0].path[0][2], 0); const h = page({ hole: true }); h.X.set3d(false); assert.ok(h.X.cometData()[0].path.every(q => Number.isFinite(q[2])), 'рельєф не дав висоти — не NaN');
 });
-test('супутник у 3D: чіткий на екранах 2× і 3×; пласка карта, економний режим і слабкий зв’язок — як раніше', () => {
-  for (const [o, n] of [[{ dpr: 3 }, 128], [{ dpr: 2 }, 128], [{ dpr: 1 }, 256], [{ dpr: 3, P: { d3: false } }, 256], [{ dpr: 3, P: { eco: true } }, 256], [{ dpr: 3, nav: { connection: { effectiveType: '3g' } } }, 256], [{ dpr: 3, nav: { connection: { saveData: true, effectiveType: '4g' } } }, 256], [{ dpr: 2, nav: { connection: { effectiveType: '4g' } } }, 128]]) assert.strictEqual(page(o).X.satSize(), n, JSON.stringify(o));
+test('супутник: плитка не грубіша за екран, і на пласкій карті, і в 3D; економний режим і слабкий зв’язок — як раніше', () => {
+  for (const [o, n] of [[{ dpr: 3 }, 128], [{ dpr: 2 }, 128], [{ dpr: 1.5 }, 128], [{ dpr: 1 }, 181], [{ dpr: 1.25, P: { d3: false } }, 181], [{ dpr: 3, P: { d3: false } }, 128], [{ dpr: 3, P: { eco: true } }, 256], [{ dpr: 3, nav: { connection: { effectiveType: '3g' } } }, 256], [{ dpr: 3, nav: { connection: { saveData: true, effectiveType: '4g' } } }, 256], [{ dpr: 2, nav: { connection: { effectiveType: '4g' } } }, 128]]) assert.strictEqual(page(o).X.satSize(), n, JSON.stringify(o));
   const { RAS } = page().X; assert.match(RAS.sat.tiles[0], /World_Imagery\/MapServer\/tile\/\{z\}\/\{y\}\/\{x\}\?blankTile=false$/); assert.match(RAS.sat.a, /Powered by Esri.*Vantor.*Earthstar Geographics.*GIS User Community/);
 });
-test('увімкнули чи вимкнули 3D на супутнику — знімок перебираємо; на інших підкладках нічого не чіпаємо', () => {
+test('деталізація знімка змінилась — перебираємо; та сама або інша підкладка — нічого не чіпаємо', () => {
   const p = page({ dpr: 3 }), log = []; p.c.setTiles = () => log.push('tiles'); p.m.removeLayer = k => log.push('-' + k); p.m.removeSource = k => { delete p.src[k]; };
   p.X.set3d(false); assert.deepStrictEqual(log, []); p.src['base-sat'] = { tileSize: 256 }; p.X.set3d(false); assert.deepStrictEqual(log, ['-base-sat', 'tiles']); p.src['base-sat'] = { tileSize: 128 }; p.X.set3d(false); assert.strictEqual(log.length, 2);
-  p.c.P.d3 = false; p.X.set3d(false); assert.strictEqual(log.length, 4);
+  p.c.P.d3 = false; p.X.set3d(false); assert.strictEqual(log.length, 2); p.c.P.eco = true; p.X.set3d(false); assert.strictEqual(log.length, 4);
 });
 test('застосунку Android джерело рельєфу не передаємо: рідна карта такої адреси не знає', () => assert.match(cut('function sendStyle(){', 'function icons(){'), /delete st\.sources\.demT/));
 test('сервер віддає плитку рельєфу картинкою, яку телефон качає один раз', async t => {
