@@ -189,7 +189,11 @@ namespace Zagrozy
                 foreach (Alert a in rest) summed.Add(a.Threat.Id);
                 Say("sum", "Активних загроз: " + rest.Count, (rest[0].Hit.Dist >= 0 ? "Найближча: " : "") + Guard.TypeName(rest[0].Threat.Type) + ", " + rest[0].Text, "show");
             }
-            else foreach (Alert a in rest) Say(a.Threat.Id, a.Title, a.Text, "target/" + Uri.EscapeDataString(a.Threat.Id));
+            else foreach (Alert a in rest)
+                {
+                    Say(a.Threat.Id, a.Title, a.Text, "target/" + Uri.EscapeDataString(a.Threat.Id));
+                    if (a.Hit.Level >= Near.CLOSE && Toasts.Works && Toasts.Dnd) { Log.Write("увімкнено «Не турбувати», показую ще й своє вікно без звуку"); banner.Add(a.Threat.Id, a.Title, a.Text, false); }
+                }
         }
 
         /// <summary>Звичайне сповіщення Windows, а якщо їх вимкнено — власне вікно.</summary>

@@ -12,6 +12,7 @@
     if (m !== was) { was = m; post(m); }
   };
   addEventListener('DOMContentLoaded', () => {
+    const s = document.createElement('style'); s.textContent = '*{scrollbar-width:thin;scrollbar-color:#4a5263 transparent}'; document.head.appendChild(s);   // темні смуги прокрутки
     sync(); setInterval(sync, 1500);
     if (typeof window.pushUI === 'function') window.pushUI = async () => {
       const q = s => document.querySelector(s), st = q('#pushSt'), on = q('#pushOn'), te = q('#pushTest');

@@ -48,6 +48,7 @@ jobs:
         shell: pwsh
         env:
           RUNNER_LABEL: ${{ matrix.os }}
+          MYSHA: ${{ matrix.os == 'windows-11-arm' && '0' || '1' }}
           ZHYVA: ${{ matrix.os == 'windows-2025' && '1' || '0' }}
         run: node windows/test/vikna/perevirka.mjs (Get-ChildItem windows/out/*.exe | Select-Object -First 1).FullName $PWD "$env:RUNNER_TEMP/znimky"
       - name: Покласти знімки

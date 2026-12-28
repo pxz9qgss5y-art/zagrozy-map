@@ -5,12 +5,14 @@ using System.Drawing.Drawing2D;
 using System.IO;
 using System.Linq;
 using System.Media;
+using System.Runtime.CompilerServices;
 using System.Security;
 using System.Security.Cryptography;
 using System.Text;
 using System.Windows.Forms;
 using Microsoft.Win32;
 using Windows.Data.Xml.Dom;
+using Windows.Foundation.Metadata;
 using Windows.UI.Notifications;
 
 namespace Zagrozy
@@ -52,6 +54,12 @@ namespace Zagrozy
         {
             get { if (n == null) return false; try { return n.Setting == NotificationSetting.Enabled; } catch (Exception) { return true; } }      // про ще не показані сповіщення Windows часом не знає — пробуємо
         }
+        /// <summary>У Windows 11 увімкнено «Не турбувати»: сповіщення ляже в центр мовчки. Windows 10 про це програмам не каже.</summary>
+        public static bool Dnd
+        {
+            get { try { return ApiInformation.IsPropertyPresent("Windows.UI.Notifications.ToastNotificationManagerForUser", "NotificationMode") && Mode(); } catch (Exception) { return false; } }
+        }
+        [MethodImpl(MethodImplOptions.NoInlining)] static bool Mode() { return ToastNotificationManager.GetDefault().NotificationMode != ToastNotificationMode.Unrestricted; }
         /// <summary>Windows узяла сповіщення, але не показала: програма показує своє вікно.</summary>
         public static Action<string, string, string> Failed;
 
