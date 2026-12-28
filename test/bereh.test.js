@@ -51,7 +51,7 @@ test('панель: розділ у меню, скидання, і «Редаг�
 const grab = name => { const i = html.indexOf('function ' + name + '('); assert.ok(i >= 0, name); let d = 0; for (let k = html.indexOf('{', html.indexOf(')', i)); k < html.length; k++) { if (html[k] === '{') d++; else if (html[k] === '}' && !--d) return html.slice(i, k + 1); } };
 test('сторінка: завершена ціль рівно долітає до останнього місця, і лише там починається анімація завершення', () => {
   const V = { t: 1e6 }, q = [], line = re => html.match(re)[0];
-  const f = new Function('Date', 'requestAnimationFrame', 'cancelAnimationFrame', `const window={},VTOP={fpv:120};${line(/const endDur=.*/)}\n${grab('flyEnd')};return{endDur,flyEnd};`)({ now: () => V.t }, g => q.push(g), () => { });
+  const f = new Function('Date', 'requestAnimationFrame', 'cancelAnimationFrame', `const window={},ROT={},bearing=()=>0,VTOP={fpv:120};${line(/const endDur=.*/)}\n${grab('flyEnd')};return{endDur,flyEnd};`)({ now: () => V.t }, g => q.push(g), () => { });
   assert.ok(f.endDur(.1, 'fpv') === 1500 && f.endDur(1, 'fpv') === 12000 && f.endDur(9, 'fpv') === 30000);
   let at = { lat: 47.55, lng: 34.6 }, worst = 0; const to = { lat: 47.57, lng: 34.6 }, o = { mk: { getLatLng: () => at, setLatLng: z => { const p = { lat: z[0], lng: z[1] }; worst = Math.max(worst, km({ lat: at.lat, lon: at.lng }, { lat: p.lat, lon: p.lng })); at = p; } } };
   f.flyEnd(o, to, f.endDur(2.22, 'fpv')); for (let i = 0; i < 700 && q.length; i++) { V.t += 50; q.shift()(); } assert.ok(worst < .01, 'крок ' + worst); assert.ok(Math.abs(at.lat - to.lat) < 1e-9 && !o.fly && !o.amv);

@@ -1172,8 +1172,10 @@ const sigOf=e=>e.status+'|'+e.count+'|'+(e.toward?e.toward.label+e.toward.lat:''
 // Давність допису: до 3 хв — три риски, до 8 хв — дві, далі — одна. Однаково для всіх типів: людина читає «як давно писали», а не частку строку життя
 const DAV=[3*60000,8*60000],davOf=age=>age<=DAV[0]?3:age<=DAV[1]?2:1;
 const shortPl=s=>String(s||'').split(' — ')[0].split(',')[0].replace(/\s*\(або [^)]*\)/,'').trim();   // «Марганец (або Марганець)» → «Марганец»
-// Куди дивиться ніс силуета: туди, куди значок летить зараз; без руху — від попереднього місця до останнього; невідомо — null (ніс угору)
+// Куди дивиться ніс силуета: туди, куди значок летить зараз (o.nb веде «Рух цілей», див. noseOf); завершена — як летіла, коли зупинилась;
+// без руху — від попереднього місця до останнього; невідомо — null (ніс угору)
 function headOf(e){const P_=e.pts||[],a=P_[P_.length-2],b=P_[P_.length-1];if(!ROT[e.type]||e.scatter)return null;
+ const o=TR[e.id];if(o&&o.nb!=null&&!REPLAY&&P.est&&(e.status==='ended'||EST.has(e.id)))return o.nb;
  if(e.status!=='ended')try{const g=EST.get(e.id),m=g&&motPos(g,Date.now());if(m&&m.b!=null)return m.b}catch{}
  return a&&b&&km(a,b)>0.05?bearing(a,b):null}
 function icon(e,last,rot,op,isNew){
@@ -1245,6 +1247,7 @@ function holdEnds(arr){const was=new Map(data.map(e=>[e.id,e])),now=Date.now();l
   if(!q)continue;ENDP.set(e.id,{k:endKey(e),lat:+q.lat.toFixed(6),lon:+q.lon.toFixed(6),at:now});ch=true}
  if(ch){while(ENDP.size>60)ENDP.delete(ENDP.keys().next().value);ls.set('endp',[...ENDP])}}
 function flyEnd(o,to,ms){const m=o.mk,p=m.getLatLng(),t0=Date.now(),f=o.fly={to,t0,t1:t0+ms,la:p.lat,lo:p.lng};cancelAnimationFrame(o.raf);o.amv=true;
+ {const el=m.getElement&&m.getElement(),ic=el&&el.querySelector('.ic');o.nb=bearing({lat:p.lat,lon:p.lng},{lat:to.lat,lon:to.lng});if(ic&&ROT[o.ty])ic.style.transform=`rotate(calc(${o.nb.toFixed(0)}deg - var(--mb,0deg)))`}   // долітає носом уперед
  const step=()=>{if(o.fly!==f)return;const k=Math.min(1,(Date.now()-f.t0)/(f.t1-f.t0));m.setLatLng([f.la+(f.to.lat-f.la)*k,f.lo+(f.to.lng-f.lo)*k]);if(window.APPheads&&window.__appV&&(k>=1||Date.now()-(window.__appT1||0)>200)){window.__appT1=Date.now();try{window.APPheads(window.__appV)}catch{}}
   if(k<1)o.raf=requestAnimationFrame(step);else{o.fly=null;o.amv=false}};
  o.raf=requestAnimationFrame(step)}
@@ -1552,6 +1555,12 @@ function setEst(e){const x=motOf(e);if(!x){estDrop(e.id);return}
 function wakePts(p,h,Lk,W,f0=0,f1=1){const out=[],M=18,sh=f=>W*Math.pow(f,.8)*Math.sqrt(Math.max(0,1-Math.pow(f,6)));
  for(let i=0;i<=M;i++){const f=f0+(f1-f0)*i/M,q=dest(dest(p,h,f*Lk*1.12),h+90,sh(f));out.push([q.lat,q.lon])}
  for(let i=M;i>=0;i--){const f=f0+(f1-f0)*i/M,q=dest(dest(p,h,f*Lk*1.12),h-90,sh(f));out.push([q.lat,q.lon])}return out}
+// Ніс — за тим, як значок справді зсунувся на екрані, а не за розрахунковим курсом: поки значок наздоганяє нове місце чи плавно вертається на свою
+// лінію (glide), розрахунковий курс інший. Майже стоїть — ніс не смикається. Після паузи (вкладку згорнули) — спершу курс, далі знову рух
+const NOSE_KM=.012;
+function noseOf(k,p,b,now){const h=k.h;if(!h||h.b==null||now<h.at||now-h.at>1500){k.h={lat:p.lat,lon:p.lon,b,at:now};return b}
+ h.at=now;if(km(h,p)>=NOSE_KM){h.b=bearing(h,p);h.lat=p.lat;h.lon=p.lon}return h.b}
+const n360=x=>(x%360+360)%360;
 let estOn=false,estLast=0;
 function estKick(){if(!estOn&&EST.size&&!document.hidden){estOn=true;requestAnimationFrame(estLoop)}}
 // Кожне оновлення сліду/хвилі змушує карту перемалюватись повністю. У 3D, з тепловою картою чи на супутнику це дорого — оновлюємо рідше (рух значків лишається плавним)
@@ -1567,18 +1576,18 @@ function glide(k,p,g,now){const q=k.D,dt=q?now-k.at:1e9;if(k.dv&&now>=k.dv.t1)k.
 function estLoop(t){if(!EST.size||document.hidden){estOn=false;return}
  if(t-estLast<50){requestAnimationFrame(estLoop);return}estLast=t;const now=Date.now();
  for(const [id,g] of [...EST]){if(g.exp&&now>g.exp){estDrop(id);continue}
-  const tr=TR[id],m=motPos(g,now),age=(now-g.t0)/1000,old=now-g.t0>EST_MS;{const k=TRK.get(id);if(k){m.p=glide(k,m.p,g,now);k.D=m.p;k.at=now;if(m.passed&&!k.dv&&(!k.hit||k.hit.t!==g.t0))k.hit={t:g.t0,lab:g.lab}}}
+  const tr=TR[id],m=motPos(g,now),age=(now-g.t0)/1000,old=now-g.t0>EST_MS;{const k=TRK.get(id);if(k){m.p=glide(k,m.p,g,now);k.D=m.p;k.at=now;m.b=noseOf(k,m.p,m.b,now);if(m.passed&&!k.dv&&(!k.hit||k.hit.t!==g.t0))k.hit={t:g.t0,lab:g.lab}}}
   if(tr&&tr.mk&&!tr.amv){const q=g._q;if(!q||Math.abs(q[0]-m.p.lat)>3e-6||Math.abs(q[1]-m.p.lon)>3e-6||g._qm!==tr.mk){g._q=[m.p.lat,m.p.lon];g._qm=tr.mk;tr.mk.setLatLng(g._q)}}   // не рухаємо значок, якщо він стоїть
   const el=tr&&tr.mk&&tr.mk.getElement&&tr.mk.getElement();
   if(el){if(el.classList.contains('coast')!==!!m.coast)el.classList.toggle('coast',!!m.coast)
    if(g.src==='transit'){const gone=m.disp>=g.cmax-.01;if(el.classList.contains('tgone')!==gone)el.classList.toggle('tgone',gone);if(el.classList.contains('tghost')!==!!g.ended)el.classList.toggle('tghost',!!g.ended)}   // на межі міста зникає; після відбою — напівпрозорий
    if(m.coast){if(!g._lb||!g._lb.isConnected)g._lb=el.querySelector('.lab,.agep');const pk=g.src==='transit'?(g.ended?'Орієнтовно · на '+g.tr+' · загрозу знято':'Транзит на '+g.tr+' · за каналом'):m.loit&&!(g.path&&m.disp<g.cmax-.01)?'Орієнтовно · кружляє':g.src==='hrom'?'Орієнтовно · у бік '+g.hn:g.approx&&g.tp?'Орієнтовно · далі: '+g.tp:!g.src||g.approx?'Орієнтовно':'Попередній курс'+(g.src==='toward'?' · за каналом':g.src==='admin'?' · вказано вручну':g.conf!=null?' · '+Math.round(g.conf*100)+'%':'');if(g._lb&&g._lb.dataset.pk!==pk)g._lb.dataset.pk=pk}   // відсоток — у скількох таких прогнозах напрямок справджувався
-   if(g._el!==el){g._el=el;g._co=undefined;g._a=el.querySelector('.agep,.lage');g._ra=el.querySelector('.rim .ra');g._rv='';g._ic=ROT[g.ty]&&el.querySelector('.ic');g._hd=el.querySelector('.hd');g._r=null;g._dv=el.querySelector('.dv')}   // елементи шукаємо раз, а не 20 разів на секунду
+   if(g._el!==el||g._in!==el.firstElementChild){g._el=el;g._in=el.firstElementChild;g._co=undefined;g._a=el.querySelector('.agep,.lage');g._ra=el.querySelector('.rim .ra');g._rv='';g._ic=ROT[g.ty]&&el.querySelector('.ic');g._hd=el.querySelector('.hd');g._r=tr.nb??null;g._dv=el.querySelector('.dv')}   // елементи шукаємо раз, а не 20 разів на секунду. Новий допис перемальовує значок у тому самому елементі (setIcon), тож дивимось і на вміст: інакше крутили старий, уже знятий малюнок, а новий так і летів хвостом уперед (28.12, шахед №17)
    const a=g._a;if(a){const tx=(a.classList.contains('lage')?' · ':'')+(age<8?'щойно':Math.floor(age/60)+':'+String(Math.floor(age%60)).padStart(2,'0')+' тому');if(a.textContent!==tx)a.textContent=tx}
    if(g._dv){const c='dv d'+davOf(now-g.t0);if(g._dv.className!==c)g._dv.className=c}
    const ra=g._ra;if(ra&&g.exp>g.t0){const f=Math.max(0,Math.min(1,(g.exp-now)/(g.exp-g.t0))),v=(135.1*f).toFixed(1)+' 136';if(v!==g._rv){g._rv=v;ra.setAttribute('stroke-dasharray',v)}}
    if(g._ic&&m.b!=null){const r0=g._r,r=r0==null?m.b:r0+((m.b-r0)%360+540)%360-180;   // ніс — туди, куди значок справді летить зараз, а не куди летіла ціль між двома дописами
-    if(r0==null||Math.abs(r-r0)>2){g._r=r;const s=`rotate(calc(${r.toFixed(0)}deg - var(--mb,0deg)))`;g._ic.style.transform=s;if(g._hd)g._hd.style.transform=s}}}
+    if(r0==null||Math.abs(r-r0)>2){g._r=r;tr.nb=n360(r);const s=`rotate(calc(${r.toFixed(0)}deg - var(--mb,0deg)))`;g._ic.style.transform=s;if(g._hd)g._hd.style.transform=s}}}
   const wL=estPos(g,now).d,W=Math.max(.1,wL*(.14+.26*Math.min(1,(now-g.t0)/EST_MS)));
   if(g.ps===false&&m.passed)ripple([g.P.lat,g.P.lon],g.c);   // минула назване місце
   if(t-g.wt>(heavyMap()?1000:250)||m.passed!==g.ps){g.wt=t;g.ps=m.passed;g.lay.clearLayers();estRb=true;

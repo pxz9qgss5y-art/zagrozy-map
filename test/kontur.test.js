@@ -40,7 +40,7 @@ test('суцільний і порожній значок має кожен ти
   e.status = 'ended'; assert.ok(!c.icon(e, e.pts[0], null, 1, false).html.includes('class="kon"'));
 });
 test('ніс дивиться туди, куди значок летить зараз; без руху — від попереднього місця', () => {
-  const c = { Math, Date: FD }; vm.createContext(c); vm.runInContext(`const EST=new Map(),motPos=g=>({b:g.b});${HEAD};globalThis.EST=EST;globalThis.headOf=headOf`, c);
+  const c = { Math, Date: FD }; vm.createContext(c); vm.runInContext(`const EST=new Map(),TR={},REPLAY=false,P={est:1},motPos=g=>({b:g.b});${HEAD};globalThis.EST=EST;globalThis.headOf=headOf`, c);
   const e = ev('drone', 1, { pts: [{ lat: 47.5, lon: 34.4 }, { lat: 47.6, lon: 34.4 }] }); assert.ok(Math.abs(c.headOf(e)) < 1e-9); c.EST.set(e.id, { b: 90 }); assert.strictEqual(c.headOf(e), 90);
   assert.ok(Math.abs(c.headOf({ ...e, status: 'ended' })) < 1e-9, 'завершена — за останнім відрізком'); assert.strictEqual(c.headOf(ev('uav', 1)), null); assert.strictEqual(c.headOf(ev('fpv', 1)), null, 'одна точка й руху ще немає — невідомо');
   assert.match(H, /g\._ic\.style\.transform=s/, 'на сайті повертається й у русі');
