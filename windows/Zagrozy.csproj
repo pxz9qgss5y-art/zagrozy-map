@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Програма «Карта загроз» для Windows. Збирається і на Windows, і на Linux: dotnet build -c Release -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net472</TargetFramework>
+    <LangVersion>12</LangVersion>
+    <RootNamespace>Zagrozy</RootNamespace>
+    <AssemblyName>Zagrozy</AssemblyName>
+    <Version>1.0.0</Version>
+    <FileVersion>1.0.0.0</FileVersion>
+    <InformationalVersion>1.0</InformationalVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <Product>Карта загроз Нікопольщини</Product>
+    <AssemblyTitle>Карта загроз</AssemblyTitle>
+    <Description>Карта загроз Нікопольщини</Description>
+    <Company>zagrozy-map</Company>
+    <Copyright>zagrozy-map</Copyright>
+    <NeutralLanguage>uk</NeutralLanguage>
+    <ApplicationIcon>res/zagrozy.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <Deterministic>true</Deterministic>
+    <PathMap>$(MSBuildProjectDirectory)=/zagrozy</PathMap>
+    <DebugType>none</DebugType>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <GenerateResourceUsePreserializedResources>false</GenerateResourceUsePreserializedResources>
+    <AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>
+    <SatelliteResourceLanguages>uk</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="src/*.cs" />
+    <EmbeddedResource Include="res/zagrozy.ico" LogicalName="zagrozy.ico" />
+    <EmbeddedResource Include="res/tryvoha.wav" LogicalName="tryvoha.wav" />
+    <EmbeddedResource Include="src/storinka.js" LogicalName="storinka.js" />
+    <None Include="app.config" />
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Drawing" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" />
+    <PackageReference Include="Microsoft.Windows.SDK.Contracts" Version="10.0.19041.2" />
+  </ItemGroup>
+</Project>

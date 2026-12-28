@@ -1,0 +1,136 @@
+// Перевірка програми на справжній Windows: node perevirka.mjs встановлювач.exe тека_карти тека_результатів
+import { spawn, execFileSync, spawnSync } from 'child_process';
+import fs from 'fs'; import path from 'path'; import crypto from 'crypto'; import { fileURLToPath } from 'url';
+const [, , SETUP, ROOT, OUT] = process.argv, HERE = path.dirname(fileURLToPath(import.meta.url)), SRV = 'http://127.0.0.1:8099', SCN = path.join(OUT, 'dopysy.json');
+fs.mkdirSync(OUT, { recursive: true });
+const L = []; let bad = 0; const T0 = Date.now();
+const say = s => { s = `[${((Date.now() - T0) / 1000).toFixed(1)}] ${s}`; L.push(s); console.log(s); fs.writeFileSync(path.join(OUT, 'rezultat.txt'), L.join('\n') + '\n'); };
+const is = (n, ok, x = '') => { if (!ok) bad++; say((ok ? 'ТАК ' : 'НІ  ') + n + (x !== '' ? ' — ' + x : '')); return ok; };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const ps = (...a) => spawnSync('pwsh', ['-NoProfile', '-File', path.join(HERE, 'pomich.ps1'), ...a.map(String)], { encoding: 'utf8', timeout: 40000 }), P = (...a) => { const r = ps(...a); return (r.stdout || '').trim() || 'ПОМИЛКА ' + (r.stderr || '').trim().slice(0, 300); };
+const centr = () => (spawnSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(HERE, 'centr.ps1')], { encoding: 'utf8', timeout: 40000 }).stdout || '').trim();
+const reg = (k, v) => { const r = spawnSync('reg', ['query', k, ...(v ? ['/v', v] : [])], { encoding: 'utf8' }); return r.status === 0 ? r.stdout.trim() : null; };
+const procs = () => { const r = spawnSync('pwsh', ['-NoProfile', '-Command', "Get-CimInstance Win32_Process -Filter \"Name='Zagrozy.exe' or Name='msedgewebview2.exe'\" | ForEach-Object { $_.Name+'|'+$_.ProcessId+'|'+[int]($_.WorkingSetSize/1MB)+'|'+$_.CommandLine }"], { encoding: 'utf8' }); return (r.stdout || '').trim().split(/\r?\n/).filter(Boolean); };
+const mine = () => procs().filter(x => /^Zagrozy/.test(x) || /\\Zagrozy(Test)?\\WebView2/.test(x));
+const shot = n => say('знімок ' + n + ' ' + P('shot', path.join(OUT, n + '.png')));
+const until = async (f, ms = 20000, step = 700) => { const t = Date.now(); for (; ;) { let v; try { v = await f(); } catch { } if (v) return v; if (Date.now() - t > ms) return null; await wait(step); } };
+const LA = process.env.LOCALAPPDATA, AD = process.env.APPDATA, DIR = path.join(LA, 'Programs', 'Zagrozy'), EXE = path.join(DIR, 'Zagrozy.exe');
+const jr = (d = 'ZagrozyTest') => { try { return fs.readFileSync(path.join(LA, d, 'zhurnal.txt'), 'utf8'); } catch { return ''; } };
+const set = (d = 'ZagrozyTest') => { try { return JSON.parse(fs.readFileSync(path.join(AD, d, 'nalashtuvannia.json'), 'utf8')); } catch { return {}; } };
+
+// ---- канал і сервер карти ----
+const hm = t => new Intl.DateTimeFormat('uk-UA', { timeZone: 'Europe/Kyiv', hour: '2-digit', minute: '2-digit' }).format(t);
+const posts = new Map(); let pid = 300000;
+const put = (id, kind, lines, end) => { const t = Date.now(), p = posts.get(id) || { id: ++pid, t, l: [] }; for (const x of lines) p.l.unshift([t, x]); if (end) p.end = 1; p.kind = kind; posts.set(id, p);
+  fs.writeFileSync(SCN, JSON.stringify({ ShoKudaNik: [...posts.values()].map(p => ({ id: p.id, t: p.t, text: `${p.end ? '🟢' : '🔴'} Загроза ${p.kind}\n` + p.l.map(([t, x], i) => `${i ? '◻️' : '🔺'} ${hm(t)} ${x}`).join('\n') })) })); };
+let srv; const up = () => { srv = spawn(process.execPath, ['-r', path.join(HERE, 'pidstavnyi-kanal.js'), 'server.js'], { cwd: ROOT, env: { ...process.env, ROOT, SCN, PORT: '8099', TG_SESSION: '' }, stdio: ['ignore', fs.openSync(path.join(OUT, 'server.txt'), 'a'), 'ignore'] }); };
+const km = (a, b) => { const k = Math.PI / 180; return 6371 * Math.hypot((b.lon - a.lon) * k * Math.cos(a.lat * k), (b.lat - a.lat) * k); };
+const MIS = fs.readFileSync(path.join(ROOT, 'mistsia.csv'), 'utf8').split(/\r?\n/).slice(1).map(l => { const m = l.match(/^\d+,("(?:[^"]|"")*"|[^,]*),("(?:[^"]|"")*"|[^,]*),(\w+),(\w+),([\d.]+),([\d.]+)/); return m && { t: m[1].replace(/^"|"$/g, '').replace(/""/g, '"'), n: m[2].replace(/^"|"$/g, '').replace(/""/g, '"'), k: m[3], c: m[4], lat: +m[5], lon: +m[6] }; }).filter(x => x && x.k !== 'region');
+const uniq = MIS.filter(x => MIS.filter(y => y.n === x.n).length === 1 && x.c === 'nikopol' && /^[А-ЯІЇЄҐ][а-яіїєґ' -]+$/.test(x.n));
+
+say('Windows: ' + execFileSync('cmd', ['/c', 'ver'], { encoding: 'utf8' }).trim() + ' · ' + process.arch + ' · ' + (process.env.RUNNER_LABEL || ''));
+say('екран: ' + P('size', 1600, 900));
+
+// ---- встановлення ----
+say('встановлювач ' + fs.statSync(SETUP).size + ' байтів, sha256 ' + crypto.createHash('sha256').update(fs.readFileSync(SETUP)).digest('hex'));
+{ const r = spawnSync(SETUP, ['/S'], { timeout: 60000 }); is('встановилось', r.status === 0 && fs.existsSync(EXE), 'код ' + r.status); }
+say('програма sha256 ' + crypto.createHash('sha256').update(fs.readFileSync(EXE)).digest('hex'));
+const LNK = path.join(AD, 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Карта загроз.lnk');
+is('є в меню «Пуск»', fs.existsSync(LNK)); is('є в списку програм', !!reg('HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Zagrozy', 'DisplayName'));
+is('із Windows сама не запускається', !reg('HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', 'Zagrozy'));
+
+// ---- перший запуск на підставному каналі ----
+put('far', 'FPV', ['Держбуд']); up();
+await until(async () => (await fetch(SRV + '/api/events').then(r => r.json())).length, 40000);
+const ENV = { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=9222' };
+const run = (...a) => spawn(EXE, a, { env: ENV, detached: true, stdio: 'ignore' }).unref();
+let t = Date.now(); run('--server', SRV);
+const MAP = 'Карта загроз Нікопольщини', SET = 'Налаштування: Карта загроз';
+is('вікно карти є', !!await until(() => P('windows').includes('|' + MAP)), Date.now() - t + ' мс');
+is('перше пояснення є', !!await until(() => P('windows').split(/\r?\n/).some(x => x.endsWith('|Карта загроз'))));
+is('зв\'язок із сервером', !!await until(() => /зв'язок є/.test(jr())));
+is('місць немає — сповістило про весь район', !!await until(() => /рівень 1/.test(jr())), (jr().match(/сповіщення .*/) || [''])[0]);
+await wait(2500); shot('01-pershyi-zapusk');
+say(P('press', 'Карта загроз', 'Зрозуміло'));
+say('центр сповіщень: ' + centr().replace(/\r?\n/g, ' | '));
+
+// ---- сторінка карти всередині програми ----
+const { chromium } = await import('playwright-core');
+const page = async () => { const b = await chromium.connectOverCDP('http://127.0.0.1:9222'); return { b, p: b.contexts()[0].pages()[0] }; };
+let c = await until(page, 15000); is('сторінка карти працює', !!c);
+let box;
+if (c) {
+  await c.p.waitForFunction(() => document.querySelector('#chips .chip'), null, { timeout: 20000 }).catch(() => { });
+  await wait(4000);
+  await c.p.evaluate(() => document.querySelectorAll('.mdl.show').forEach(x => x.classList.remove('show')));
+  say('сторінка: ' + JSON.stringify(await c.p.evaluate(() => ({ w: innerWidth, h: innerHeight, dpr: devicePixelRatio, mova: navigator.language, zagrozy: document.querySelectorAll('.mk').length, zvuk: (() => { try { return new AudioContext().state } catch (e) { return String(e) } })() }))));
+  await c.p.evaluate(() => { document.querySelector('#setBtn') && document.querySelector('#setBtn').click(); }); await wait(900);
+  say('розділ «Сповіщення»: ' + JSON.stringify(await c.p.evaluate(() => { const s = document.querySelector('#pushSt'); if (s) s.scrollIntoView({ block: 'center' }); return s && [s.closest('.grp').previousElementSibling.textContent, s.textContent, document.querySelector('#pushOn').textContent, [...s.closest('.grp').querySelectorAll('.row')].filter(r => r.offsetParent).map(r => r.querySelector('span:not(.ri)').firstChild.textContent)]; })));
+  await wait(500); shot('02-karta-rozdil-spovishchennia');
+  await c.p.evaluate(() => document.querySelector('#setBtn').click()); await wait(700);
+  box = await c.p.evaluate(() => ({ x: screenX + (outerWidth - innerWidth) / 2, w: innerWidth, h: innerHeight }));
+  await c.b.close();                       // від'єднуємось, щоб діалоги показувала сама програма
+}
+// справжня миша: права кнопка на карті → «＋ Моє місце» → назва
+{
+  const w = P('windows').split(/\r?\n/).find(x => x.endsWith('|' + MAP)), [x, y, ww, hh] = w.split('|')[2].split(',').map(Number), cx = Math.round(x + ww * .64), cy = Math.round(y + hh * .55);
+  say(P('click', cx, cy, 'right')); await wait(1500); shot('03-prava-knopka');
+  c = await until(page, 8000); const q = c && await c.p.evaluate(() => { const b = document.querySelector('#pm [data-a=place]'), r = b && b.getBoundingClientRect(); return r && r.width ? { x: r.x + r.width / 2, y: r.y + r.height / 2, d: devicePixelRatio, h: innerHeight } : null; }); if (c) await c.b.close();
+  is('меню «Що тут?» на праву кнопку', !!q);
+  if (q) { const top = y + hh - 8 - q.h * q.d; say(P('click', Math.round(x + 8 + q.x * q.d), Math.round(top + q.y * q.d))); await wait(1500); shot('04-nazva-mistsia'); say(P('keys', '{ENTER}')); }
+}
+const home = await until(() => { const s = set(); const a = s.places && JSON.parse(s.places); return a && a[0]; }, 10000);
+is('місце з карти дійшло до програми', !!home, JSON.stringify(home));
+if (home) {
+  const near = uniq.map(x => ({ ...x, d: km(home, x) })).sort((a, b) => a.d - b.d), v = near.find(x => x.d < 1.8), cl = near.find(x => x.d > 2.15 && x.d < 2.85) || near.find(x => x.d > 2.05 && x.d < 2.95);
+  say('поруч: ' + JSON.stringify([v, cl].map(x => x && [x.t, +x.d.toFixed(2)])));
+  // ---- поблизу → звичайне сповіщення Windows ----
+  let n0 = jr().length; put('blyzko', 'FPV', [cl.t.split(', ').slice(1).join(', ') || cl.n]);
+  is('загроза в радіусі місця', !!await until(() => /рівень 2/.test(jr().slice(n0))), (jr().slice(n0).match(/сповіщення .*/) || [''])[0].trim()); await wait(1200); shot('05-poblyzu');
+  // ---- дуже близько → червоне вікно й сирена ----
+  n0 = jr().length; put('duzhe', 'БпЛА Шахед', [v.t.split(', ').slice(1).join(', ') || v.n]);
+  is('дуже близько', !!await until(() => /рівень 3/.test(jr().slice(n0))), (jr().slice(n0).match(/сповіщення .*/) || [''])[0].trim()); await wait(900);
+  is('червоне вікно поверх усього', P('windows').includes('|Карта загроз: дуже близько')); shot('06-duzhe-blyzko');
+  say('центр сповіщень: ' + centr().replace(/\r?\n/g, ' | '));
+  // ---- відбій ----
+  put('duzhe', 'БпЛА Шахед', ['Знищений'], true); put('blyzko', 'FPV', ['Сигнал зник'], true);
+  is('відбій прибрав червоне вікно', !!await until(() => !P('windows').includes('|Карта загроз: дуже близько'))); await wait(600);
+  say('центр сповіщень після відбою: ' + centr().replace(/\r?\n/g, ' | '));
+}
+// ---- налаштування ----
+run('--server', SRV, '--settings'); is('вікно налаштувань', !!await until(() => P('windows').includes('|' + SET))); await wait(700); shot('07-nalashtuvannia');
+is('друга копія не запускається', mine().filter(x => /^Zagrozy/.test(x)).length === 1);
+say(P('press', SET, 'Запускати разом із Windows')); await wait(500); is('запуск із Windows вмикається', /--tray/.test(reg('HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', 'Zagrozy') || ''));
+say(P('press', SET, 'Запускати разом із Windows')); await wait(500); is('і вимикається', !reg('HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', 'Zagrozy'));
+say(P('press', SET, 'Перевірити')); await wait(1500); shot('08-perevirka-spovishchen'); say(P('press', 'Карта загроз: дуже близько', 'Зрозуміло')); await wait(400); is('«Зрозуміло» прибирає вікно', !P('windows').includes('|Карта загроз: дуже близько'));
+say(P('close', SET));
+// ---- вікно закрито: сторінки немає, сповіщення є ----
+say('з відкритою картою: ' + mine().map(x => x.split('|').slice(0, 3).join(' ')).join(', '));
+say(P('close', MAP)); await wait(3500);
+{ const m = mine(); is('вікно закрито, програма стежить далі', m.filter(x => /^Zagrozy/.test(x)).length === 1); is('сторінку звільнено', m.every(x => /^Zagrozy/.test(x)), m.map(x => x.split('|').slice(0, 3).join(' ')).join(', ')); }
+shot('09-vikno-zakryto');
+let tgt = '';
+if (home) {
+  const v = uniq.map(x => ({ ...x, d: km(home, x) })).sort((a, b) => a.d - b.d)[2]; let n0 = jr().length; put('nichna', 'FPV', [v.t.split(', ').slice(1).join(', ') || v.n]);
+  is('сповіщення з закритим вікном', !!await until(() => /рівень 3/.test(jr().slice(n0))), tgt = (jr().slice(n0).match(/сповіщення .*/) || [''])[0].trim()); await wait(900); shot('10-spovishchennia-bez-vikna');
+  // натискання: «Показати на карті» і сповіщення Windows відкривають саме цю ціль
+  say(P('press', 'Карта загроз: дуже близько', 'Показати на карті')); is('карта відкрилась', !!await until(() => P('windows').includes('|' + MAP)));
+  c = await until(page, 15000); if (c) { is('відкрито саме цю ціль', !!await until(() => c.p.evaluate(() => view === 'det' && String(sel)), 15000), await c.p.evaluate(() => [view, String(sel)].join(' '))); await c.b.close(); } await wait(2500); shot('11-tsil-na-karti');
+  say(P('min', MAP)); await wait(600); const id = tgt.split(' ')[1]; spawnSync('pwsh', ['-NoProfile', '-Command', `Start-Process 'zagrozy-map:target/${encodeURIComponent(id)}'`], { timeout: 20000 });
+  is('натиснуте сповіщення піднімає карту', !!await until(() => P('front').includes('|' + MAP), 12000), P('front'));
+}
+// ---- зв'язок зник і повернувся ----
+srv.kill(); { const n0 = jr().length; is('помітило, що зв\'язку немає', !!await until(() => /немає зв'язку|закрив з'єднання/.test(jr()), 8000)); up(); is('з\'єдналось саме', !!await until(() => /зв'язок є/.test(jr().slice(n0)), 45000)); }
+is('помилок немає', !/помилка:|збій:/.test(jr()), (jr().match(/(помилка|збій)[^\n]*/g) || []).slice(0, 3).join(' ; '));
+spawnSync(EXE, ['--server', SRV, '--quit'], { timeout: 20000 }); await wait(2500); is('вихід', mine().length === 0, mine().join(' ; ').slice(0, 200)); say('центр сповіщень після виходу: ' + centr().replace(/\r?\n/g, ' | '));
+fs.writeFileSync(path.join(OUT, 'zhurnal.txt'), jr()); srv.kill();
+// ---- жива карта, як у людини ----
+if (process.env.ZHYVA !== '0') {
+  t = Date.now(); run(); is('жива карта відкрилась', !!await until(() => /зв'язок є/.test(jr('Zagrozy')), 40000), Date.now() - t + ' мс'); await wait(3000); say(P('press', 'Карта загроз', 'Зрозуміло'));
+  c = await until(page, 8000); if (c) { await wait(7000); await c.p.evaluate(() => document.querySelectorAll('.mdl.show').forEach(x => x.classList.remove('show'))); say('жива сторінка: ' + await c.p.evaluate(() => location.origin + ' · ' + document.title + ' · шарів ' + document.querySelectorAll('canvas').length)); await c.b.close(); } await wait(800); shot('12-zhyva-karta');
+  spawnSync(EXE, ['--quit'], { timeout: 20000 }); await wait(2000); fs.writeFileSync(path.join(OUT, 'zhurnal-zhyva.txt'), jr('Zagrozy'));
+}
+// ---- повторне встановлення поверх і видалення ----
+{ run('--server', SRV, '--tray'); await wait(2500); const r = spawnSync(SETUP, ['/S'], { timeout: 60000 }); is('встановлюється поверх', r.status === 0 && fs.existsSync(EXE)); }
+{ const u = path.join(DIR, 'Vydalyty.exe'); spawnSync(u, ['/S'], { timeout: 30000 }); is('видалилась', !!await until(() => !fs.existsSync(DIR), 25000), fs.existsSync(DIR) ? fs.readdirSync(DIR).join(', ') : ''); is('слідів немає', !fs.existsSync(LNK) && !reg('HKCU\\Software\\Classes\\zagrozy-map') && !reg('HKCU\\Software\\Classes\\AppUserModelId\\ua.zagrozy.map') && !reg('HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Zagrozy') && !fs.existsSync(path.join(AD, 'Zagrozy')) && !fs.existsSync(path.join(LA, 'Zagrozy'))); }
+say(bad ? 'НЕ ПРОЙШЛО: ' + bad : 'УСЕ ПРОЙШЛО'); process.exit(0);

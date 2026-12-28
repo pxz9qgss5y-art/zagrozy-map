@@ -1,0 +1,60 @@
+name: Програма для Windows
+# Збирає встановлювач і перевіряє його на справжній Windows: встановлення, карта, сповіщення, видалення.
+# Знімки й журнал лягають у службове посилання refs/znimky/..., нічого не публікується.
+on:
+  push:
+    branches: [windows-app]
+    paths: ['windows/**', '.github/workflows/windows.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: windows-app
+  cancel-in-progress: true
+jobs:
+  zbirka:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq dotnet-sdk-8.0 nsis
+      - run: /usr/bin/dotnet run --project windows/test
+      - run: PATH=/usr/bin:$PATH DOTNET_ROOT=/usr/lib/dotnet windows/zbirka.sh
+      - uses: actions/cache/save@v4
+        with:
+          path: windows/out
+          key: vstanovliuvach-${{ github.run_id }}-${{ github.run_attempt }}
+          enableCrossOsArchive: true
+  windows:
+    needs: zbirka
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: windows/out
+          key: vstanovliuvach-${{ github.run_id }}-${{ github.run_attempt }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - run: npm install --no-save --no-audit --no-fund --prefix windows/test/vikna playwright-core@1.56.1
+        shell: pwsh
+      - name: Перевірка на робочому столі
+        shell: pwsh
+        env:
+          RUNNER_LABEL: ${{ matrix.os }}
+          ZHYVA: ${{ matrix.os == 'windows-2025' && '1' || '0' }}
+        run: node windows/test/vikna/perevirka.mjs (Get-ChildItem windows/out/*.exe | Select-Object -First 1).FullName $PWD "$env:RUNNER_TEMP/znimky"
+      - name: Покласти знімки
+        if: always()
+        shell: bash
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/znimky" && rm -f dopysy.json && git init -q && git add -A && git -c user.name=perevirka -c user.email=perevirka@users.noreply.github.com commit -qm "${{ matrix.os }} ${{ github.sha }}"
+          git push -q -f "https://x-access-token:$TOKEN@github.com/${{ github.repository }}" HEAD:refs/znimky/${{ matrix.os }}
