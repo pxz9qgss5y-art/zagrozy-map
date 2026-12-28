@@ -1,0 +1,32 @@
+name: Викласти програму для Windows
+# Збирає встановлювач із гілки windows-app (та сама збірка, що перевіряється на справжній Windows)
+# і викладає його в Releases під тегом windows. Саму гілку windows-app не змінює.
+on:
+  push:
+    branches: [windows-reliz]
+    paths: ['.github/workflows/windows-reliz.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: windows-reliz
+  cancel-in-progress: true
+jobs:
+  reliz:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: windows-app
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq dotnet-sdk-8.0 nsis
+      - run: /usr/bin/dotnet run --project windows/test
+      - run: PATH=/usr/bin:$PATH DOTNET_ROOT=/usr/lib/dotnet windows/zbirka.sh "$PWD/Zagrozy-Windows.exe"
+      - name: Викласти в Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          SHA=$(git rev-parse HEAD)
+          gh release delete windows -y --cleanup-tag || true
+          gh release create windows Zagrozy-Windows.exe --target "$SHA" --title "Карта загроз для Windows" \
+            --notes "Збірка $(date -u '+%Y-%m-%d %H:%M') UTC з гілки windows-app ($(git rev-parse --short HEAD)). Завантажте Zagrozy-Windows.exe і запустіть: встановиться для вашого користувача, без прав адміністратора."
