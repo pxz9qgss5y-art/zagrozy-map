@@ -40,7 +40,8 @@ namespace Zagrozy
             menu.Opening += (s, e) => { mOn.Checked = p.On; mState.Text = StatusLine(); mWatch.Text = WatchLine(); };
             tray.ContextMenuStrip = menu;
             tray.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) ShowMap(null); };
-            banner.Open_ += id => ShowMap(id);
+            banner.Open_ += id => ShowMap(last != null && last.Any(t => t.Id == id) ? id : null);
+            Toasts.Failed = (id, title, text) => Post(() => Own(id, title, text));
             tick.Tick += (s, e) => Tick();
             Paint_(); tray.Visible = true; tick.Start();
 
@@ -76,14 +77,14 @@ namespace Zagrozy
             {
                 main = new MainForm(p) { FromPage = o => { if (p.FromPage(o)) { Log.Write("місць на карті: " + p.Places.Count + (p.Quiet ? ", тихі години" : "")); Recheck(); Paint_(); } }, Settings = ShowSettings };
                 main.FormClosing += Closing;
-                if (!p.Intro) main.Shown += Intro;
+                if (!p.Intro) main.Loaded = Intro;
             }
             main.Open(id);
         }
 
-        void Intro(object s, EventArgs e)
+        void Intro()
         {
-            main.Shown -= Intro;
+            if (main != null) main.Loaded = null;
             Post(() =>
             {
                 if (p.Intro || main == null || !main.Visible) return;
@@ -97,7 +98,7 @@ namespace Zagrozy
         {
             main.Remember(); p.Save();
             if (quitting) return;
-            if (e.CloseReason != CloseReason.UserClosing) { quitting = true; Post(Quit); return; }
+            if (e.CloseReason == CloseReason.WindowsShutDown || e.CloseReason == CloseReason.ApplicationExitCall) { quitting = true; Post(Quit); return; }
             e.Cancel = true;
             if (!p.On) { Post(Quit); return; }                               // сповіщення вимкнено — у фоні робити нічого
             main.Hide(); main.Drop();
@@ -195,6 +196,11 @@ namespace Zagrozy
         void Say(string id, string title, string text, string open)
         {
             if (Toasts.Show(id, title, text, open)) return;
+            Own(id, title, text);
+        }
+        void Own(string id, string title, string text)
+        {
+            if (quitting) return;
             Log.Write("Windows не показує сповіщення, показую своє вікно");
             banner.Add(id, title, text, false);
             System.Media.SystemSounds.Exclamation.Play();

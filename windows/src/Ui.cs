@@ -15,6 +15,7 @@ namespace Zagrozy
         [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
         [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
         [DllImport("user32.dll")] public static extern bool DestroyIcon(IntPtr h);
+        [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)] public static extern int SetWindowTheme(IntPtr h, string app, string id);
         public static readonly IntPtr TOPMOST = new IntPtr(-1);
         public const uint NOSIZE = 1, NOMOVE = 2, NOACTIVATE = 0x10, SHOWWINDOW = 0x40;
 
@@ -128,8 +129,9 @@ namespace Zagrozy
         protected override void OnMouseLeave(EventArgs e) { over = false; Invalidate(); base.OnMouseLeave(e); }
         protected override void OnPaint(PaintEventArgs e)
         {
-            Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (var b = new SolidBrush(Parent == null ? Ui.Bg : Parent.BackColor)) g.FillRectangle(b, ClientRectangle);
+            Graphics g = e.Graphics;
+            g.Clear(Parent == null ? Ui.Bg : Parent.BackColor);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
             var r = new RectangleF(.5f, .5f, Width - 1.5f, Height - 1.5f);
             using (GraphicsPath p = Ui.Round(r, Ui.S(this, 14)))
             {

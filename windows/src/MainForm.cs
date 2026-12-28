@@ -23,7 +23,7 @@ namespace Zagrozy
         readonly Timer retry = new Timer { Interval = 5000 }, park = new Timer { Interval = PARK };
         Action onAct;
         Rectangle was; FormWindowState wasState;
-        public Action<object> FromPage; public Action Settings;
+        public Action<object> FromPage; public Action Settings, Loaded;      // Loaded — карта вперше відкрилась або стало ясно, що зараз не відкриється
 
         public MainForm(Prefs p)
         {
@@ -95,7 +95,7 @@ namespace Zagrozy
             try
             {
                 CoreWebView2Environment env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Sait.Local, "WebView2"),
-                    new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required", "uk"));      // звук тривог на сторінці — без попереднього клацання
+                    new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required" + (Sait.Test ? " --remote-debugging-port=9222" : ""), "uk"));      // звук тривог на сторінці — без попереднього клацання
                 if (my != gen) return;
                 await w.EnsureCoreWebView2Async(env);
                 if (my != gen) return;
@@ -111,7 +111,7 @@ namespace Zagrozy
                 Log.Write("немає WebView2");
                 Cover("Щоб показувати карту, потрібен безкоштовний компонент Microsoft Edge WebView2. На цьому комп'ютері його немає.\n\nЗавантажте його з сайту Microsoft, встановіть і відкрийте карту ще раз. Сповіщення працюють і без нього.",
                     "Завантажити з сайту Microsoft", () => Out("https://go.microsoft.com/fwlink/p/?LinkId=2124703"));
-                Dump();
+                Dump(); Loaded?.Invoke();
             }
             catch (Exception e) when (!(e is OutOfMemoryException))
             {
@@ -125,7 +125,7 @@ namespace Zagrozy
         void Setup(CoreWebView2 c)
         {
             CoreWebView2Settings s = c.Settings;
-            s.AreDevToolsEnabled = false; s.IsStatusBarEnabled = false; s.AreHostObjectsAllowed = false; s.IsPasswordAutosaveEnabled = false; s.IsGeneralAutofillEnabled = false;
+            s.AreDevToolsEnabled = Sait.Test; s.IsStatusBarEnabled = false; s.AreHostObjectsAllowed = false; s.IsPasswordAutosaveEnabled = false; s.IsGeneralAutofillEnabled = false;
             s.IsBuiltInErrorPageEnabled = false; s.IsSwipeNavigationEnabled = false;
             c.ContextMenuRequested += (o, e) => { CoreWebView2ContextMenuTarget t = e.ContextMenuTarget; if (!t.HasSelection && !t.IsEditable && !t.HasLinkUri) e.Handled = true; };      // на карті права кнопка — меню самої карти
             c.NewWindowRequested += (o, e) => { e.Handled = true; if (e.IsUserInitiated) Out(e.Uri); };                                  // Telegram, канали, банка — у звичайному браузері
@@ -133,11 +133,12 @@ namespace Zagrozy
             c.NavigationCompleted += (o, e) =>
             {
                 if (o != web?.CoreWebView2) return;
-                if (e.IsSuccess) { fails = 0; cover.Visible = false; Target(); return; }
+                if (e.IsSuccess) { fails = 0; cover.Visible = false; Target(); Loaded?.Invoke(); return; }
                 if (e.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled) return;
                 fails++;
                 Log.Write("сторінка карти не відкрилась: " + e.WebErrorStatus + " " + e.HttpStatusCode);
                 Cover("Немає з'єднання з картою.\n\nПробую ще раз кожні кілька секунд…", "Спробувати зараз", Go);
+                Loaded?.Invoke();
                 retry.Interval = Math.Min(30000, 5000 * Math.Min(6, fails)); retry.Stop(); retry.Start();
             };
             c.PermissionRequested += (o, e) =>

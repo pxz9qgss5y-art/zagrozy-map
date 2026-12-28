@@ -29,18 +29,18 @@ namespace Zagrozy
         {
             Width = width;
             if (Side is Switch) Side.Size = new Size(Ui.S(this, 46), Ui.S(this, 26)); else if (Side != null) Side.Size = new Size(Math.Max(Ui.S(this, 96), TextRenderer.MeasureText(Side.Text, Side.Font).Width + Ui.S(this, 26)), Ui.S(this, 32));
-            int h = Ui.S(this, 12) + TextRenderer.MeasureText(Text, a, new Size(TextW, 9999), W).Height;
+            int h = Ui.S(this, 10) + TextRenderer.MeasureText(Text, a, new Size(TextW, 9999), W).Height;
             if (!string.IsNullOrEmpty(hint)) h += Ui.S(this, 1) + TextRenderer.MeasureText(hint, b, new Size(TextW, 9999), W).Height;
-            if (Side != null) h = Math.Max(h, Side.Height + Ui.S(this, 12));
+            if (Side != null) h = Math.Max(h, Side.Height + Ui.S(this, 10));
             if (under != null) { under.SetBounds(Ui.S(this, 16), h + Ui.S(this, 8), width - Ui.S(this, 32), Ui.S(this, 34)); h = under.Bottom; }
-            h += Ui.S(this, 12);
-            if (Side != null) Side.Location = new Point(width - Ui.S(this, 16) - Side.Width, under == null ? (h - Side.Height) / 2 : Ui.S(this, 12));
+            h += Ui.S(this, 10);
+            if (Side != null) Side.Location = new Point(width - Ui.S(this, 16) - Side.Width, under == null ? (h - Side.Height) / 2 : Ui.S(this, 10));
             Height = h;
             return h;
         }
         protected override void OnPaint(PaintEventArgs e)
         {
-            int x = Ui.S(this, 16), y = Ui.S(this, 12), w = TextW;
+            int x = Ui.S(this, 16), y = Ui.S(this, 10), w = TextW;
             int h1 = TextRenderer.MeasureText(Text, a, new Size(w, 9999), W).Height;
             TextRenderer.DrawText(e.Graphics, Text, a, new Rectangle(x, y, w, h1), Ui.Fg, W);
             if (!string.IsNullOrEmpty(hint)) TextRenderer.DrawText(e.Graphics, hint, b, new Rectangle(x, y + h1 + Ui.S(this, 1), w, 9999), Ui.Dim, W);
@@ -128,7 +128,7 @@ namespace Zagrozy
             rState.Hint = app.StatusLine();
             List<Place> pl = p.Places;
             rPlaces.Hint = pl.Count == 0 ? "ще немає. Натисніть на карті правою кнопкою й оберіть «＋ Моє місце»" : string.Join(" · ", pl.Select(x => x.Name + ", " + x.Km.ToString("0.#", System.Globalization.CultureInfo.GetCultureInfo("uk-UA")) + " км")) + ". Радіус міняється на карті: «Ще», «Мої місця»";
-            rQuiet.Hint = p.Quiet ? "з " + p.QuietFrom + ":00 до " + p.QuietTo + ":00 лише «дуже близько» до ваших місць. Вимкнути можна на карті: «Ще», «Сповіщення»" : "вимкнено. Увімкнути можна на карті: «Ще», «Сповіщення»";
+            rQuiet.Hint = p.Quiet ? "з " + p.QuietFrom + ":00 до " + p.QuietTo + ":00 лише «дуже близько» до ваших місць. Вимкнути можна на карті: «Ще», «Сповіщення»" : "";
             rGeo.Hint = app.LocState;
             bool d = app.LocDenied; if (d != body.Controls.Contains(allow)) { if (d) { body.Controls.Add(allow); } else body.Controls.Remove(allow); if (IsHandleCreated) Lay(); }
         }
@@ -145,6 +145,7 @@ namespace Zagrozy
                 {
                     if (c is Row r)
                     {
+                        r.Visible = r != rQuiet || p.Quiet; if (!r.Visible) continue;
                         r.Location = new Point(pad, y); y += r.Fit(w);
                         if (r == rGeo && body.Controls.Contains(allow)) { allow.SetBounds(pad + s(16), y, s(200), s(32)); allow.BringToFront(); y += s(44); }
                         if (r.Last) y += s(4);
@@ -159,7 +160,7 @@ namespace Zagrozy
             }
             finally { laying = false; }
         }
-        protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); Native.DarkTitle(this); }
+        protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); Native.DarkTitle(this); Native.SetWindowTheme(body.Handle, "DarkMode_Explorer", null); }
         protected override void OnLoad(EventArgs e) { base.OnLoad(e); Lay(); CenterToScreen(); }
         protected override void OnDpiChanged(DpiChangedEventArgs e) { base.OnDpiChanged(e); BeginInvoke((Action)Lay); }
     }

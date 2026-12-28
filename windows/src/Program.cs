@@ -23,6 +23,7 @@ namespace Zagrozy
             string name = "zagrozy-map-" + (Sait.Test ? "test-" : "") + Environment.UserName + "-" + System.Diagnostics.Process.GetCurrentProcess().SessionId;
             string cmd = args.Length == 0 ? "show" : args[0];
             bool first;
+            if (cmd == "--quit" && !Sait.Test) Close(name.Replace("zagrozy-map-", "zagrozy-map-test-"));      // і копію, запущену для перевірки
             using (var m = new Mutex(true, "Local\\" + name, out first))
             {
                 if (!first) { bool ok = Send(name, cmd); if (cmd == "--quit") Gone(m); return ok ? 0 : 1; }       // програма вже працює: передаємо їй наказ
@@ -40,6 +41,11 @@ namespace Zagrozy
             return 0;
         }
 
+        static void Close(string name)
+        {
+            bool first;
+            using (var m = new Mutex(true, "Local\\" + name, out first)) if (first) m.ReleaseMutex(); else { Send(name, "--quit"); Gone(m); }
+        }
         static void Gone(Mutex m) { try { if (m.WaitOne(15000)) m.ReleaseMutex(); } catch (AbandonedMutexException) { } }
 
         static bool Send(string name, string cmd)

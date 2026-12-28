@@ -40,15 +40,20 @@ namespace Zagrozy
                     using (RegistryKey c = k.CreateSubKey(@"shell\open\command")) c.SetValue("", "\"" + exe + "\" " + (Sait.Test ? "--server " + Sait.Base.GetLeftPart(UriPartial.Authority) + " " : "") + "\"%1\"");
                 }
                 n = ToastNotificationManager.CreateToastNotifier(AUMID);
+                Log.Write("сповіщення Windows: " + State);
             }
             catch (Exception e) { n = null; Log.Write("сповіщення Windows недоступні: " + e.Message); }
         }
 
+        static string State { get { try { return n.Setting.ToString(); } catch (Exception e) { return "? " + e.Message; } } }
+
         /// <summary>false — Windows не покаже сповіщення (їх вимкнено для програми чи для всіх), тоді програма показує своє вікно.</summary>
         public static bool Works
         {
-            get { try { return n != null && n.Setting == NotificationSetting.Enabled; } catch (Exception) { return false; } }
+            get { if (n == null) return false; try { return n.Setting == NotificationSetting.Enabled; } catch (Exception) { return true; } }      // про ще не показані сповіщення Windows часом не знає — пробуємо
         }
+        /// <summary>Windows узяла сповіщення, але не показала: програма показує своє вікно.</summary>
+        public static Action<string, string, string> Failed;
 
         static string Tag(string id) { using (SHA1 h = SHA1.Create()) return BitConverter.ToString(h.ComputeHash(Encoding.UTF8.GetBytes(id)), 0, 8).Replace("-", ""); }
 
@@ -63,7 +68,9 @@ namespace Zagrozy
                 var x = new XmlDocument();
                 x.LoadXml("<toast activationType=\"protocol\" launch=\"" + SecurityElement.Escape(SCHEME + ":" + open) + "\"><visual><binding template=\"ToastGeneric\"><text>" + Clean(title) + "</text><text>" + Clean(text)
                     + "</text></binding></visual><audio " + (quiet ? "silent=\"true\"" : "src=\"ms-winsoundevent:Notification.Reminder\"") + "/></toast>");
-                n.Show(new ToastNotification(x) { Tag = Tag(id), Group = GROUP, SuppressPopup = quiet, ExpirationTime = DateTimeOffset.Now.AddHours(3) });
+                var t = new ToastNotification(x) { Tag = Tag(id), Group = GROUP, SuppressPopup = quiet, ExpirationTime = DateTimeOffset.Now.AddHours(3) };
+                if (!quiet) t.Failed += (s, e) => { Log.Write("Windows не показала сповіщення: " + (e.ErrorCode == null ? "" : e.ErrorCode.Message)); Failed?.Invoke(id, title, text); };
+                n.Show(t);
                 return true;
             }
             catch (Exception e) { Log.Write("сповіщення не показалось: " + e.Message); return false; }

@@ -19,6 +19,10 @@ delegate bool P(IntPtr h,IntPtr l);
 [DllImport("user32.dll")]static extern uint GetWindowThreadProcessId(IntPtr h,out uint p);
 [StructLayout(LayoutKind.Sequential)]public struct R{public int L,T,Rr,B;}
 [DllImport("user32.dll")]public static extern bool GetWindowRect(IntPtr h,out R r);
+[StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)]public struct D{[MarshalAs(UnmanagedType.ByValTStr,SizeConst=32)]public string n;public ushort a,b,size,extra;public uint fields;public int x,y;public uint o,f;public short c1,c2,c3,c4,c5;[MarshalAs(UnmanagedType.ByValTStr,SizeConst=32)]public string form;public ushort lp;public uint bpp,w,h,fl,fr,i1,i2,i3,i4,i5,i6,i7,i8;}
+[DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern bool EnumDisplaySettings(string d,int m,ref D v);
+[DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern int ChangeDisplaySettings(ref D v,uint f);
+public static string Size(int w,int h){D v=new D();v.size=(ushort)Marshal.SizeOf(typeof(D));int bw=0,bh=0;D best=v;for(int i=0;EnumDisplaySettings(null,i,ref v);i++)if(v.w<=w&&v.h<=h&&v.w*v.h>bw*bh){bw=(int)v.w;bh=(int)v.h;best=v;}if(bw==0)return "режимів немає";return bw+"x"+bh+" код "+ChangeDisplaySettings(ref best,0);}
 public static List<string> All(){var o=new List<string>();EnumWindows((h,l)=>{if(IsWindowVisible(h)){var s=new StringBuilder(300);GetWindowText(h,s,300);uint p;GetWindowThreadProcessId(h,out p);R r;GetWindowRect(h,out r);if(s.Length>0)o.Add(h.ToInt64()+"|"+p+"|"+r.L+","+r.T+","+(r.Rr-r.L)+","+(r.B-r.T)+"|"+s);}return true;},IntPtr.Zero);return o;}
 }
 '@
@@ -39,5 +43,5 @@ switch ($do) {
   'click' { [void][W]::SetCursorPos([int]$a, [int]$b); Start-Sleep -Milliseconds 300; $d = if ($c -eq 'right') { 8, 16 } else { 2, 4 }; [W]::mouse_event($d[0], 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 60; [W]::mouse_event($d[1], 0, 0, 0, [IntPtr]::Zero); 'клац' }
   'keys' { [Windows.Forms.SendKeys]::SendWait($a); 'набрано' }
   'front' { $h = [W]::GetForegroundWindow().ToInt64(); [W]::All() | Where-Object { $_.StartsWith("$h|") } }
-  'size' { try { Set-DisplayResolution -Width ([int]$a) -Height ([int]$b) -Force; 'гаразд' } catch { "розмір не змінився: $_" } }
+  'size' { [W]::Size([int]$a, [int]$b) }
 }
