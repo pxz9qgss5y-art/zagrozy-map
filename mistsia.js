@@ -28,6 +28,12 @@ const OLD = {
   790: "київський проїзд, марганец", 849: "судоремонтна база, мусіївка",
 };
 const vill = s => /^(с|сел|смт)\. /.test(s);
+// частина села за межами наших громад («Суміжні громади, …, сел. Нововоронцовка, Центр»). «Центр» чи «Вокзал» у звичайному каналі — це не там,
+// тож за короткою назвою їх не шукаємо: такі місця знає лише джерело, яке пише саме про це село
+const innerOf = p => p[0] === 'Суміжні громади' && p.length > 2 && p.slice(1, -1).reverse().find(vill) || '';
+// ту саму частину села називають і російською: «Садибовка», «больница»
+const ALSO = [[/івка$/i, 'овка'], [/^лікарня$/i, 'больница'], [/^посьолок$/i, 'посёлок'], [/^пташник$/i, 'птичник'], [/^задвір$/i, 'задвор']];
+const spell = s => [s, ...ALSO.filter(([re]) => re.test(s)).map(([re, b]) => s.replace(re, b))];
 const bare = s => s.replace(/^(с|сел|смт)\. /, '').replace(/\s*\([^)]*\)/g, '').trim();
 // підпис на карті: «Вищетарасівка», «ЦОФ, Марганець», «Насосна, Новопавлівка» (коли в місті дві однакові назви — з районом)
 function labelOf(r) {
@@ -35,7 +41,7 @@ function labelOf(r) {
   if (r.short === 'с. Грушівка (Іллінка)') return 'Іллінка';
   if (vill(s)) return bare(s);
   if (p.length === 1 || CITY.has(s) && p.length <= 3) return s;
-  const own = p[0] === 'Нікополь' ? 'Нікополь' : TOWNS.includes(p[1]) ? p[1] : p.length > 2 && vill(p[1]) ? bare(p[1]) : /^Марганецька/.test(p[0]) ? 'Марганець' : s === 'Панські кручі' ? 'Капулівка' : '';
+  const own = innerOf(p) ? bare(innerOf(p)) : p[0] === 'Нікополь' ? 'Нікополь' : TOWNS.includes(p[1]) ? p[1] : p.length > 2 && vill(p[1]) ? bare(p[1]) : /^Марганецька/.test(p[0]) ? 'Марганець' : s === 'Панські кручі' ? 'Капулівка' : '';
   return own ? s + ', ' + own : s;
 }
 // ed — правки власника з адмін-панелі (pravky.js): { 'r<ID>': { del } або { s, t, lat, lon, l }, 'a…': додане місце }. Таблиця лишається як була, правка лягає поверх рядка
@@ -59,7 +65,7 @@ function read(text, ed = {}) {
   function push(r) {
     const short = r.short; r.label = r.lab || labelOf(r); r.vill = vill(short);
     r.acc = CITY.has(bare(short)) ? 'місто' : r.vill ? 'село' : DISTR.has(r.label) ? 'район' : /^траса /.test(short) ? 'траса' : 'точка';
-    if (STRICT.has(short)) r.strict = true;
+    if (STRICT.has(short)) r.strict = true; if (innerOf(r.path)) r.inner = true;
     list.push(r);
   }
   const by = new Map(); for (const r of list) { const a = by.get(r.label); if (a) a.push(r); else by.set(r.label, [r]); }
@@ -69,10 +75,10 @@ function read(text, ed = {}) {
 // norm — та сама нормалізація, що в розпізнаванні (server.js)
 function create(text, norm, ed = {}) {
   const { list, bad, regions } = read(text, ed), ix = new Map(), add = (k, r) => { if (!k) return; const a = ix.get(k); if (!a) ix.set(k, [r]); else if (!a.includes(r)) a.push(r); };
-  for (const r of list) { r.name = r.label; r.nreg = norm(r.reg); r.key = norm(r.short); add(r.key, r); add(norm(r.title), r); }
+  for (const r of list) { r.name = r.label; r.nreg = norm(r.reg); r.key = norm(r.short); add(norm(r.title), r); if (r.inner) add(norm(r.label), r); else add(r.key, r); }
   const full = new Set(ix.keys());
   for (const r of list) {   // без уточнення в дужках: «Молодіжна (прив. сектор)» — «Молодіжна»; «с. Грушівка» без дужок розбирає parsePost (Іллінка чи Грушівка)
-    const b = norm(r.short.replace(/\s*\([^)]*\)/g, '')); if (r.id !== 2 && !full.has(b)) add(b, r);
+    const b = norm(r.short.replace(/\s*\([^)]*\)/g, '')); if (r.id !== 2 && !r.inner && !full.has(b)) add(b, r);
     if (r.label === 'Іллінка') add(norm('с. Іллінка'), r);
   }
   // «Читати цю назву як…»: інше написання місця, яке карта вже знає (або готова точка з підписом)
@@ -93,4 +99,4 @@ function create(text, norm, ed = {}) {
     // місця цієї громади з таблиці (уся громада: «Марганецька МТГ», «Нікополь», «Червоногр. СТГ») — щоб знати, де її берег
     members: name => { const n = norm(name); return list.filter(r => norm(r.reg) === n || norm(r.hrom) === n); } };
 }
-module.exports = { create, read };
+module.exports = { create, read, spell };

@@ -36,6 +36,14 @@ test('місце всередині села шукаємо лише біля ц
   const T = await make().start(); await T.pic(2); await T.go(6); await T.say('Ферма'); const e = (await T.ev())[0]; assert.match(labs(e)[1], /^Ферма/); assert.ok(Math.abs(e.pts[1].lat - 47.571389) < 0.001);
   await T.go(30); await T.pic(1); await T.go(1); await T.say('Біля вокзалу'); const f = (await T.ev())[0]; assert.strictEqual(f.pts.length, 1, 'вокзал є в Нікополі, але чат не про Нікополь'); assert.ok((await T.act('zakr')).un.some(u => u.n === 'Вокзал') || (await T.go(3), (await T.act('zakr')).un.some(u => u.n === 'Вокзал')));
 });
+test('частини села: різні відмінки й написання, «на вокзалі» — вже там, «на вокзал» — летить туди', () => {
+  const T = load(undefined, { exports: ['makeRe', 'km', 'norm'] }), sel = (s, lat) => ({ short: 'с. ' + s, label: s, path: ['Громада', 'с. ' + s], vill: true, acc: 'село', lat, lon: 34 }), in1 = (s, v, i) => ({ short: s, label: s + ', ' + v, path: ['Громада', 'с. ' + v, s], acc: 'точка', lat: 47.5 + i / 1000, lon: 34 });
+  const rows = [sel('Перше', 47.5), sel('Друге', 47.54), ...['Садибівка', 'Посьолок', 'Вокзал', 'Лікарня', 'Центр', 'Хімія', 'Промислова', 'Пташник', 'Задвір'].map((s, i) => in1(s, 'Перше', i))];
+  const P = Z.places({ rows, homes: ['с. Перше', 'с. Друге'], norm: T.norm, makeRe: T.makeRe, km: T.km }), [n, o] = P.home, at = (s, v = n) => P.find(s, v).map(x => (x.dir ? '>' : '') + x.r.short).join(' ');
+  for (const [s, w] of [['над Садибівкою', 'Садибівка'], ['на садибівці', 'Садибівка'], ['Садибовка', 'Садибівка'], ['на Садибівку', '>Садибівка'], ['на посьолку', 'Посьолок'], ['над посёлком', 'Посьолок'], ['на посьолок', '>Посьолок'], ['Біля вокзалу', 'Вокзал'], ['на вокзалі', 'Вокзал'], ['курсом на вокзал', '>Вокзал'],
+    ['біля лікарні', 'Лікарня'], ['на лікарню', '>Лікарня'], ['над центром', 'Центр'], ['на задворі', 'Задвір'], ['на хімії', 'Хімія'], ['на промисловій', 'Промислова'], ['біля пташника', 'Пташник'], ['від вокзалу на Садибівку', 'Вокзал >Садибівка']]) assert.strictEqual(at(s), w, s);
+  assert.strictEqual(at('Біля вокзалу', o), '', 'частини одного села в сусіднє не йдуть');
+});
 test('влучання, вибухи, обстріли й відповіді на них на карту не потрапляють', async () => {
   const T = await make().start(); await T.pic(1); await T.go(1); const id = await T.say('Вдарив у ферму'); await T.say('Ліцей', { re: id }); await T.say('Вибух'); await T.say('Обстріл не вщухає'); await T.say('Дрон здетонував'); assert.deepStrictEqual(T.texts(), ['🔴 Загроза FPV\n🔺 12:00 Капулівка']); assert.strictEqual((await T.ev()).length, 1);
 });
