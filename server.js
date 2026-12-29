@@ -3467,7 +3467,7 @@ if (PRM) try {
 // Закритий чат: підрахунки (лише назви й числа) — окремим кешем, вибір чату й підписи до наліпок — у правках власника
 const ZFILE = path.join(DIR, 'zakryti.json'); let zDirty = false;
 if (ZKM && PR) try {
-  ZAKR = ZKM.create({ seal: (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'pechatka.json'), 'utf8')); } catch { return null; } })(), canPut: () => PR.ready, now: () => Date.now(), tg: () => TG, cfg: () => PR.s.zakr, put: (L, what) => PR.commit(L.map(([k, v]) => ['zakr', k, v]), what), rows: () => MIS.list || [], norm, makeRe, typeOf, countOf, km, log,
+  ZAKR = ZKM.create({ pokaz: true, seal: (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'pechatka.json'), 'utf8')); } catch { return null; } })(), canPut: () => PR.ready, now: () => Date.now(), tg: () => TG, cfg: () => PR.s.zakr, put: (L, what) => PR.commit(L.map(([k, v]) => ['zakr', k, v]), what), rows: () => MIS.list || [], norm, makeRe, typeOf, countOf, km, log,
     hm: t => new Date(t).toLocaleTimeString('uk-UA', { timeZone: TZ, hour: '2-digit', minute: '2-digit' }), save: () => { zDirty = true; },
     emit: ({ set, del }) => { let c = false; for (const id of del) if (posts.delete(ZCH + '/' + id)) c = true; for (const [id, t, text] of set) if (ingest(ZCH, id, t, text, 'api')) c = true; if (c) bump(); },
     send: async t => { if (!apiOK()) throw new Error('Telegram не готовий'); await TG.client.sendMessage('me', { message: t, parseMode: false, linkPreview: false }); } });

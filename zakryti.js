@@ -235,7 +235,7 @@ function create(S) {
     try {
       const e = await entity(c.id), L = await wait(link().client.getMessages(e, { limit: first ? 100 : 40 })); if (!chat() || chat().id !== c.id) return; const ids = new Set(); for (const m of L) { ids.add(m.id); take(m); }
       if (ids.size > 3) { const lo = Math.min(...ids), hi = Math.max(...ids); for (const k of [...MS.keys()]) if (k > lo && k < hi && !ids.has(k)) MS.delete(k); }
-      first = false; at = now(); bad = ''; next = t + 14000; recount();
+      first = false; at = now(); bad = ''; next = t + 14000; recount(); once();
       if (now() - imgAt > 60000) { const m = L.find(q => { const x = st.pic[picOf(q)]; return x && !x.img && !x.no; }); if (m) { imgAt = now(); await image(m); } }
       if (autoNote) { const x = autoNote; autoNote = ''; await S.send(x + '\n\n' + tell()); st.sent = now(); S.save(); } else await daily();
     } catch (e) { const w = why(e); if (w !== bad) S.log('закритий чат:', w); bad = w; next = now() + Math.max(secs(e) * 1000 + 2000, /більше не бачить/.test(w) ? 10 * MIN : MIN); if (/більше не бачить/.test(w)) ents.delete(c.id); if (show() && (!at || now() - at > 15 * MIN) && now() - warned > DAY) { warned = now(); try { await S.send('Карта зараз не може прочитати закритий чат, тож цілей із нього немає. ' + w + '.'); } catch { } } }
@@ -243,6 +243,8 @@ function create(S) {
   }
   // разове налаштування: кандидат один — закритий чат, куди акаунт прийшов останнім. Не відкрилось — нічого не читаємо й кажемо про це власнику
   let autoAt = 0, autoOn = false, autoNote = '';
+  // показ усім: власник сказав «показувати», тож карта вмикає його раз — лише для чату, який сама впізнала. Далі вирішує перемикач у панелі
+  function once() { if (!S.pokaz || st.pok || !ready || !(st.auto > 0) || !chat() || !st.R.length || S.canPut && !S.canPut()) return; if (!show()) { if (!Object.values(cfg()).some(x => x && x.p)) return; S.put([['show', 1]], 'Цілі із закритого чату: показувати на карті'); S.log('закритий чат: показ увімкнено'); } st.pok = 1; S.save(); }
   async function auto() {
     const L = S.seal, t = now(); if (!L || autoOn || !ready || st.auto || t < autoAt || S.canPut && !S.canPut()) return; autoOn = true; autoAt = t + 2 * MIN;
     try {
@@ -261,6 +263,7 @@ function create(S) {
   async function daily() { if (show() || !ready || !(st.fresh > st.sent)) return; const h = +new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Kyiv', hour: '2-digit', hourCycle: 'h23' }).format(now()); if (h < 20 || dayS(st.sent) === dayS(now())) return; await S.send(tell()); st.sent = now(); S.save(); }
   const nal = () => { const c = sum(st, 's'); return Object.entries(st.pic).sort((a, b) => !!mean(b[0]) - !!mean(a[0]) || b[1].t - a[1].t).slice(0, 12).map(([k, x]) => { const m = mean(k); return `• ${x.e || 'без смайла'} ${m ? MEAN[m.k] + (m.p ? ', ' + bare(m.p) : '') : 'без підпису'}${c[k] ? `: ${c[k]}` : ''}`; }); };
   const tell = () => report(st, now(), unl(), S.norm, nal());
+  const own = () => ({ ...empty(now(), st.auto || -1), pok: 1 });   // чат вибирає чи прибирає власник: сама карта більше нічого не вмикає
   function clear() { MS = new Map(); LAST = []; const del = [...EM.keys()]; EM = new Map(); first = true; at = 0; bad = ''; next = 0; if (del.length) S.emit({ set: [], del }); }
 
   return { sync, on, list, CH, SRC,
@@ -269,9 +272,9 @@ function create(S) {
     state() { const c = chat(), e = c && ents.get(c.id), cnt = sum(st, 's'); return { chat: c ? { n: e ? String(e.title || '').slice(0, 80) : '', kind: c.kind, at: c.at } : null, show: show(), at, bad, MEAN, vill: c ? P().villages().map(r => r.short).sort((a, b) => bare(a).localeCompare(bare(b), 'uk')) : [],
       pics: Object.entries(st.pic).map(([k, x]) => ({ k, n: cnt[k] || 0, t: x.t, e: x.e || '', img: x.img || '', m: mean(k) })).sort((a, b) => !!a.m - !!b.m || b.n - a.n), own: Object.entries(cfg()).filter(([k, v]) => k.startsWith('m.') && v).map(([k, v]) => ({ k, l: v.l })), last: LAST.slice(-12).reverse(), pl: top(sum(st, 'p')).map(([n, c1]) => ({ n, c: c1 })), un: unknown(st, S.norm), th: sum(st, 't'), from: st.from }; },
     // для сторінки стану: чи працює читання, без жодної ознаки самого чату
-    mini: () => ({ on: !!chat(), lab: Object.keys(cfg()).filter(k => k.startsWith('n.') && cfg()[k]).length, ok: !!chat() && !bad && !!at && now() - at < 5 * MIN, auto: st.auto || 0 }),
-    async pick(id) { let e; try { e = await entity(String(id || '')); } catch (x) { throw err(why(x)); } clear(); st = empty(now(), st.auto || -1); S.save(); const old = Object.keys(cfg()).filter(k => k !== 'chat').map(k => [k, null]); const r = S.put([...old, ['chat', { id: idOf(e), kind: kindOf(e), at: now() }]], 'Закритий чат вибрано: тихе читання'); setTimeout(() => sync().catch(() => { }), 10); return r; },
-    drop() { if (!chat()) throw err('Чат не вибрано'); const r = S.put(Object.keys(cfg()).map(k => [k, null]), 'Закритий чат прибрано'); clear(); st = empty(now(), st.auto || -1); S.save(); return r; },
+    mini: () => ({ on: !!chat(), lab: Object.keys(cfg()).filter(k => k.startsWith('n.') && cfg()[k]).length, ok: !!chat() && !bad && !!at && now() - at < 5 * MIN, auto: st.auto || 0, show: show() }),
+    async pick(id) { let e; try { e = await entity(String(id || '')); } catch (x) { throw err(why(x)); } clear(); st = own(); S.save(); const old = Object.keys(cfg()).filter(k => k !== 'chat').map(k => [k, null]); const r = S.put([...old, ['chat', { id: idOf(e), kind: kindOf(e), at: now() }]], 'Закритий чат вибрано: тихе читання'); setTimeout(() => sync().catch(() => { }), 10); return r; },
+    drop() { if (!chat()) throw err('Чат не вибрано'); const r = S.put(Object.keys(cfg()).map(k => [k, null]), 'Закритий чат прибрано'); clear(); st = own(); S.save(); return r; },
     setShow(v) { if (!chat()) throw err('Спершу виберіть чат'); if (v && !Object.values(cfg()).some(x => x && x.p)) throw err('Спершу підпишіть наліпки: за ними карта знає, про які села чат'); return S.put([['show', v ? 1 : null]], v ? 'Цілі із закритого чату: показувати на карті' : 'Цілі із закритого чату: не показувати'); },
     label(k, m, p) { if (!st.pic[k] && !mean(k)) throw err('Такої наліпки вже немає'); if (m && !MEAN[m]) throw err('Виберіть, що означає наліпка'); if (p && !S.rows().some(r => r.short === p)) throw err('Цього села немає в таблиці місць'); return S.put([['n.' + k, m ? { k: m, ...(p && m !== 'no' ? { p } : {}) } : null]], m ? `Наліпка: ${MEAN[m]}${p && m !== 'no' ? ', ' + bare(p) : ''}` : 'Наліпку знову не підписано'); },
     // точка для назви з цього чату; назва, яка не місце, зникає зі списку
