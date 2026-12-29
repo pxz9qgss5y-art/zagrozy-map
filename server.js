@@ -1540,13 +1540,14 @@ function threatChains() {
   P.forEach(c => { c.id = prim + ':' + c.posts[0]; });
   const postMap = new Map();   // будь-який допис будь-якого каналу → нитка основного каналу
   for (const c of P) for (const pp of c.posts) postMap.set(pp, c);
+  const twin = new Set();   // дописи дзеркал, які слово в слово повторюють допис основного каналу: чиї вони, відомо напевно
   // дзеркало пише той самий текст: спершу шукаємо точну копію допису, далі — допис, усі рядки якого в ньому є, і лише потім — схожі місця й час
   const byTxt = new Map(), tkey = x => { const r = rowsOf(HIST[x]); return r.type + '|' + [...r.all].join('|'); };
   for (const c of P) for (const pp of c.posts) { const q = tkey(pp); if (!byTxt.has(q)) byTxt.set(q, []); byTxt.get(q).push([HIST[pp].t, c]); }
   const near = (l, t, w) => { let b = null; for (const [x, c] of l || []) { const d = Math.abs(x - t); if (d < w && (!b || d < b[0])) b = [d, c]; } return b && b[1]; };
   for (const [ch, arr] of Object.entries(all)) if (ch !== prim) for (const c of arr) {
     let m = null; const lone = [];
-    for (const pp of c.posts) { const q = near(byTxt.get(tkey(pp)), HIST[pp].t, 3 * 60000); if (q) { postMap.set(pp, q); m = q; } else lone.push(pp); }
+    for (const pp of c.posts) { const q = near(byTxt.get(tkey(pp)), HIST[pp].t, 3 * 60000); if (q) { postMap.set(pp, q); twin.add(pp); m = q; } else lone.push(pp); }
     if (!lone.length) continue;
     // схожа нитка — лише та, з якою збігаються самі рядки. Немає такої — це загроза, про яку основний канал ще не написав: вона окрема. Раніше її
     // приписували найближчій за часом нитці, і коли та завершувалась, карта показувала завершеною й цю (25.12, 17:10: Вищетарасівка, 11 хв)
@@ -1555,7 +1556,7 @@ function threatChains() {
   }
   // денна нумерація: по порядку початку нитки (за київським часом)
   const dayN = {}; for (const c of P.slice().sort((a, b) => a.t0 - b.t0)) { const d = kyivDay(c.t0); c.num = dayN[d] = (dayN[d] || 0) + 1; c.end = [...c.last].some(x => thEndL(x) || (END.test(norm(x)) && !CONT.test(norm(x)))); if (c.end) c.endK = endKindOf([...c.last].filter(x => thEndL(x) || END.test(norm(x))).join(' ')); }
-  thMemo = { k, v: { list: P, postMap, prim } }; return thMemo.v;
+  thMemo = { k, v: { list: P, postMap, prim, twin } }; return thMemo.v;
 }
 function thDaystat() {   // календар — із ниток (за дні, які покриває журнал дописів)
   const { list } = threatChains(); if (!list.length) return;
@@ -1737,9 +1738,12 @@ function numberEvents(evs) {
   { const by = new Map(), rank = e => (e.status !== 'ended' ? 4 : 0) + (e._c && (e.links || [e.link]).some(l => String(l || '').endsWith('/' + e._c.posts[e._c.posts.length - 1])) ? 2 : 0);
     for (const e of evs) if (e._c && !e.video) { const q = e.k; if (!by.has(q)) by.set(q, []); by.get(q).push(e); }
     for (const g of by.values()) if (g.length > 1) for (const e of g.sort((a, b) => rank(b) - rank(a) || b.t - a.t).slice(1)) { e.k = e._k; if (e.numA === undefined) e.num = null; }
+    // і один запис у журналі (повтор за 72 год): друга ціль із тим самим ключем — копія чи FPV, яку поки ведуть лише дзеркала, — його не затирає (29.12: №149 лишилась без номера й маршруту)
+    const byK = new Map(); for (const e of evs) if (!e.video && !e.nopos && e._k) { if (!byK.has(e._k)) byK.set(e._k, []); byK.get(e._k).push(e); }
+    for (const g of byK.values()) if (g.length > 1) for (const e of g.sort((a, b) => !!b._c - !!a._c || rank(b) - rank(a) || b.t - a.t).slice(1)) e._2 = 1;
     const seen = new Set(); for (const e of evs) { if (e.k && seen.has(e.k)) e.k = e.id; if (e.k) seen.add(e.k); delete e._c; } }
   const lim = Date.now() - 72 * 3600e3, now = Date.now();
-  for (const e of evs) { const c = e._o; delete e._o; const mem0 = e.mem; delete e.mem; const k = e._k; delete e._k; if (!ready || e.video || e.nopos || !e.pts || !e.pts.length) continue;
+  for (const e of evs) { const c = e._o; delete e._o; const mem0 = e.mem; delete e.mem; const k = e._k, two = e._2; delete e._k; delete e._2; if (!ready || two || e.video || e.nopos || !e.pts || !e.pts.length) continue;
     // дописи інших ниток — не цієї цілі: у записі їх не лишаємо. А поки карта тримає дві нитки разом (секунди), запис не чіпаємо, щоб чужі місця в нього не потрапили
     const alien = x => { const q = c && th && chOf(th, x); return !!q && q !== c; }, mem = (mem0 || [e.id]).filter(x => !alien(x));
     if ((mem0 || []).some(x => alien(x) && postOf(x).startsWith(th.prim + '/'))) { if (!MIXED.has(k)) MIXED.set(k, now); if (EVLOG[k] && now - MIXED.get(k) < 3 * 60000) continue; } else MIXED.delete(k);
@@ -3115,7 +3119,18 @@ function eventsMerge(list = [...posts.values()], now = Date.now(), TH = channelT
   const fits = (o, e) => sameKind(o.type, e.type) && !o.srcs.includes(e.src) &&
     first(e) <= o.t + W6 && first(o) <= e.t + W6 &&
     !(o.status === 'ended' && o.t < first(e) - 30000) && !(e.status === 'ended' && e.t < first(o) - 30000);   // завершилась у попередню хвилину чи раніше — це інша FPV (час у каналах — до хвилини)
-  for (const e of ev.filter(e => !e.nopos).sort((a, b) => first(a) - first(b))) {
+  // Одна нитка каналу — одна ціль, хоч би як розійшлись дописи дзеркал: «20:04 Марганецька МТГ» лишився в huevuy_mn, коли основний канал повів ту саму FPV
+  // далі, на Стрюківку й Виводове. Спільного місця в них уже не було, і карта показувала дві (29.12, №149 і копія без номера).
+  // Але коли канал тримає два дописи, це дві цілі (28.12, 12:21: другу FPV дзеркала повели на 11 хв раніше за основний канал): другий допис того ж каналу
+  // приєднуємо, лише якщо основний канал уже писав про свою ціль саме цими словами й пішов далі, тобто дзеркало просто не прибрало старе
+  // Спершу цілі, які веде основний канал, потім дописи без його нитки: інакше FPV, про яку пишуть лише дзеркала, забирала до себе його допис
+  const twin = e => !!CH && CH.twin.has(postOf(e.id)), rank = e => TH && e.src === TH.main ? 0 : twin(e) ? 1 : 2, from = new Map(), t0 = new Map();
+  for (const e of ev) if (!e.nopos) { const r = thr(e.id); if (r) t0.set(r, Math.min(t0.get(r) ?? Infinity, first(e))); }
+  for (const e of ev) if (!e.nopos) { const r = thr(e.id); from.set(e, [r ? t0.get(r) : first(e), r || '', r ? rank(e) : 0, first(e), r ? 0 : 1]); }
+  const order = (a, b) => { const x = from.get(a), y = from.get(b); return x[4] - y[4] || x[0] - y[0] || (x[1] && x[1] === y[1] ? x[2] - y[2] || x[3] - y[3] : 0); };
+  const sameThr = (o, e, te) => !!te && o._thr === te && sameKind(o.type, e.type) && subOf(o.id) === subOf(e.id) &&
+    (!o.srcs.includes(e.src) || twin(e) && !(o._own || []).includes(e.src + '|' + e._txt));
+  for (const e of ev.filter(e => !e.nopos).sort(order)) {
     const lastE = e.pts[e.pts.length - 1];
     const vagueP = p => ['місто', 'громада', 'водосховище'].includes(p.acc);
     // повтор того самого дописом того ж каналу: усі конкретні точки збігаються з уже відомими (або лише та сама громада над водою)
@@ -3130,15 +3145,15 @@ function eventsMerge(list = [...posts.values()], now = Date.now(), TH = channelT
       return real.every(p => o.pts.some(q => same(p, q))) || (oReal.length >= 2 && oReal.every(q => e.pts.some(p => same(p, q))));
     })();
     const te = thr(e.id), other = o => te && o._thr && o._thr !== te;
-    const cands = out.filter(o => !o.nopos && !other(o) && (fits(o, e) || dupOf(o)) && o.pts.some(p => e.pts.some(q => BL(p.label) === BL(q.label) || km(p, q) < 1.5)));
+    const cands = out.filter(o => !o.nopos && !other(o) && (sameThr(o, e, te) || (fits(o, e) || dupOf(o)) && o.pts.some(p => e.pts.some(q => BL(p.label) === BL(q.label) || km(p, q) < 1.5))));
     // дзеркальний допис іншого каналу (той самий старт у ту саму хвилину) — до своєї цілі, а не до сусідньої FPV з тих самих місць:
     // канали-дзеркала інколи лишають допис, який основний канал видалив, і тоді наступні дописи «з'їжджали» на ціль раніше (23.12, Покровська СТГ)
     const e0 = e.pts[0], twin = o => { const o0 = o.pts[0]; return o0 && BL(o0.label) === BL(e0.label) && Math.abs(o0.t - e0.t) < 120000; };
     const same = o => o._txts && o._txts.includes(e._txt);   // точна копія тексту — найпевніша ознака дзеркала
     const score = o => (te && o._thr === te ? -4000 : same(o) ? -2000 : twin(o) ? 0 : 1000) + km(o.pts[o.pts.length - 1], lastE) + Math.abs(o.t - e.t) / 60000;
     const m = cands.sort((a, b) => score(a) - score(b))[0];
-    if (!m) { out.push({ ...e, srcs: [e.src], links: [e.link], mem: [e.id], _txts: [e._txt], _thr: te }); continue; }
-    m._thr = m._thr || te; m.mem.push(e.id); m._txts.push(e._txt); m._seen = Math.max(m._seen || 0, e._seen || 0);
+    if (!m) { out.push({ ...e, srcs: [e.src], links: [e.link], mem: [e.id], _txts: [e._txt], _own: [e.src + '|' + e._txt], _thr: te }); continue; }
+    m._thr = m._thr || te; m.mem.push(e.id); m._txts.push(e._txt); m._own.push(e.src + '|' + e._txt); m._seen = Math.max(m._seen || 0, e._seen || 0);
     if (!m.srcs.includes(e.src)) { m.srcs.push(e.src); m.links.push(e.link); }
     if (GENERIC_T.has(m.type) && !GENERIC_T.has(e.type)) m.type = e.type;          // конкретний тип важливіший
     m.count = Math.max(m.count, e.count);
@@ -3167,13 +3182,13 @@ function eventsMerge(list = [...posts.values()], now = Date.now(), TH = channelT
     if (e.t > m.t) { m.t = e.t; m.status = e.status; m.endK = e.endK; } else if (Math.abs(e.t - m.t) < 60000 && e.status === 'ended') { m.status = 'ended'; m.endK = m.endK || e.endK; }
   }
   for (const e of ev.filter(e => e.nopos)) {   // «без точки»: приєднується, лише якщо є рівно одна схожа загроза
-    const te = thr(e.id), c = out.filter(o => fits(o, e) && !(te && o._thr && o._thr !== te));   // друга ціль каналу з невідомим місцем не ховається в першій
-    if (c.length === 1) { c[0].srcs.push(e.src); c[0].links.push(e.link); if (c[0].pot && !e.pot) delete c[0].pot; continue; }
+    const te = thr(e.id), c0 = out.filter(o => sameThr(o, e, te)), c = c0.length ? c0.slice(0, 1) : out.filter(o => fits(o, e) && !(te && o._thr && o._thr !== te));   // друга ціль каналу з невідомим місцем не ховається в першій
+    if (c.length === 1) { if (!c[0].srcs.includes(e.src)) { c[0].srcs.push(e.src); c[0].links.push(e.link); } if (c[0].pot && !e.pot) delete c[0].pot; continue; }
     out.push({ ...e, srcs: [e.src], links: [e.link] });
   }
   // після попередження канал написав про справжній обстріл — лишається обстріл
   for (let i = out.length - 1; i >= 0; i--) { const o = out[i]; if (o.pot && out.some(x => x !== o && !x.pot && x.type === o.type && x.t >= o.t - 60000)) out.splice(i, 1); }
-  for (const o of out) { delete o._txt; delete o._txts; delete o._seen; if (o._thr) { if (TH.live.has(o._thr)) o.led = TH.live.get(o._thr); delete o._thr; } }   // службові поля — не віддаємо в браузер
+  for (const o of out) { delete o._txt; delete o._txts; delete o._own; delete o._seen; if (o._thr) { if (TH.live.has(o._thr)) o.led = TH.live.get(o._thr); delete o._thr; } }   // службові поля — не віддаємо в браузер
   // після склеювання каналів — та сама чистка маршруту, що й для одного допису
   for (const o of out) if (!o.nopos && o.pts.length) {
     let ps = o.pts.slice();
