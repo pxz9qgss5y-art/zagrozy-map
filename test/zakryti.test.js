@@ -7,10 +7,10 @@ const clock = { t: 0 };
 class D extends Date { constructor(...x) { if (x.length) super(...x); else super(clock.t); } static now() { return clock.t; } }
 const T0 = Date.UTC(2026, 11, 24, 10, 0), CHAT = '5550001112', TITLE = 'Таємна_назва_групи', PERSON = 'Прізвище_учасника', RAW = 'секретнеслово';
 const A = 'с. Капулівка', B = 'с. Покровське';
-const doc = (n, set = 'Набір_наліпок') => ({ document: { id: 'doc' + n, size: 900, mimeType: 'image/webp', thumbs: [], attributes: [{ className: 'DocumentAttributeSticker', alt: '🦩', stickerset: { title: set } }] } });
+const doc = (n, set = 'Набір_наліпок', id) => ({ document: { id: 'doc' + n, size: 900, mimeType: 'image/webp', thumbs: [], attributes: [{ className: 'DocumentAttributeSticker', alt: '🦩', stickerset: { title: set, ...(id ? { className: 'InputStickerSetID', id, accessHash: '1' } : {}) } }] } });
 const keyOf = n => require('crypto').createHash('sha1').update('ddoc' + n).digest('hex').slice(0, 12);
 class Rq { constructor(x) { Object.assign(this, x); } }
-class GetDialogs extends Rq { } class Empty { }
+class GetDialogs extends Rq { } class GetStickerSet extends Rq { } class Empty { }
 function make({ show = true, label = true } = {}) {
   clock.t = T0; const T = load(undefined, { Date: D, exports: ['PR', 'PRAPI', 'posts', 'HIST', 'TG', 'ZAKR', 'HANDLE', 'refreshEvents', 'ingest', 'prApply', 'ZFILE', 'CACHE_GET', 'CACHE_MERGE', 'log', 'events'] });
   T.PR.load(null); T.sent = []; T.calls = []; T.msgs = []; T.id = 41000; T.fail = null;
@@ -92,7 +92,7 @@ test('оголошення, запитання й розмови цілей не
 });
 test('кожен тип загрози зі складеного рядка читається тим самим типом', () => {
   const T = make(), row = { label: 'Капулівка', short: A }, hm = () => '12:00'; T.ZAKR.load(null);
-  for (const ty of Object.keys(Z.MEAN)) { if (['end', 'endd', 'no'].includes(ty)) continue; for (const n of [1, 3]) { const x = Z.compose({ ty, n, pts: [{ r: row, t: T0 }] }, hm); T.ingest(Z.CH, 9, T0, x, 'api'); const tr = T.posts.get(Z.CH + '/9').tracks; assert.strictEqual(tr.length, 1, x); assert.strictEqual(tr[0].type, ty, x); if (ty !== 'recon') assert.strictEqual(tr[0].count, n, x + ' кількість'); assert.strictEqual(tr[0].pts[0].label.split(' ')[0], 'Капулівка'); } }
+  for (const ty of Object.keys(Z.MEAN)) { if (/^end|^no$/.test(ty)) continue; for (const n of ty === 'arty' ? [1] : [1, 3]) { const x = Z.compose({ ty, n, pts: [{ r: row, t: T0 }] }, hm); T.ingest(Z.CH, 9, T0, x, 'api'); const tr = T.posts.get(Z.CH + '/9').tracks; assert.strictEqual(tr.length, 1, x); assert.strictEqual(tr[0].type, ty, x); if (ty !== 'recon') assert.strictEqual(tr[0].count, n, x + ' кількість'); assert.strictEqual(tr[0].pts[0].label.split(' ')[0], 'Капулівка'); } }
 });
 test('виправлений і видалений допис міняють ціль; після перезапуску ціль і підрахунки ті самі', async () => {
   const T = await make().start(); await T.pic(1); const id = await T.say('Відбій'); await T.go(1); assert.strictEqual((await T.ev())[0].status, 'ended'); await T.pic(1); await T.say('Дякую'); await T.go(1); T.msgs = T.msgs.filter(m => m.id !== id); await T.go(1); assert.ok((await T.ev()).some(x => x.status === 'active'));
@@ -129,14 +129,16 @@ test('жодна відкрита адреса не виказує чату: н�
 });
 // ---- разове налаштування: карта сама вибирає чат і підписує наліпки ----
 const cr = require('crypto'), HM = t => new Date(t).toLocaleTimeString('uk-UA', { timeZone: 'Europe/Kyiv', hour: '2-digit', minute: '2-digit' });
-const seal = (w, L) => { const s = cr.randomBytes(16), i = cr.randomBytes(12), c = cr.createCipheriv('aes-256-gcm', cr.scryptSync(w, s, 32, { N: 32768, r: 8, p: 1, maxmem: 67108864 }), i), d = Buffer.concat([c.update(JSON.stringify(L)), c.final()]); return { v: 1, s: s.toString('hex'), i: i.toString('hex'), d: d.toString('hex'), t: c.getAuthTag().toString('hex') }; };
+const seal = (w, L, p = 1) => { const s = cr.randomBytes(16), i = cr.randomBytes(12), c = cr.createCipheriv('aes-256-gcm', cr.scryptSync(w, s, 32, { N: 32768, r: 8, p, maxmem: 67108864 }), i), d = Buffer.concat([c.update(JSON.stringify(L)), c.final()]); return { v: 1, s: s.toString('hex'), i: i.toString('hex'), d: d.toString('hex'), t: c.getAuthTag().toString('hex') }; };
 const T1 = Date.UTC(2026, 11, 24, 15, 0), at = (h, m, d = 24) => Date.UTC(2026, 11, d, h - 2, m), LAB = [['fpv', A], ['end', ''], ['fpv', B], ['drone', '', '06:06']];
-function auto({ key = '07:07|08:08|09:09', chats, msgs, cfg = {}, can = true, rec = null, pokaz }) {
-  const X = { cfg: { ...cfg }, sent: [], asked: [], can, puts: 0 }, base = load(undefined, { exports: ['MIS', 'makeRe', 'km', 'norm', 'typeOf', 'countOf'] });
-  const G = chats.map((c, i) => ({ className: 'Channel', id: '90' + i, title: TITLE + i, megagroup: true, date: c / 1000 })), P = msgs.map(([t, x], i) => ({ id: 500 + i, date: Math.floor(t / 1000), message: typeof x === 'string' ? x : '', media: typeof x === 'number' ? doc(x) : undefined, peerId: { channelId: '900' } }));
-  X.z = Z.create({ pokaz, seal: seal(key, LAB), canPut: () => X.can, rest: 0, now: () => T1, cfg: () => X.cfg, rows: () => base.MIS.list, norm: base.norm, makeRe: base.makeRe, typeOf: base.typeOf, countOf: base.countOf, km: base.km, hm: HM, save() { }, log: x => X.sent.push('журнал ' + x), emit() { X.emit = 1; }, send: async x => { X.sent.push(x); },
+const NAME = 'vyhadanyi_nabir', SETL = [['no'], ['molniya', A], ['molniya', B], ['endm', A], ['fpv', A], ['end', A], ['arty', A], ['endx', A]], EMO = ['🐢', '🦩', '🦩', '🐢', '🐢', '🍋\uFE0F', '🚲', '🐢'];
+const PACK = (o = {}) => ({ className: 'messages.StickerSet', set: { shortName: o.name || 'Vyhadanyi_Nabir', title: 'Набір' }, documents: (o.ord || EMO.map((_, i) => i)).map(i => { const d = doc('n' + i).document; d.attributes[0].alt = EMO[i] || '🐙'; return d; }) }), keyN = i => keyOf('n' + i);
+let SN; function auto({ key = '07:07|08:08|09:09', chats, msgs, cfg = {}, can = true, rec = null, pokaz }) {
+  const X = { cfg: { ...cfg }, sent: [], asked: [], sets: [], getSet: () => PACK(), can, puts: 0 }, base = load(undefined, { exports: ['MIS', 'makeRe', 'km', 'norm', 'typeOf', 'countOf'] });
+  const G = chats.map((c, i) => ({ className: 'Channel', id: '90' + i, title: TITLE + i, megagroup: true, date: c / 1000 })), P = msgs.map(([t, x], i) => ({ id: 500 + i, date: Math.floor(t / 1000), message: typeof x === 'string' ? x : '', media: typeof x === 'number' ? doc(x) : x.set ? doc(x.n, '', x.set) : undefined, peerId: { channelId: '900' } }));
+  X.z = Z.create({ pokaz, seal: { ...seal(key, LAB), n: SN ||= seal(NAME, { e: [0, 1, 1, 0, 0, 2, 3, 0], l: SETL }, 8) }, canPut: () => X.can, rest: 0, now: () => T1, cfg: () => X.cfg, rows: () => base.MIS.list, norm: base.norm, makeRe: base.makeRe, typeOf: base.typeOf, countOf: base.countOf, km: base.km, hm: HM, save() { }, log: x => X.sent.push('журнал ' + x), emit() { X.emit = 1; }, send: async x => { X.sent.push(x); },
     put: L => { X.puts++; for (const [k, v] of L) if (v === null) delete X.cfg[k]; else X.cfg[k] = v; setTimeout(() => X.z.changed(), 0); return {}; },
-    tg: () => ({ ok: true, lib: { Api: { messages: { GetDialogs }, InputPeerEmpty: Empty }, helpers: { returnBigInt: x => x } }, client: { invoke: async () => ({ className: 'messages.Dialogs', dialogs: [], chats: G, messages: [], users: [] }), getMessages: async (e, o) => { X.asked.push(e.id); return P.filter(m => !o.offsetId || m.id < o.offsetId).sort((a, b) => b.date - a.date).slice(0, o.limit); }, downloadMedia: async () => Buffer.from('RIFF') } }) });
+    tg: () => ({ ok: true, lib: { Api: { messages: { GetDialogs, GetStickerSet }, InputPeerEmpty: Empty }, helpers: { returnBigInt: x => x } }, client: { invoke: async r => r instanceof GetStickerSet ? (X.sets.push(String(r.stickerset.id)), X.getSet(r)) : ({ className: 'messages.Dialogs', dialogs: [], chats: G, messages: [], users: [] }), getMessages: async (e, o) => { X.asked.push(e.id); return P.filter(m => !o.offsetId || m.id < o.offsetId).sort((a, b) => b.date - a.date).slice(0, o.limit); }, downloadMedia: async () => Buffer.from('RIFF') } }) });
   X.z.load(rec); X.run = async () => { for (let i = 0; i < 60 && !X.z.mini().auto; i++) { await X.z.sync(); await new Promise(ok => setTimeout(ok, 60)); } await X.z.sync(); await new Promise(ok => setTimeout(ok, 30)); return X; }; return X;
 }
 const DAY1 = 86400e3, GOOD = [[at(7, 7), 1], [at(7, 9), 'Біля ферми'], [at(8, 8), 2], [at(8, 30), 7], [at(9, 9), 3]];
@@ -181,11 +183,45 @@ test('поки правки власника не прочитано, карта
   const X = auto({ chats: [T1 - DAY1], msgs: GOOD, can: false }); for (let i = 0; i < 3; i++) await X.z.sync(); assert.deepStrictEqual(X.cfg, {}); assert.strictEqual(X.z.mini().auto, 0); assert.deepStrictEqual(X.asked, []);
 });
 test('непідписана наліпка: дописи після неї не пересувають попередню FPV', async () => {
-  const T = await make().start(); await T.pic(1); await T.go(1); await T.pic(8); await T.say('Крило'); await T.say('Біля ферми'); await T.go(1); const e = (await T.ev()).filter(x => x.status !== 'ended'); assert.strictEqual(e.length, 1); assert.deepStrictEqual(labs(e[0]), ['Капулівка']);
+  const T = await make().start(); await T.pic(1); await T.go(1); await T.pic(8); await T.say('Низько йде'); await T.say('Біля ферми'); await T.go(1); const e = (await T.ev()).filter(x => x.status !== 'ended'); assert.strictEqual(e.length, 1); assert.deepStrictEqual(labs(e[0]), ['Капулівка']);
   await T.go(30); await T.pic(8); await T.say('FPV біля ферми'); assert.ok((await T.ev()).some(x => x.status !== 'ended' && x.type === 'fpv' && /^Ферма/.test(labs(x)[0])), 'тип назвали словами — ціль є');
 });
+// ---- набір наліпок цілком ----
+const spin = async (X, f) => { for (let i = 0; i < 60 && !f(); i++) await new Promise(ok => setTimeout(ok, 50)); };
+test('новий набір наліпок: першу ж його наліпку карта бачить у чаті, читає весь набір і підписує всі за порядком', async () => {
+  const X = await (await auto({ chats: [T1 - DAY1], msgs: [...GOOD, [at(16, 50), { n: 'n1', set: '77' }]] })).run(); await spin(X, () => X.z.mini().nab); assert.strictEqual(X.z.mini().nab, 1); assert.strictEqual(X.z.mini().lab, 3 + SETL.length);
+  SETL.forEach(([k, p], i) => assert.deepStrictEqual(X.cfg['n.' + keyN(i)], { k, ...(p ? { p } : {}) })); assert.deepStrictEqual(X.sets, ['77'], 'набір питаємо раз'); assert.ok(!X.sent.join().match(/nabir|77/i), 'ні назви, ні номера набору в журналі');
+  // власник змінив підпис — після перезапуску карта його не чіпає й набору вдруге не питає
+  X.cfg['n.' + keyN(1)] = { k: 'no' }; delete X.cfg['n.' + keyN(2)]; const Y = await auto({ chats: [T1 - DAY1], msgs: [[at(16, 50), { n: 'n2', set: '77' }]], cfg: X.cfg, rec: JSON.parse(JSON.stringify(X.z.record())) }); for (let i = 0; i < 4; i++) { await Y.z.sync(); await new Promise(ok => setTimeout(ok, 40)); } assert.deepStrictEqual(Y.sets, []); assert.ok(!Y.cfg['n.' + keyN(2)]); assert.strictEqual(Y.z.mini().nab, 1);
+});
+test('чужий набір, переставлений набір і збій читання: карта не вгадує', async () => {
+  const go = async (getSet, f) => { const X = await auto({ chats: [T1 - DAY1], msgs: [...GOOD, [at(16, 50), { n: 'n1', set: '78' }], [at(16, 51), 'Реактивний']] }); X.getSet = getSet; await X.run(); await spin(X, () => f(X.z.mini().nab)); return X; };
+  const a = await go(() => PACK({ name: 'Inshyi_nabir' }), n => n === 2); assert.strictEqual(a.z.mini().nab, 2); assert.ok(!a.cfg['n.' + keyN(5)]);
+  const b = await go(() => PACK({ ord: [0, 5, 2, 3, 4, 1, 6, 7] }), n => n === 2); assert.ok(!b.cfg['n.' + keyN(5)] && !b.cfg['n.' + keyN(0)], 'порядок інший — підписів немає');
+  const c = await go(() => PACK({ ord: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] }), n => n === 1); assert.deepStrictEqual(c.cfg['n.' + keyN(7)], { k: 'endx', p: A }, 'нові наліпки в кінці набору не заважають'); assert.ok(!c.cfg['n.' + keyN(8)]); assert.deepStrictEqual(c.cfg['n.' + keyN(1)], { k: 'molniya', p: A }, 'слово після наліпки набору її підпису не міняє');
+  const e = await go(() => { throw new Error('TIMEOUT nabir'); }, n => n === -1); assert.strictEqual(e.z.mini().nab, -1); assert.ok(!e.cfg['n.' + keyN(1)]); assert.ok(e.sent.every(x => !/nabir/.test(x)));
+});
+const setup = async () => { const T = await make().start(); for (const [i, k, p] of [[21, 'molniya', A], [22, 'endm', A], [23, 'end', A], [24, 'arty', A], [25, 'enda', A], [26, 'endx', A], [27, 'arty', B], [28, 'endx', B]]) { clock.t = T0 - 30 * 60 * MIN; await T.pic(i); await T.ok('zakr.nalipka', { k: keyOf(i), m: k, p }); } clock.t = T0; T.TG.at = T0; return T; }, liv = async T => (await T.ev()).filter(e => e.status !== 'ended');
+test('крило — це Молнія: своя наліпка, свій відбій, і словом теж', async () => {
+  const T = await setup(); await T.pic(21); await T.pic(1); await T.go(1); assert.deepStrictEqual((await liv(T)).map(e => e.type).sort(), ['fpv', 'molniya']);
+  await T.pic(23); await T.go(1); assert.deepStrictEqual((await liv(T)).map(e => e.type), ['molniya'], 'відбій FPV Молнію не знімає'); await T.pic(1); await T.go(3); await T.pic(22); await T.go(1); assert.deepStrictEqual((await liv(T)).map(e => e.type), ['fpv'], 'відбій крила не знімає FPV'); await T.pic(4); await T.go(1); assert.deepStrictEqual(await liv(T), []);
+  await T.go(30); await T.say('Крило біля ферми'); assert.deepStrictEqual((await liv(T)).map(e => [e.type, labs(e)[0].split(',')[0]]), [['molniya', 'Ферма']]); await T.pic(4); await T.go(1); assert.deepStrictEqual(await liv(T), [], 'наліпка «відбій FPV» без села знімає й крило');
+});
+test('артилерія: попередження із зоною навколо села; дописи про дрон її не рухають, відбій у неї свій', async () => {
+  const T = await setup(); await T.pic(1); await T.go(2); await T.pic(24); await T.say('Біля кладовища'); await T.go(1); let L = await liv(T); const a = L.find(e => e.type === 'arty'), f = L.find(e => e.type === 'fpv'); assert.strictEqual(L.length, 2); assert.strictEqual(a.pot, 1, 'обстрілу ще немає'); assert.deepStrictEqual(labs(a), ['Капулівка']); assert.ok(labs(f).some(x => /^кладовище/i.test(x)), 'короткий допис — про FPV'); assert.ok(!a.course && !a.toward);
+  await T.go(3); await T.pic(24); await T.go(1); assert.strictEqual((await liv(T)).filter(e => e.type === 'arty').length, 1, 'та сама наліпка — те саме попередження'); await T.pic(4); await T.go(1); assert.deepStrictEqual((await liv(T)).map(e => e.type), ['arty'], 'відбій FPV артилерії не знімає');
+  await T.pic(27); await T.go(1); await T.pic(25); await T.go(1); assert.deepStrictEqual((await liv(T)).map(e => labs(e)[0]), ['Покровське'], 'відбій — лише для свого села'); await T.say('Відбій артилерії'); await T.go(1); assert.deepStrictEqual(await liv(T), []);
+  await T.go(10); await T.say('Працює артилерія'); await T.say('Обстріл біля ферми'); await T.go(1); assert.deepStrictEqual(await liv(T), [], 'про обстріл словами карта з чату не пише');
+});
+test('відбій по всіх загрозах знімає все у своєму селі й нічого в сусідньому', async () => {
+  const T = await setup(); await T.pic(1); await T.pic(21); await T.pic(24); await T.pic(3); await T.say('Реактивний над Капулівкою'); await T.pic(2); await T.go(1); assert.strictEqual((await liv(T)).length, 5); await T.pic(26); await T.go(1); assert.deepStrictEqual((await liv(T)).map(e => labs(e)[0]), ['Покровське']); await T.pic(28); await T.go(1); assert.deepStrictEqual(await liv(T), []);
+});
+test('загроза каналу без місця й обстріл деінде не губляться через цілі чату', async () => {
+  const T = await setup(), feed = (id, x) => { T.ingest('kanal', id, clock.t, x, 'api'); T.refreshEvents(); }; await T.pic(1); await T.pic(24); await T.go(1); feed(1, '🔴 Загроза FPV'); feed(2, '🟠 Увага! Потенційна загроза застосування ворожої артилерії!'); const L = await liv(T); assert.strictEqual(L.filter(e => e.type === 'fpv').length, 2); assert.strictEqual(L.filter(e => e.type === 'arty').length, 2); assert.ok(L.every(e => e.srcs.length === 1));
+  await T.go(2); feed(3, '🔴 Артобстріл\n🔺 м. Марганець'); assert.ok((await liv(T)).some(e => e.pot && labs(e)[0] === 'Капулівка'), 'обстріл в іншому місті попередження для села не прибирає');
+});
 test('ознак чату в репозиторії немає: печатка — лише шифр', () => {
-  const L = JSON.parse(fs.readFileSync(path.join(ROOT, 'pechatka.json'), 'utf8')); assert.match(fs.readFileSync(path.join(ROOT, '.gitignore'), 'utf8'), /^!pechatka\.json$/m, 'файл доїжджає до сервера разом із кодом'); assert.deepStrictEqual(Object.keys(L), ['v', 's', 'i', 'd', 't']); for (const k of ['s', 'i', 'd', 't']) assert.match(L[k], /^[0-9a-f]+$/); assert.strictEqual(L.d.length, 512, 'довжина не залежить від змісту');
+  const L = JSON.parse(fs.readFileSync(path.join(ROOT, 'pechatka.json'), 'utf8')); assert.match(fs.readFileSync(path.join(ROOT, '.gitignore'), 'utf8'), /^!pechatka\.json$/m, 'файл доїжджає до сервера разом із кодом'); assert.deepStrictEqual(Object.keys(L), ['v', 's', 'i', 'd', 't', 'n']); assert.deepStrictEqual(Object.keys(L.n), ['v', 's', 'i', 'd', 't']); for (const k of ['s', 'i', 'd', 't']) for (const x of [L, L.n]) assert.match(x[k], /^[0-9a-f]+$/); assert.deepStrictEqual([L.d.length, L.n.d.length], [512, 3072], 'довжина не залежить від змісту');
 });
 test('у репозиторії немає ні посилань-запрошень, ні номерів закритих чатів', () => {
   const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(f => f.name === '.git' || f.name === 'node_modules' ? [] : f.isDirectory() ? walk(path.join(d, f.name)) : [path.join(d, f.name)]);

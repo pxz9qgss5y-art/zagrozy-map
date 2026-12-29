@@ -2953,7 +2953,7 @@ function pushCheck(evs) {
          (pr.types && pr.types[e.type] === false)) continue;
       const ek = keyOf(e);
       const last = e.pts[e.pts.length - 1], tn = ((PRV.types || {})[e.type] || {}).n || TN[e.type] || 'Загроза', where = last ? String(last.label).split(' — ')[0] : (e.lines || []).join(', ') || 'місце не вказано';
-      if (e.pot) { if (pr.all && !quiet && inHroms(e, pr.hrom)) once(id + '|' + ek + '|new', () => sendPush(id, { title: '⚠️ Потенційна загроза: ' + tn.toLowerCase().replace(/^каб.*/, 'КАБ'), body: 'Попередження каналу: обстрілу ще немає, але він може початися', tag: String(ek).slice(0, 60), url: '/?e=' + encodeURIComponent(e.k || e.id) })); continue; }
+      if (e.pot) { if (pr.all && !quiet && inHroms(e, pr.hrom)) once(id + '|' + ek + '|new', () => sendPush(id, { title: '⚠️ Потенційна загроза: ' + tn.toLowerCase().replace(/^каб.*/, 'КАБ'), body: (last ? where + ': ' : 'Попередження каналу: ') + 'обстрілу ще немає, але він може початися', tag: String(ek).slice(0, 60), url: '/?e=' + encodeURIComponent(e.k || e.id) })); continue; }
       if (pr.all && !quiet && inHroms(e, pr.hrom)) once(id + '|' + ek + '|new', () => sendPush(id, { title: '⚠️ ' + tn + (e.count > 1 ? ' ×' + e.count : ''), body: where, tag: String(ek).slice(0, 60), url: '/?e=' + encodeURIComponent(e.k || e.id) }));
       if (!last) continue;
       for (const pl of pr.places || []) {
@@ -3207,12 +3207,12 @@ function eventsMerge(list = [...posts.values()], now = Date.now(), TH = channelT
   }
   for (const e of zak) if (!ZKM.join(out, e, km, sameKind)) out.push({ ...e, srcs: [e.src], links: [e.link], mem: [e.id] });
   for (const e of ev.filter(e => e.nopos)) {   // «без точки»: приєднується, лише якщо є рівно одна схожа загроза
-    const te = thr(e.id), c0 = out.filter(o => sameThr(o, e, te)), c = c0.length ? c0.slice(0, 1) : out.filter(o => fits(o, e) && !(te && o._thr && o._thr !== te));   // друга ціль каналу з невідомим місцем не ховається в першій
+    const te = thr(e.id), c0 = out.filter(o => sameThr(o, e, te)), zo = o => ZSRC && o.srcs.every(x => x === ZSRC), c = c0.length ? c0.slice(0, 1) : out.filter(o => !zo(o) && fits(o, e) && !(te && o._thr && o._thr !== te));   // друга ціль каналу з невідомим місцем не ховається в першій
     if (c.length === 1) { if (!c[0].srcs.includes(e.src)) { c[0].srcs.push(e.src); c[0].links.push(e.link); } if (c[0].pot && !e.pot) delete c[0].pot; continue; }
     out.push({ ...e, srcs: [e.src], links: [e.link] });
   }
   // після попередження канал написав про справжній обстріл — лишається обстріл
-  for (let i = out.length - 1; i >= 0; i--) { const o = out[i]; if (o.pot && out.some(x => x !== o && !x.pot && x.type === o.type && x.t >= o.t - 60000)) out.splice(i, 1); }
+  for (let i = out.length - 1; i >= 0; i--) { const o = out[i]; if (o.pot && out.some(x => x !== o && !x.pot && x.type === o.type && x.t >= o.t - 60000 && (o.nopos || x.nopos || x.pts.some(p => o.pts.some(q => km(p, q) < 6))))) out.splice(i, 1); }
   for (const o of out) { delete o._txt; delete o._txts; delete o._own; delete o._seen; if (o._thr) { if (TH.live.has(o._thr)) o.led = TH.live.get(o._thr); delete o._thr; } }   // службові поля — не віддаємо в браузер
   // після склеювання каналів — та сама чистка маршруту, що й для одного допису
   for (const o of out) if (!o.nopos && o.pts.length) {
