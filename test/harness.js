@@ -14,6 +14,7 @@ function load(file = path.join(__dirname, '..', 'server.js'), opts = {}) {
   const root = path.dirname(file);
   for (const f of ['channels.json', 'local.json', 'far-cities.json', 'mistsia.csv', 'ukryttia.csv']) if (fs.existsSync(path.join(root, f))) fs.copyFileSync(path.join(root, f), path.join(tmp, f));
   if (fs.existsSync(path.join(root, 'public'))) fs.cpSync(path.join(root, 'public'), path.join(tmp, 'public'), { recursive: true });
+  for (const [f, o] of Object.entries(opts.files || {})) fs.writeFileSync(path.join(tmp, f), JSON.stringify(o));   // збережене попереднім запуском
   const noop = () => ({ unref() { }, ref() { } });
   const fakeServer = { on() { return fakeServer; }, listen() { return fakeServer; }, close() { } };
   const realRequire = require;

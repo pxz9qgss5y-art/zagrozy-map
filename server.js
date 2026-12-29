@@ -5,7 +5,7 @@
 // (раніше номер вписувався вручну й цілий день стояв .39, тож зміни не доходили до людей без ручного перезавантаження).
 // Той самий вміст — та сама версія: звичайний перезапуск сервера нічого не перезавантажує.
 const VERSION = (() => { const base = '2026-12-22'; try { const h = require('crypto').createHash('sha1'), fs0 = require('fs'), p0 = require('path');
-  const files = ['server.js', 'potik.js', 'perevirka.js', 'perevirka.json', 'course.js', 'time.js', 'alarms.js', 'ukryttia.js', 'ukryttia.csv', 'mistsia.js', 'mistsia.csv', 'prohannia.js', 'prohannia.json', 'peremyrya.js', 'peremyrya.json', 'porady.js', 'nytky.js', 'local.json', 'channels.json', 'far-cities.json', 'alarm-regions.json', 'public/index.html', 'public/merezhi.js', 'public/vidguk.js', 'public/peremyrya.js', 'public/rizdvo.css', 'public/gl.html', 'public/alarm-geo.json']
+  const files = ['server.js', 'potik.js', 'perevirka.js', 'perevirka.json', 'course.js', 'time.js', 'alarms.js', 'ukryttia.js', 'ukryttia.csv', 'mistsia.js', 'mistsia.csv', 'prohannia.js', 'prohannia.json', 'peremyrya.js', 'peremyrya.json', 'porady.js', 'nytky.js', 'local.json', 'channels.json', 'far-cities.json', 'alarm-regions.json', 'kalendar.json', 'public/index.html', 'public/merezhi.js', 'public/vidguk.js', 'public/peremyrya.js', 'public/rizdvo.css', 'public/gl.html', 'public/alarm-geo.json']
     .concat((() => { try { return fs0.readdirSync(p0.join(__dirname, 'nets')).filter(f => /\.(js|json)$/.test(f)).sort().map(f => 'nets/' + f); } catch { return []; } })());
   files.push('zakryti.js', 'pechatka.json', 'onlain.js', 'adminka.js', 'adminka/redaktor.js', 'adminka/teplo.html', 'teplo.js', 'istoriia-teplo.json.gz', 'pravky.js', 'pravky-api.js', 'public/pravky.js');
   for (const f of files) { try { h.update(f + '\n'); h.update(fs0.readFileSync(p0.join(__dirname, f))); } catch { } }
@@ -1562,7 +1562,8 @@ function thDaystat() {   // календар — із ниток (за дні, �
   const { list } = threatChains(); if (!list.length) return;
   const d0 = isoDay(Math.min(...list.map(c => c.t0))), fresh = {};
   for (const c of list) { if (PR && c.posts.some(PR.hiddenPost)) continue; const k = isoDay(c.t0); const d = fresh[k] || (fresh[k] = { n: 0, ty: {}, h: Array(24).fill(0), v: 3 }); d.n++; d.ty[c.type] = (d.ty[c.type] || 0) + 1; d.h[kyivHour(c.t0)]++; }
-  for (const [k, v] of Object.entries(fresh)) if (k > d0 || !DAYSTAT[k] || DAYSTAT[k].v !== 3) DAYSTAT[k] = v;
+  // перший день журнал покриває вже не весь (72 год), тож він лише доповнює збережене
+  for (const [k, v] of Object.entries(fresh)) if (k > d0 || !DAYSTAT[k] || v.n > DAYSTAT[k].n) DAYSTAT[k] = v;
   rDirty = true;
 }
 setInterval(() => { try { thDaystat(); } catch (e) { log('календар: ' + e.message); } }, 5 * 60000);
@@ -1576,11 +1577,20 @@ const DSFILE = path.join(DIR, 'daystat.json');
 CACHE_GET[NFILE] = () => NUMS; CACHE_GET[EVFILE] = () => EVLOG; CACHE_GET[DSFILE] = () => DAYSTAT;
 CACHE_MERGE[NFILE] = a => { if (a && a.ids) NUMS = { ...a, ids: { ...a.ids, ...NUMS.ids }, n: Math.max(a.n || 0, NUMS.n) }; };
 CACHE_MERGE[EVFILE] = b => { if (b && typeof b === 'object') { EVLOG = { ...b, ...EVLOG }; logFix(); } };
-CACHE_MERGE[DSFILE] = c => { if (c && typeof c === 'object') for (const [k, v] of Object.entries(c)) if (!DAYSTAT[k]) DAYSTAT[k] = v; };
+// Календар активності. До 29.12 кожен перезапуск обрізав день три доби тому: журнал дописів уже покривав лише його вечір, а той неповний підрахунок
+// ставав замість повного (26.12: 55 → 18 → 15 цілей). Тепер день із ниток каналу (v3) не замінюють ні підрахунком із журналу цілей (v2), ні меншим.
+// kalendar.json — дні, зіпсовані раніше, відновлені з дописів каналу (tools/kalendar.js); fix — день, який був завищений: одну ціль рахували кілька разів
+const DAYSEED = (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'kalendar.json'), 'utf8')).days || {}; } catch { return {}; } })();
+const dayBest = (a, b) => !a ? b : (a.v === 3) !== (b.v === 3) ? (a.v === 3 ? a : b) : b.n > a.n ? b : a;
+function dayMerge(c) {
+  if (c && typeof c === 'object') for (const [k, v] of Object.entries(c)) if (v && v.n >= 0 && Array.isArray(v.h)) DAYSTAT[k] = dayBest(DAYSTAT[k], v);
+  for (const [k, x] of Object.entries(DAYSEED)) { const o = DAYSTAT[k]; if (!o || o.n < x.n || x.fix && o.n !== x.n) DAYSTAT[k] = { n: x.n, ty: { ...x.ty }, h: x.h.slice(), v: 3 }; }
+}
+CACHE_MERGE[DSFILE] = dayMerge;
 (async () => { const a = await readCache(NFILE, 120000); if (a && a.ids) NUMS = { ...a, ids: { ...a.ids, ...NUMS.ids }, n: Math.max(a.n || 0, NUMS.n) };
   const b = await readCache(EVFILE, 120000); if (b && typeof b === 'object') EVLOG = { ...b, ...EVLOG };
   logFix();
-  const c = await readCache(DSFILE, 120000); if (c && typeof c === 'object') for (const [k, v] of Object.entries(c)) if (!DAYSTAT[k]) DAYSTAT[k] = v;
+  dayMerge(await readCache(DSFILE, 120000));
   for (const [id, ty, t] of dPend) if (!(b && b[id])) dayAdd(ty, t);   // після перезапуску не рахуємо вдруге ті, що вже були
   dPend = null;
   try { await waitTG(0); setTimeout(() => { try { thDaystat(); } catch { } }, 20000); } catch { }
@@ -1588,8 +1598,8 @@ CACHE_MERGE[DSFILE] = c => { if (c && typeof c === 'object') for (const [k, v] o
   const es = Object.values(EVLOG).filter(e => e.pts && e.pts.length);
   if (es.length) { const t0s = es.map(e => e.t0 || e.pts[0].t), d0 = isoDay(Math.min(...t0s)), fresh = {};
     for (const e of es) { const t = e.t0 || e.pts[0].t, k = isoDay(t); const d = fresh[k] || (fresh[k] = { n: 0, ty: {}, h: Array(24).fill(0), v: 2 }); d.n++; d.ty[e.type] = (d.ty[e.type] || 0) + 1; d.h[kyivHour(t)]++; }
-    // повні дні — завжди з журналу; неповний перший день — лише якщо його рахувала стара версія (завищено)
-    for (const [k, v] of Object.entries(fresh)) if (k > d0 || !DAYSTAT[k] || DAYSTAT[k].v !== 2) DAYSTAT[k] = v; rDirty = true; }
+    // день, уже порахований із ниток каналу, не чіпаємо: тут той самий день міг бути неповним
+    for (const [k, v] of Object.entries(fresh)) if (!DAYSTAT[k] || DAYSTAT[k].v !== 3 && k > d0) DAYSTAT[k] = v; rDirty = true; }
   // нумерація: стара версія роздавала номери кожному перепосту (#646 до обіду). Перенумеровуємо сьогоднішні цілі по порядку — один раз
   if (NUMS.v !== 2) { const day = kyivDay(Date.now()), today = es.filter(e => kyivDay(e.t0 || e.pts[0].t) === day).sort((a, b) => (a.t0 || a.pts[0].t) - (b.t0 || b.pts[0].t));
     NUMS = { day, n: 0, ids: {}, v: 2 }; for (const e of today) { NUMS.ids[e.id] = ++NUMS.n; e.num = NUMS.n; } rDirty = true; log('нумерацію впорядковано: сьогодні ' + NUMS.n + ' цілей'); }

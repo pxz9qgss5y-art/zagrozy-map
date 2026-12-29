@@ -11,5 +11,6 @@
 !perevirka.json
 !peremyrya.json
 !pechatka.json
+!kalendar.json
 node_modules/
 !test/fixtures/*.json
