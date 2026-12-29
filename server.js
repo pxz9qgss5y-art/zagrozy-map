@@ -1289,9 +1289,9 @@ function parsePost(post, postT, text) {
     if (!mis && /^(транзит|напрям|в напрям|у напрям|курс|курсом|в бик|у бик|в сторону|у сторону|рухаеться (?:на|в|у)(?= )(?! район)|рухается (?:на|в|у)(?= )(?! район)|летить (?:на|в|у)(?= )|прямуе)/.test(nb)) {
       if (!cur || cur.skip) newTrack(ty || cfg.defaultType || 'other', st0 || 'active');
     if (ty) cur.count = Math.max(cur.count || 1, countOf(nb, body));   // «14:00 10-15 шахедів…» — кількість і в рядку з часом
-      const tgtTxt = body.replace(/^\s*(транзит(ом)?|напрям(ок|ку)|в напрямку|у напрямку|курс(ом)?|в бік|у бік|в сторону|у сторону|рухається|летить|прямує)\s*(?:(?:в|у)\s+(?:бік|напрямку|сторону)|на|до|в|у)?\s*[-–—:]?\s*/i, '').trim();
+      const tgtTxt = body.replace(/^\s*(транзит(ом)?|напрям(ок|ку)|в напрямку|у напрямку|курс(ом)?|в бік|у бік|в сторону|у сторону|рухається|летить|прямує)\s*(?:(?:в|у)\s+(?:бік|напрямку|сторону)|(?:на|до|в|у)(?=\s))?\s*[-–—:]?\s*/i, '').trim();   // «Напрямок Вокзал»: перша літера назви — не прийменник
       const LT = tgtTxt ? locate(tgtTxt, true, tm ? ctxAt(li) : ctx, hint) : { locs: [] };
-      const g = LT.locs[0];
+      const g = ch === ZCH && ZAKR && ZAKR.at(tgtTxt) || LT.locs[0];   // закритий чат: назва — підпис рядка таблиці
       cur.toward = { label: (g && inRegion(g) ? g.label : tgtTxt.replace(/^м\.?\s*/i, '')) || 'невідомо', ...(g && inRegion(g) ? { lat: g.lat, lon: g.lon } : {}), transit: /^транзит/.test(nb) || !(g && inRegion(g)), t: at };
       { const fc = farCity(tgtTxt); if (fc && cur.toward.transit) cur.toward.far = fc; else if (cur.toward.transit) { const ob = farObl(tgtTxt); if (ob) cur.toward.obl = ob; } }   // «транзит у бік Запоріжжя» — до межі міста; «… Херсонщини» — у бік області   // «транзит у бік Запоріжжя» — значок летить до межі міста
       cur.lastT = Math.max(cur.lastT || 0, at);
@@ -2691,6 +2691,17 @@ function transitCourse(e, now = Date.now()) {
   if (now > until) return null;
   return { src: 'transit', transit: true, toward: c.name, path: [[+last.lat.toFixed(5), +last.lon.toFixed(5)], [+edge.lat.toFixed(5), +edge.lon.toFixed(5)]], conf: null, brg: Math.round(CRS.brg(last, edge)), v, at: t0, until, km: +d.toFixed(1) };
 }
+// «На Дніпропетровщину» пишуть про ціль, що летить із Херсонщини сюди, до нас: на межі області вона не зникає, як у транзиті, а летить далі в її бік.
+// Для цілі, яка вже в області, ці слова нічого не кажуть
+let DNP = null;
+function homeWay(tw, last) {
+  if (!tw || tw.lat != null || !/дніпропетровщин/i.test(tw.label || '')) return tw;
+  if (!DNP) { DNP = { pts: [], R: [] }; try { const t = JSON.parse(fs.readFileSync(path.join(__dirname, 'public', 'alarm-geo.json'), 'utf8')), top = id => { let k = String(id), n = 0; while (t.p[k] && t.p[k] !== '9999' && n++ < 6) k = t.p[k]; return k; }, par = new Set(Object.values(t.p));
+    const arcs = t.arcs.map(a => { let x = 0, y = 0; const o = []; for (let i = 0; i < a.length; i += 2) { x += a[i]; y += a[i + 1]; o.push([y * t.s[1] + t.t[1], x * t.s[0] + t.t[0]]); } return o; });
+    for (const id in t.g) if (top(id) === '9' && !par.has(id)) for (const pl of t.g[id]) { const R = pl.map(r => r.reduce((o, i) => { const a = i < 0 ? arcs[~i].slice().reverse() : arcs[i]; return o.concat(o.length ? a.slice(1) : a); }, [])); DNP.R.push(R); for (const q of R[0]) DNP.pts.push({ lat: q[0], lon: q[1] }); } } catch (x) { log('межа області:', x.message); } }
+  if (!DNP.pts.length || DNP.R.some(r => pip(last, r))) return tw; let b = null, d = Infinity; for (const q of DNP.pts) { const x = km(last, q); if (x < d) { d = x; b = q; } }
+  return { ...tw, ...CRS.dest(last, CRS.brg(last, b), 10) };
+}
 function courseFor(e) {
   const mine = e.adm && !e.admL;   // ціль виправив чи додав власник: курс рахуємо, але в перевірку точності й навчання вона не йде
   if (!mine) try { courseCheck(e); } catch { }   // спершу — чи справдився попередній прогноз (і для транзиту, і для давно мовчазної цілі)
@@ -2705,7 +2716,7 @@ function courseFor(e) {
     let best = null, bd = 0.25; for (const r of MIS.list || []) { const d = km(at, r); if (d < bd) { bd = d; best = r; } } v = { ...v, toPl: best ? best.label : null }; }
   const vm = v;   // прогноз самої мережі — лише він іде в журнал перевірки «наживо»
   // канал сам написав напрямок («курсом на …», «в бік …») після останньої точки — це сильніше за будь-який прогноз
-  const tw = e.toward;
+  const tw = homeWay(e.toward, last);
   // транзит до міста чи села в районі (є координати) — теж курс туди
   if (tw && tw.lat != null && (!tw.transit || !tw.far) && (!tw.t || tw.t >= last.t - 60000)) { const d = km(last, tw), g = CRS.GROUP(e.type), lim = g === 0 ? 10 : g === 1 ? 2.5 : 4;
     if (d >= 0.3) { const pt = d <= lim ? { lat: tw.lat, lon: tw.lon } : CRS.dest(last, CRS.brg(last, tw), lim);
@@ -3142,7 +3153,8 @@ function eventsMerge(list = [...posts.values()], now = Date.now(), TH = channelT
   const order = (a, b) => { const x = from.get(a), y = from.get(b); return x[4] - y[4] || x[0] - y[0] || (x[1] && x[1] === y[1] ? x[2] - y[2] || x[3] - y[3] : 0); };
   const sameThr = (o, e, te) => !!te && o._thr === te && sameKind(o.type, e.type) && subOf(o.id) === subOf(e.id) &&
     (!o.srcs.includes(e.src) || twin(e) && !(o._own || []).includes(e.src + '|' + e._txt));
-  for (const e of ev.filter(e => !e.nopos).sort(order)) {
+  const zak = ZKM ? ev.filter(e => e.src === ZSRC && e.type === 'drone' && !e.nopos && e.pts.length) : [];   // шахеди із закритого чату — після каналів: один це шахед чи інший, вирішує zakryti.js
+  for (const e of ev.filter(e => !e.nopos && !zak.includes(e)).sort(order)) {
     const lastE = e.pts[e.pts.length - 1];
     const vagueP = p => ['місто', 'громада', 'водосховище'].includes(p.acc);
     // повтор того самого дописом того ж каналу: усі конкретні точки збігаються з уже відомими (або лише та сама громада над водою)
@@ -3193,6 +3205,7 @@ function eventsMerge(list = [...posts.values()], now = Date.now(), TH = channelT
     if (e.toward && (!m.toward || e.toward.t > m.toward.t)) m.toward = e.toward;
     if (e.t > m.t) { m.t = e.t; m.status = e.status; m.endK = e.endK; } else if (Math.abs(e.t - m.t) < 60000 && e.status === 'ended') { m.status = 'ended'; m.endK = m.endK || e.endK; }
   }
+  for (const e of zak) if (!ZKM.join(out, e, km, sameKind)) out.push({ ...e, srcs: [e.src], links: [e.link], mem: [e.id] });
   for (const e of ev.filter(e => e.nopos)) {   // «без точки»: приєднується, лише якщо є рівно одна схожа загроза
     const te = thr(e.id), c0 = out.filter(o => sameThr(o, e, te)), c = c0.length ? c0.slice(0, 1) : out.filter(o => fits(o, e) && !(te && o._thr && o._thr !== te));   // друга ціль каналу з невідомим місцем не ховається в першій
     if (c.length === 1) { if (!c[0].srcs.includes(e.src)) { c[0].srcs.push(e.src); c[0].links.push(e.link); } if (c[0].pot && !e.pot) delete c[0].pot; continue; }
