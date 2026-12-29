@@ -47,12 +47,37 @@ test('частини села: різні відмінки й написання
 test('влучання, вибухи, обстріли й відповіді на них на карту не потрапляють', async () => {
   const T = await make().start(); await T.pic(1); await T.go(1); const id = await T.say('Вдарив у ферму'); await T.say('Ліцей', { re: id }); await T.say('Вибух'); await T.say('Обстріл не вщухає'); await T.say('Дрон здетонував'); assert.deepStrictEqual(T.texts(), ['🔴 Загроза FPV\n🔺 12:00 Капулівка']); assert.strictEqual((await T.ev()).length, 1);
 });
-test('шахедів із чату карта не бере: ні цілей, ні підрахунку, а FPV поруч іде далі', async () => {
-  const T = await make().start(); await T.pic(3); await T.say('Реактивний летить повз Капулівку'); await T.go(1); await T.say('Курс на Дніпропетровщину'); await T.say('Ще один, теж реактивний'); await T.go(3); assert.deepStrictEqual(await T.ev(), []); assert.deepStrictEqual(T.texts(), []);
-  let z = await T.act('zakr'); assert.ok(z.last.length && z.last.every(x => x.ty === 'fpv')); assert.ok(!z.th.drone); assert.deepStrictEqual(z.pl.filter(x => /Капулівка/.test(x.n)).map(x => x.c), [1], 'лише давніша наліпка FPV'); assert.ok(z.MEAN.drone.includes('пропускає'));
-  await T.go(60); await T.pic(1); await T.go(1); await T.pic(3); await T.say('Реактивний над Покровським'); await T.go(1); await T.say('Відбій по шахедам'); let e = (await T.ev()).filter(x => x.status !== 'ended'); assert.strictEqual(e.length, 1); assert.strictEqual(e[0].type, 'fpv'); assert.deepStrictEqual(labs(e[0]), ['Капулівка']);
-  await T.go(1); await T.say('Відбій'); assert.ok((await T.ev()).every(x => x.status === 'ended' && x.type === 'fpv'));
-  await T.go(60); await T.say('БпЛА над Капулівкою'); assert.strictEqual((await T.ev()).filter(x => x.status === 'active').length, 1); await T.go(1); await T.say('Це шахед'); assert.strictEqual((await T.ev()).filter(x => x.status === 'active').length, 0, 'виявилось, що шахед: з карти зникає');
+test('шахед із чату: наліпка чекає на місце, короткі дописи ведуть, відбій завершує саме шахеда', async () => {
+  const T = await make().start(); await T.pic(3); assert.deepStrictEqual(await T.ev(), [], 'де він, ще не сказали: на карті нічого'); await T.say('Реактивний летить повз Капулівку'); let e = await T.ev(); assert.strictEqual(e.length, 1); assert.strictEqual(e[0].type, 'drone'); assert.deepStrictEqual(labs(e[0]), ['Капулівка']); assert.deepStrictEqual(e[0].srcs, [Z.SRC]);
+  await T.go(1); await T.say('Пішов на Покровське'); await T.say('Над Покровським'); await T.go(1); await T.pic(3); await T.say('Ще один, теж реактивний'); e = await T.ev(); assert.strictEqual(e.length, 1); assert.deepStrictEqual(labs(e[0]).map(x => x.split(',')[0]), ['Капулівка', 'Покровське']); assert.strictEqual(e[0].count, 2);
+  let z; await T.go(3); z = await T.act('zakr'); assert.strictEqual(z.th.drone, 3, 'дві ці й одна давніша'); assert.strictEqual(z.MEAN.drone, 'шахед');
+  // поруч FPV: «відбій» і наліпка «відбій FPV» — про FPV, «по шахедам» — про шахедів
+  await T.pic(1); await T.go(1); await T.pic(4); e = await T.ev(); const st = ty => e.filter(x => x.type === ty).map(x => x.status); assert.deepStrictEqual(st('fpv'), ['ended']); assert.deepStrictEqual(st('drone'), ['active']); await T.go(1); await T.say('Відбій.'); e = await T.ev(); assert.deepStrictEqual(st('drone'), ['active'], 'повтор того самого відбою шахеда не знімає');
+  await T.go(6); await T.pic(2); await T.go(1); await T.say('Відбій'); e = await T.ev(); assert.ok(st('fpv').every(x => x === 'ended')); assert.deepStrictEqual(st('drone'), ['active']); await T.go(5); await T.pic(1); await T.say('Відбій по шахедам'); e = await T.ev(); assert.deepStrictEqual(st('drone'), ['ended']); assert.ok(st('fpv').includes('active'));
+  await T.go(60); await T.say('БпЛА над Капулівкою'); await T.go(1); await T.say('Це шахед'); e = (await T.ev()).filter(x => x.status === 'active'); assert.deepStrictEqual(e.map(x => x.type), ['drone']);
+});
+test('про шахеда замовкли — за пів години ціль завершується сама', async () => {
+  const T = await make().start(); await T.pic(3); await T.say('Реактивний над Капулівкою'); await T.go(28); assert.strictEqual((await T.ev())[0].status, 'active'); await T.go(4); const e = (await T.ev())[0]; assert.strictEqual(e.status, 'ended'); assert.strictEqual(e.endK, 'lost');
+});
+test('наліпку шахеда карта впізнає зі слів після неї й підписує раз; власник зняв підпис — вдруге не ставить', async () => {
+  const wait = () => new Promise(ok => setTimeout(ok, 20)), T = await make().start(), pics = async n => ((await T.act('zakr')).pics.find(p => p.k === keyOf(n)) || {}).m;
+  await T.pic(7); await T.say('Доброго ранку всім'); await T.go(30); await T.pic(8); await T.say('Реактивний повз Капулівку'); await wait(); assert.deepStrictEqual(await pics(8), { k: 'drone' }); assert.strictEqual(await pics(7), null); assert.strictEqual((await T.ev()).filter(x => x.type === 'drone').length, 1, 'і сама ціль уже на карті');
+  await T.go(40); await T.pic(8); await T.say('Над Покровським'); assert.strictEqual((await T.ev()).filter(x => x.type === 'drone' && x.status === 'active').length, 1, 'далі досить самої наліпки, без слова «шахед»');
+  await T.ok('zakr.nalipka', { k: keyOf(8), m: '' }); await T.go(40); await T.pic(8); await T.say('Реактивний повз Капулівку'); await wait(); assert.strictEqual(await pics(8), null);
+});
+test('той самий шахед у каналах і в чаті — одна ціль, маршрут веде канал; різні лишаються окремо', async () => {
+  const hm = (d = 0) => new Date(clock.t + d * MIN + 72e5).toISOString().slice(11, 16), ch = (T, id, L, end) => { T.ingest('ShoKudaNik', id, clock.t, (end ? '🟢' : '🔴') + ' Загроза шахедів\n' + (end ? `◻️ ${hm()} Відбій загрози\n` : '') + L.map((x, i) => (i || end ? '◻️ ' : '🔺 ') + x).join('\n'), 'api'); T.refreshEvents(); };
+  const T = await make().start(), on = async () => (await T.ev()).filter(x => x.type === 'drone' && x.status === 'active'); await T.pic(3); await T.say('Два реактивні повз Капулівку'); assert.strictEqual((await on())[0].count, 2);
+  await T.go(1); const L = [`${hm()} с. Покровське`]; ch(T, 5, L); let e = await on(); assert.strictEqual(e.length, 1); assert.deepStrictEqual(e[0].srcs.slice().sort(), ['ShoKudaNik', Z.SRC].sort()); assert.strictEqual(e[0].count, 2, 'у чаті їх два, канал написав про одного'); assert.deepStrictEqual(labs(e[0]).map(x => x.split(',')[0]), ['Покровське'], 'назад до Капулівки маршрут не вертається');
+  ch(T, 6, [`${hm()} с. Капулівка`]); e = await on(); assert.strictEqual(e.length, 2, 'канал веде обох — двох і показуємо'); assert.ok(e.every(x => x.count === 1));
+  await T.go(1); await T.say('Відбій по шахедам'); assert.strictEqual((await on()).length, 2, 'цілі каналів завершує канал');
+  // канал уже дав відбій, а чат веде далі: попередження не зникає
+  const U = await make().start(), un = async () => (await U.ev()).filter(x => x.type === 'drone' && x.status === 'active'); ch(U, 5, [`${hm()} с. Покровське`]); await U.pic(3); await U.say('Реактивний над Капулівкою'); assert.strictEqual((await un()).length, 1); await U.go(1); ch(U, 5, [`${hm(-1)} с. Покровське`], true); await U.go(3); await U.say('Кружляє над Капулівкою'); e = await un(); assert.strictEqual(e.length, 1); assert.deepStrictEqual(e[0].srcs, [Z.SRC]);
+  await U.go(1); ch(U, 9, [`${hm()} м. Марганець`]); assert.strictEqual((await un()).length, 2, 'далекий шахед — інший');
+});
+test('«на Дніпропетровщину» з Херсонщини — курс сюди, а не місце; невідома назва перед областю не заважає', async () => {
+  const T = load(undefined, { exports: ['homeWay', 'km', 'CRS'] }), a = { lat: 47.4407, lon: 33.9186 }, w = T.homeWay({ label: 'Дніпропетровщини', transit: true }, a); assert.ok(Math.abs(T.km(a, w) - 10) < 0.2); assert.ok(w.lat > a.lat); assert.strictEqual(T.homeWay({ label: 'Дніпропетровщини', transit: true }, { lat: 47.567, lon: 34.396 }).lat, undefined, 'з Нікополя — ніде'); assert.strictEqual(T.homeWay({ label: 'Херсонщини' }, a).lat, undefined);
+  const U = await make().start(); await U.pic(3); await U.say('Над Капулівкою'); await U.go(1); await U.say('Далі на Вигадане Село Дніпропетровщина'); assert.match(U.texts().join(), /Транзит в напрямку Дніпропетровщини/); await U.go(1); await U.say('Летить на Капулівку з Херсонщини'); assert.ok(!/напрямку Херсонщини/.test(U.texts().join()));
 });
 test('розбір шахедів лишається точним: кілька, напрямок, транзитом повз', () => {
   const T = load(undefined, { exports: ['makeRe', 'km', 'norm', 'typeOf', 'countOf', 'MIS'] }), P = Z.places({ rows: T.MIS.list, homes: [A, B], norm: T.norm, makeRe: T.makeRe, km: T.km }), run = L => Z.threats(L.map(([m, text], i) => ({ id: i + 1, t: T0 + m * MIN, text: text === '*' ? '' : text, key: text === '*' ? 'k' : '', re: 0 })), T, P, () => ({ k: 'drone' })).list;
@@ -67,7 +92,7 @@ test('оголошення, запитання й розмови цілей не
 });
 test('кожен тип загрози зі складеного рядка читається тим самим типом', () => {
   const T = make(), row = { label: 'Капулівка', short: A }, hm = () => '12:00'; T.ZAKR.load(null);
-  for (const ty of Object.keys(Z.MEAN)) { if (ty === 'end' || ty === 'no') continue; for (const n of [1, 3]) { const x = Z.compose({ ty, n, pts: [{ r: row, t: T0 }] }, hm); T.ingest(Z.CH, 9, T0, x, 'api'); const tr = T.posts.get(Z.CH + '/9').tracks; assert.strictEqual(tr.length, 1, x); assert.strictEqual(tr[0].type, ty, x); if (ty !== 'recon') assert.strictEqual(tr[0].count, n, x + ' кількість'); assert.strictEqual(tr[0].pts[0].label.split(' ')[0], 'Капулівка'); } }
+  for (const ty of Object.keys(Z.MEAN)) { if (['end', 'endd', 'no'].includes(ty)) continue; for (const n of [1, 3]) { const x = Z.compose({ ty, n, pts: [{ r: row, t: T0 }] }, hm); T.ingest(Z.CH, 9, T0, x, 'api'); const tr = T.posts.get(Z.CH + '/9').tracks; assert.strictEqual(tr.length, 1, x); assert.strictEqual(tr[0].type, ty, x); if (ty !== 'recon') assert.strictEqual(tr[0].count, n, x + ' кількість'); assert.strictEqual(tr[0].pts[0].label.split(' ')[0], 'Капулівка'); } }
 });
 test('виправлений і видалений допис міняють ціль; після перезапуску ціль і підрахунки ті самі', async () => {
   const T = await make().start(); await T.pic(1); const id = await T.say('Відбій'); await T.go(1); assert.strictEqual((await T.ev())[0].status, 'ended'); await T.pic(1); await T.say('Дякую'); await T.go(1); T.msgs = T.msgs.filter(m => m.id !== id); await T.go(1); assert.ok((await T.ev()).some(x => x.status === 'active'));
@@ -133,6 +158,11 @@ test('показ усім карта вмикає раз і лише для вп
 test('четверту наліпку підписує, якщо її допис ще є і він один такий', async () => {
   let X = await auto({ chats: [T1 - DAY1], msgs: [...GOOD, [at(6, 6, 23), 5]] }).run(); assert.deepStrictEqual(X.cfg['n.' + keyOf(5)], { k: 'drone' }); assert.strictEqual(X.z.mini().lab, 4);
   X = await auto({ chats: [T1 - DAY1], msgs: [...GOOD, [at(6, 6, 23), 5], [at(6, 6), 6]] }).run(); assert.strictEqual(X.z.mini().lab, 3, 'дві різні наліпки о тій самій хвилині: не вгадуємо');
+});
+test('наліпка шахеда глибше за сто дописів: карта дивиться далі й підписує її раз', async () => {
+  const fill = Array.from({ length: 130 }, (_, i) => [at(6, 6) + i * 20000, 'Дякую']), W = { chats: [T1 - DAY1], msgs: [[at(6, 6, 23), 5], ...fill, ...GOOD] }, go = async X => { for (let i = 0; i < 40 && !X.cfg['n.' + keyOf(5)]; i++) { await X.z.sync(); await new Promise(ok => setTimeout(ok, 60)); } return X; };
+  const X = await (await auto(W)).run(); await go(X); assert.deepStrictEqual(X.cfg['n.' + keyOf(5)], { k: 'drone' }); assert.strictEqual(X.z.mini().lab, 4);
+  delete X.cfg['n.' + keyOf(5)]; const Y = await go(await auto({ ...W, cfg: X.cfg, rec: JSON.parse(JSON.stringify(X.z.record())) })); assert.ok(!Y.cfg['n.' + keyOf(5)], 'власник зняв підпис — після перезапуску карта його не вертає');
 });
 test('наліпки з різних днів теж збираються, а підписане власником лишається', async () => {
   const X = await auto({ chats: [T1 - DAY1], msgs: [[at(9, 9, 23), 3], [at(7, 7), 1], [at(8, 8), 2]], cfg: { chat: { id: 'c900', kind: 'група', at: 1 }, ['n.' + keyOf(2)]: { k: 'no' } } }).run(); assert.deepStrictEqual(X.cfg['n.' + keyOf(2)], { k: 'no' }); assert.deepStrictEqual(X.cfg['n.' + keyOf(3)], { k: 'fpv', p: B }); assert.strictEqual(X.z.mini().lab, 3);

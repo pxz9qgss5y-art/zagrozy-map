@@ -21,6 +21,8 @@ const err = m => Object.assign(new Error(m), { user: true });
 const HIT = /(?:^| )(?:вдар|удар(?!н)|влуч|влетил|прилит|прилет|попал|попад|вибух|взрыв|взрив|\S{0,3}детон|артобстр|артилер|арта|обстр|пошкодж|повреж|поранен|ранен|загин|загибл|погиб|пожеж|пожар|горит)/;
 const OFF = /(?:^| )(?:видбий|отбой|чисто)(?= |$)/, GONE = /(?:^| )(?:збит|сбит|збил|сбил|впав|упав|впал|упал|знищ|уничтож|знешкодж|зник(?!а)|пропал|пропав)/, PASS = /(?:пройш|прошл|пролет|пролит)\S*(?: \S+)? транзит/;
 const MORE = /(?:^| )(?:ще|еще) (?:один|одна|одне|1)(?= |$)/, TWO = /(?:^| )(?:два|двое|две|дви|обидва|оба|пара)(?= |$)|реактивн\S* (?:та|и|й) звичайн|звичайн\S* (?:та|и|й) реактивн/, OURS = /(?:^| )(?:в нашому напрям|у нашому напрям|в наш\S* сторон|над нами|до нас(?= |$)|на нас(?= |$)|над селищем|над селом)/;
+// «На Таке-то Село Дніпропетровщина»: між «на» й областю стоїть назва, якої в таблиці немає. «На Нікополь з Херсонщини» — не туди, а звідти
+const FARW = /(?:^| )(?:на|в бик|у бик|в сторону|у сторону|курс\S*|напрям\S*)(?: (?!(?:з|из|зи|вид|од|от)(?: |$))\S+){1,3}$/;
 const DIR = /(?:^| )(?:на|в бик|у бик|в сторону|у сторону|курс\S*|курс\S* на|напрям\S*|напрям\S* на|прямуе на|прямуе до|идут на|иде на|летит на|летить на)$/;
 // «на вокзалі», «на Садибівці» — це вже там, а «на вокзал», «на Садибівку» — летить туди. w — слово з допису, k — назва в таблиці (обидва після norm)
 const THERE = (w, k) => /(?:ци|ий|ии)$/.test(w) || /[бвгджзклмнпрстфхцчшщ]$/.test(k) && /[уи]$/.test(w);
@@ -29,11 +31,10 @@ const OBL = [[/днипропетровщин|днепропетровщин|д�
 const NOISE = /^(?:усим?|вси|всим|всем|все|укрит\S*|укрыт\S*|сховищ\S*|над|пид|биля|бил|через|до|на|в|у|з|из|зи|вид|од|по|за|та|и|й|а|але|не|ни|ще|еще|вже|уже|знов\S*|опять|снова|там|тут|десь|где|де|тепер|зараз|сейчас|будинк\S*|будивл\S*|домами|хатами|без|фикс\S*|прилад\S*|пишит\S*|якщо|если|бачите|чуете|чути|слышно|чуемо|видно|крил\S*|реактивн\S*|звичайн\S*|цифров\S*|оптик\S*|село|сели|села|селу|селом|селищ\S*|меж\S*|вийш\S*|виход\S*|вилет\S*|залет\S*|залит\S*|зайш\S*|заход\S*|иде|идут|йде|летит\S*|лети\S*|летять|летае|литае|кружля\S*|кружит\S*|висит\S*|низьк\S*|висок\S*|увага|внимание|обережн\S*|осторожн\S*|небезпе\S*|загроз\S*|угроз\S*|пройд\S*|пройш\S*|зайд\S*|перебув\S*|наш\S*|напрям\S*|напрямок|бик|сторон\S*|повз|мимо|русл\S*|один|одна|два|три|обидв\S*|транзит\S*|чекаем\S*|ждем|тихо|дрон\S*|дякую|дякуемо|добр\S*|ранок|ранку|ноч\S*|нич|доба|для|нас|нам|нами|вас|вам|це|вин|вона|вони|його|ее|их|також|тоже|можлив\S*|мабуть|швидко|будьте|уважн\S*|ховай\S*|ховаемось|сховай\S*|был|було|е|есть|нема|немае|нет|плюс|так|да|ок|мисц\S*|вулиц\S*|улиц\S*|район\S*|люди|люде)$/;
 const HEAD = { fpv: 'FPV', drone: 'шахед', uav: 'БпЛА', mavic: 'Мавік (скиди)', molniya: 'Молнія', lancet: 'Ланцет', orlan: 'Орлан', zala: 'ZALA', supercam: 'Суперкам', recon: 'розвідник', missile: 'ракета', kab: 'КАБ' };
 const TYN = { fpv: 'FPV', drone: 'шахед', uav: 'дрон без назви типу', mavic: 'мавік чи скиди', molniya: 'Молнія', lancet: 'Ланцет', orlan: 'Орлан', zala: 'ZALA', supercam: 'Supercam', recon: 'розвідник', missile: 'ракета', kab: 'КАБ' };
-// власник не бере з чату шахедів: про них пишуть канали. Наліпку й дописи про шахед усе одно читаємо, щоб не сплутати їх із FPV, але далі вони не йдуть
 // hz — наліпка без підпису: що на ній, карта не знає, тож короткі дописи після неї не приписує іншій цілі
-const SKIP = new Set(['drone', 'hz']);
-const MEAN = { ...TYN, drone: 'шахед (карта пропускає)', end: 'відбій', no: 'не загроза' };   // що може означати наліпка
-const WAIT = { drone: 45, missile: 15, kab: 15, recon: 45, orlan: 45, zala: 45, supercam: 45 };   // скільки хвилин короткий допис без типу ще належить до попередньої загрози
+const SKIP = new Set(['hz']);
+const MEAN = { ...TYN, end: 'відбій FPV', endd: 'відбій по шахедах', no: 'не загроза' };   // що може означати наліпка
+const WAIT = { drone: 30, missile: 15, kab: 15, recon: 45, orlan: 45, zala: 45, supercam: 45 };   // скільки хвилин короткий допис без типу ще належить до попередньої загрози
 const waitOf = ty => (WAIT[ty] || 20) * MIN, big = ty => ty === 'drone' || ty === 'missile' || ty === 'kab';
 const bare = s => String(s).replace(/^(?:с|сел|смт|м)\. /, '').replace(/\s*\([^)]*\)/g, '').trim();
 // скорочення назви села великими літерами: «Велика Долина» — ВД, «Новопавлівка» — НП
@@ -67,10 +68,10 @@ function places(D) {
 }
 
 // ---------- Розбір: дописи чату → загрози ----------
-// L — дописи [{ id, t, text, key (відбиток наліпки), re (на що відповідь) }] за порядком; D: norm, typeOf, countOf; P — places(); mean(key) → { k: тип | end | no, p: село }
+// L — дописи [{ id, t, text, key (відбиток наліпки), re (на що відповідь) }] за порядком; D: norm, typeOf, countOf; P — places(); mean(key) → { k: тип | end | endd | no, p: село }
 // Щоразу розбираємо все вікно заново: так виправлений чи видалений допис одразу міняє результат.
 function threats(L, D, P, mean) {
-  const T = [], of = new Map(), dead = new Set(), miss = [], main = P.home[0] || null;
+  const T = [], of = new Map(), dead = new Set(), miss = [], main = P.home.find(r => /^(?:м|смт|сел)\. /.test(r.short)) || P.home[0] || null;   // «до нас», «в нашому напрямку» — центр громади, а не село, про яке писали найчастіше
   const live = (t, f = () => true) => T.filter(x => !x.end && t - x.last <= waitOf(x.ty) && f(x)), lastOf = (t, f) => live(t, f).sort((a, b) => b.last - a.last || b.t - a.t || b.mid - a.mid)[0] || null;
   const open = (m, ty, how) => { const x = { mid: m.id, ids: [m.id], t: m.t, last: m.t, ty, n: 1, pts: [], v: null, how, typed: how === 'text' }; T.push(x); return x; };
   const at = (x, r, t) => { x.v = P.villOf(r) || x.v; const l = x.pts[x.pts.length - 1]; if (l && l.r === r) { if (t - l.t >= 4 * MIN) l.t = t; return; } x.pts.push({ r, t }); if (x.to && x.to.t < t) x.to = null; };
@@ -78,8 +79,8 @@ function threats(L, D, P, mean) {
   for (const m of L) {
     const s = m.key ? mean(m.key) : null;
     if (m.key) {
-      if (s && s.k === 'no') continue; if (!s) { of.set(m.id, open(m, 'hz', 'pic')); continue; }
-      if (s.k === 'end') { for (const x of live(m.t, q => !big(q.ty) || !s.p)) if (!s.p || x.v && x.v.short === s.p) stop(x, m.t, 'off'); continue; }
+      if (s && s.k === 'no') continue; if (!s) { const x = open(m, 'hz', 'pic'); x.key = m.key; of.set(m.id, x); continue; }
+      if (s.k === 'end' || s.k === 'endd') { for (const x of live(m.t, q => big(q.ty) === (s.k === 'endd'))) if (!s.p || x.v && x.v.short === s.p) stop(x, m.t, 'off'); continue; }
       // та сама наліпка двічі поспіль — та сама загроза; наліпка одразу після слів про те саме село — теж
       const r = s.p ? P.one(s.p) : null, same = lastOf(m.t, x => x.how === 'pic' ? x.ty === s.k && m.t - x.t < 90000 && (x.pts[0] || {}).r === (r || undefined) : m.t - x.t < 3 * MIN && (x.ty === 'uav' ? !big(s.k) : big(x.ty) === big(s.k)) && (!r || !x.v || x.v === P.villOf(r)));
       const x = same || open(m, s.k, 'pic'); if (same && same.how === 'text') same.ty = s.k; if (r) at(x, r, m.t); x.last = m.t; x.ids.push(m.id); of.set(m.id, x); continue;
@@ -87,18 +88,20 @@ function threats(L, D, P, mean) {
     const text = String(m.text || '').trim(), n = D.norm(text); if (!n) continue;
     if (text.length > 160 || /https?:|t\.me|@\w{4}/i.test(text) || /\?\s*$/.test(text)) { dead.add(m.id); continue; }   // правила чату, оголошення, запитання
     if (HIT.test(n) || dead.has(m.re)) { dead.add(m.id); continue; }
-    const ty = D.typeOf(n) || (/(?:^| )реактивн/.test(n) ? 'drone' : null), up = of.get(m.re), kin = x => !ty || ty === 'uav' || x.ty === 'uav' || big(x.ty) === big(ty);
+    const ty = D.typeOf(n) || (/(?:^| )реактивн/.test(n) ? 'drone' : null), up = of.get(m.re), kin = x => !ty || ty === 'uav' || x.ty === 'uav' || (x.ty === 'hz' && big(ty) ? m.t - x.t <= 3 * MIN : big(x.ty) === big(ty));
     if (OFF.test(n) || GONE.test(n) || PASS.test(n)) {
       const why = PASS.test(n) ? 'pass' : GONE.test(n) && !OFF.test(n) ? 'gone' : 'off', all = TWO.test(n) || /(?:^| )(?:всих|всим|загроз|шахедам|дронам|усих)/.test(n), r = P.find(text, null).map(q => P.villOf(q.r)).filter(Boolean);
-      let g = live(m.t, x => kin(x) && (!r.length || !x.v || r.includes(x.v))); if (up && !up.end && kin(up)) g = all ? [...new Set([up, ...g])] : [up]; else if (!all && !ty) { const x = lastOf(m.t, q => g.includes(q)); g = x ? g.filter(q => q.v === x.v && big(q.ty) === big(x.ty)) : []; }
+      let g = live(m.t, x => kin(x) && (!r.length || !x.v || r.includes(x.v))); if (up && !up.end && kin(up)) g = all ? [...new Set([up, ...g])] : [up];
+      // просто «відбій», коли чату загрожують і FPV, і шахед: про шахедів там дописують «по шахедам», тож це про FPV. А «відбій» одразу після відбою — повтор, іншу загрозу він не знімає
+      else if (!all && !ty) { const q0 = T.filter(q => q.end && q.end.why === 'off' && m.t - q.end.t <= 3 * MIN).pop(); if (q0) g = g.filter(q => big(q.ty) === big(q0.ty)); if (g.some(q => !big(q.ty))) g = g.filter(q => !big(q.ty)); const x = lastOf(m.t, q => g.includes(q)); g = x ? g.filter(q => q.v === x.v && big(q.ty) === big(x.ty)) : []; }
       for (const x of g) stop(x, m.t, why); continue;
     }
     let x = up && !up.end && m.t - up.last <= waitOf(up.ty) && kin(up) ? up : lastOf(m.t, kin);
-    const more = MORE.test(n), hit = P.find(text, x && x.v), here = hit.filter(h => !h.dir), way = OBL.find(([re]) => { const q = re.exec(n); return q && DIR.test(n.slice(0, q.index).trim()); });
+    const more = MORE.test(n), hit = P.find(text, x && x.v), here = hit.filter(h => !h.dir), way = OBL.find(([re]) => { const q = re.exec(n); if (!q) return false; const z = n.slice(0, q.index).trim(); return DIR.test(z) || big(x ? x.ty : ty) && FARW.test(z); });
     if (more && x && (x.typed || m.t - x.t > 3 * MIN)) x = open(m, ty && ty !== 'uav' ? ty : x.ty, 'text');
     if (!x && ty) { if (!hit.length && !OURS.test(n) && (text.length > 60 || /(?:^| )(?:не|без) (?:\S+ )?фикс/.test(n))) continue; x = open(m, ty, 'text'); }
     if (!x) { of.delete(m.id); continue; }
-    if (ty && ty !== x.ty && x.ty === 'hz') x.ty = ty; if (ty && ty !== 'uav' && ty !== x.ty && (x.ty === 'uav' || !x.typed && x.how === 'pic' && big(x.ty) === big(ty) && ty !== 'fpv')) x.ty = ty; if (ty) x.typed = true;
+    if (ty && x.ty === 'hz') { x.ty = ty; if (ty === 'drone' && x.key && m.t - x.t <= 2 * MIN && x.ids.length === 1) x.lrn = x.key; } if (ty && ty !== 'uav' && ty !== x.ty && (x.ty === 'uav' || !x.typed && x.how === 'pic' && big(x.ty) === big(ty) && ty !== 'fpv')) x.ty = ty; if (ty) x.typed = true;
     x.n = Math.max(x.n, Math.min(9, ty ? D.countOf(n, text) : 1), ty && TWO.test(n) ? 2 : 1); of.set(m.id, x); x.ids.push(m.id); x.last = m.t;
     for (const h of here) at(x, h.r, m.t);
     if (!here.length && hit.length) { const h = hit[hit.length - 1]; if (x.pts.length && x.pts[x.pts.length - 1].r !== h.r) x.to = { r: h.r, t: m.t }; else at(x, h.r, m.t); }
@@ -150,10 +153,10 @@ function report(st, now, nal, norm, L = []) {
 // зашифровані ключем, який складається лише з самих дописів чату, тож відкрити їх може тільки карта і тільки в тому самому чаті.
 // q — наліпки чату [{ key, t }]; повертає [[відбиток, { k, p }]] або null, якщо чат не той
 const scrypt = (k, salt) => new Promise((ok, no) => crypto.scrypt(k, salt, 32, { N: 32768, r: 8, p: 1, maxmem: 67108864 }, (e, x) => e ? no(e) : ok(x)));
-async function unseal(L, q, hm, { most = 1500, rest = 3 } = {}) {
-  const salt = Buffer.from(L.s, 'hex'), seen = new Set(), D = {}; for (const x of q) (D[dayS(x.t)] ||= []).push(x);
+async function unseal(L, q, hm, { most = 1500, rest = 3, only } = {}) {
+  const salt = Buffer.from(L.s, 'hex'), seen = new Set(), D = {}, A = only ? q.filter(x => only(x.key)) : q; for (const x of A) (D[dayS(x.t)] ||= []).push(x);
   // спершу наліпки одного дня, потім — усіх днів разом. Між спробами відпочиваємо, щоб карта не відповідала повільніше
-  for (const a of [...Object.values(D), q].map(a => a.map(x => ({ key: x.key, w: hm(x.t) })).sort((x, y) => x.w < y.w ? -1 : x.w > y.w ? 1 : 0))) for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) for (let k = j + 1; k < a.length; k++) {
+  for (const a of [...Object.values(D), A].map(a => a.map(x => ({ key: x.key, w: hm(x.t) })).sort((x, y) => x.w < y.w ? -1 : x.w > y.w ? 1 : 0))) for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) for (let k = j + 1; k < a.length; k++) {
     const T = [a[i], a[j], a[k]], w = T.map(x => x.w).join('|'), id = w + T.map(x => x.key).join(); if (new Set(T.map(x => x.key)).size < 3 || seen.has(id)) continue; seen.add(id); if (seen.size > most) return null;
     const t0 = Date.now(), key = await scrypt(w, salt);
     try { const d = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(L.i, 'hex')); d.setAuthTag(Buffer.from(L.t, 'hex')); const r = JSON.parse(Buffer.concat([d.update(Buffer.from(L.d, 'hex')), d.final()])); const lab = z => ({ k: z[0], ...(z[1] ? { p: z[1] } : {}) }), out = T.map((x, n) => [x.key, lab(r[n])]);
@@ -207,12 +210,20 @@ function create(S) {
 
   const P = () => { const R = rows(), cnt = sum(st, 's'), c = {}, H = []; for (const [k, v] of Object.entries(cfg())) if (k.startsWith('n.') && v && v.p) c[v.p] = (c[v.p] || 0) + 1 + (cnt[k.slice(2)] || 0); for (const [p] of top(c)) H.push(p); const sig = H.join('|'); if (!pk || pk.rows !== R || pk.sig !== sig) pk = { rows: R, sig, v: places({ rows: R, homes: H, norm: S.norm, makeRe: S.makeRe, km: S.km }) }; return pk.v; };
   // номер загрози — за часом її початку: після перезапуску той самий, а про номери дописів чату не каже нічого
+  // про шахеда замовкли на пів години, а відбою не написали: він уже давно не тут. Без цього позначка кружляла б над селом ще півтори години
+  const quiet = (R, t) => { for (const x of R.list) if (big(x.ty) && !x.end && t - x.last > waitOf(x.ty)) x.end = { t: x.last + waitOf(x.ty), why: 'gone' }; return R; };
   const taken = R => { const off = new Set(R.list.filter(x => SKIP.has(x.ty)).flatMap(x => x.ids)); return { off, list: R.list.filter(x => !SKIP.has(x.ty)), miss: R.miss.filter(u => !off.has(u.id)) }; };
   const idAt = (t, used) => { let i = Math.floor(t / 1000); while (used.has(i)) i++; used.add(i); return i; };
 
+  // наліпка без підпису, після якої одразу пишуть «реактивний» чи «шахед», — це наліпка шахеда. Карта підписує її сама, один раз: зніме власник підпис — вдруге не ставить
+  function learn(list) {
+    if (S.canPut && !S.canPut()) return; const K = [...new Set(list.map(x => x.lrn).filter(Boolean))].filter(k => !mean(k) && st.pic[k] && !st.pic[k].g && !list.some(x => x.key === k && !x.lrn && x.typed)); if (!K.length) return;
+    for (const k of K) st.pic[k].g = 1; S.save(); setTimeout(() => S.put(K.map(k => ['n.' + k, { k: 'drone' }]), 'Наліпку шахеда із закритого чату занесено'), 0); S.log('закритий чат: наліпку шахеда підписано');
+  }
   function recount() {
-    const t = now(); for (const [k, m] of MS) if (t - m.t > KEEP) MS.delete(k); if (MS.size > 600) for (const k of [...MS.keys()].sort((a, b) => a - b).slice(0, MS.size - 600)) MS.delete(k); const L = [...MS.values()].sort((a, b) => a.id - b.id), R = taken(threats(L, D, P(), mean)), set = [], used = new Set(), cur = new Map(); LAST = [];
+    const t = now(); for (const [k, m] of MS) if (t - m.t > KEEP) MS.delete(k); if (MS.size > 600) for (const k of [...MS.keys()].sort((a, b) => a - b).slice(0, MS.size - 600)) MS.delete(k); const L = [...MS.values()].sort((a, b) => a.id - b.id), R = taken(quiet(threats(L, D, P(), mean), t)), set = [], used = new Set(), cur = new Map(); LAST = [];
     for (const x of R.list) { const id = idAt(x.t, used), text = compose(x, S.hm), tl = Math.max(x.end ? x.end.t : 0, x.to ? x.to.t : 0, ...x.pts.map(p => p.t), x.t); LAST.push({ id, t: x.t, ty: x.ty, n: x.n, text, end: !!x.end }); if (text && t - tl < FRESH) cur.set(id, [tl, text]); }
+    learn(R.list);
     const del = []; if (show()) for (const [id, [tl, text]] of cur) if (EM.get(id) !== text) { EM.set(id, text); set.push([id, tl, text]); }
     for (const id of [...EM.keys()]) if (!show() || !cur.has(id)) { EM.delete(id); del.push(id); } if (set.length || del.length) S.emit({ set, del });
     // підрахунки: записи про дописи, які ще в пам'яті, складаємо заново (наліпку могли щойно підписати, а місце — додати), старіші лишаються як є.
@@ -235,7 +246,7 @@ function create(S) {
     try {
       const e = await entity(c.id), L = await wait(link().client.getMessages(e, { limit: first ? 100 : 40 })); if (!chat() || chat().id !== c.id) return; const ids = new Set(); for (const m of L) { ids.add(m.id); take(m); }
       if (ids.size > 3) { const lo = Math.min(...ids), hi = Math.max(...ids); for (const k of [...MS.keys()]) if (k > lo && k < hi && !ids.has(k)) MS.delete(k); }
-      first = false; at = now(); bad = ''; next = t + 14000; recount(); once();
+      first = false; at = now(); bad = ''; next = t + 14000; recount(); once(); restOf().catch(() => { });
       if (now() - imgAt > 60000) { const m = L.find(q => { const x = st.pic[picOf(q)]; return x && !x.img && !x.no; }); if (m) { imgAt = now(); await image(m); } }
       if (autoNote) { const x = autoNote; autoNote = ''; await S.send(x + '\n\n' + tell()); st.sent = now(); S.save(); } else await daily();
     } catch (e) { const w = why(e); if (w !== bad) S.log('закритий чат:', w); bad = w; next = now() + Math.max(secs(e) * 1000 + 2000, /більше не бачить/.test(w) ? 10 * MIN : MIN); if (/більше не бачить/.test(w)) ents.delete(c.id); if (show() && (!at || now() - at > 15 * MIN) && now() - warned > DAY) { warned = now(); try { await S.send('Карта зараз не може прочитати закритий чат, тож цілей із нього немає. ' + w + '.'); } catch { } } }
@@ -256,6 +267,16 @@ function create(S) {
       if (!c || add.length) S.put([...(c ? [] : [['chat', { id: idOf(e), kind: kindOf(e), at: t }]]), ...add], c ? 'Наліпки закритого чату підписано' : 'Закритий чат вибрано й наліпки підписано: тихе читання');
       S.log('закритий чат: налаштовано'); next = 0; autoNote = (c ? '' : 'Карта сама вибрала закритий чат. ') + `Наліпки підписано: ${add.length}.` + (show() ? '' : ' Це тихий режим: люди на карті нічого з чату не бачать.');
     } catch (e) { S.log('закритий чат:', why(e)); } finally { autoOn = false; }
+  }
+  // четверта наліпка (шахед) стояла глибше, ніж карта тоді читала. Раз на запуск дивимось далі: трійка вже підписаних відкриває печатку, а в ній — і решта
+  let restOn = false;
+  async function restOf() {
+    const L = S.seal, c = chat(); if (!L || restOn || !c || !ready || !(st.auto > 0) || st.rest || S.canPut && !S.canPut()) return; restOn = true;
+    try {
+      const e = await entity(c.id), q = (await wait(link().client.getMessages(e, { limit: 400 }), 60000)).filter(m => m && m.date && !m.action).map(slim).filter(x => x.key), r = await unseal(L, q, S.hm, { only: k => !!mean(k), ...(S.rest === undefined ? {} : { rest: S.rest }) });
+      if (!r || !chat() || chat().id !== c.id) return; const add = r.slice(3).filter(([k, v]) => !mean(k) && MEAN[v.k] && !(st.pic[k] && st.pic[k].g)); if (r.length > 3) { st.rest = 1; S.save(); }
+      if (add.length) { for (const [k] of add) (st.pic[k] ||= { t: now() }).g = 1; S.put(add.map(([k, v]) => ['n.' + k, v]), 'Наліпку шахеда із закритого чату занесено'); S.log('закритий чат: решту наліпок підписано'); }
+    } catch (x) { S.log('закритий чат:', why(x)); }
   }
   // новий чи виправлений допис приходить одразу, не чекаючи звірки
   function on(m) { const c = chat(); if (!c || !m || !m.peerId) return false; const p = m.peerId, id = p.channelId != null ? 'c' + p.channelId : p.chatId != null ? 'g' + p.chatId : ''; if (id !== c.id) return false; if (take(m)) recount(); return true; }
@@ -285,4 +306,21 @@ function create(S) {
     async sendNow() { if (!chat()) throw err('Спершу виберіть чат'); link(); try { await S.send(tell()); } catch (e) { throw err(why(e)); } st.sent = now(); S.save(); return { sent: 1 }; },
     changed() { pk = null; if (!chat()) return clear(); settle(); if (MS.size || EM.size) recount(); S.save(); }, record: () => st, load(o) { if (o === undefined) return; if (o && o.v === 2 && !ready) { const pic = st.pic; st = { ...empty(now()), ...o }; for (const [k, x] of Object.entries(pic)) if (!st.pic[k]) st.pic[k] = x; } ready = true; if (MS.size) recount(); }, stat: tell, feed(L) { let c = 0; for (const m of L) if (take(m)) c = 1; recount(); return c; } };
 }
-module.exports = { create, unseal, threats, places, compose, report, CH, SRC, MEAN };
+// Шахед із чату й шахеди каналів: один чи різні? Канали ведуть шахеда село за селом, а чат пише, коли той проходить повз. Тож ціль із чату приєднуємо
+// до цілі каналів, якщо якась точка однієї й точка іншої сходяться: до 8 хв різниці й не далі, ніж шахед за цей час пролітає (реактивний — до 5 км/хв).
+// Маршрут веде канал: із чату беремо лише те, чого в каналу ще нема й куди ціль могла долетіти. Повертає true, якщо приєднали
+const LAG = 8 * MIN, reach = dt => Math.min(12, 3 + 5 * Math.max(1, dt / MIN)), rough = p => p.acc === 'громада' || p.acc === 'водосховище';
+function join(out, e, km, kind = (a, b) => a === b) {
+  const t0 = e.pts[0].t, tl = Math.max(e.pts[e.pts.length - 1].t, e.status === 'ended' ? 0 : e.t);
+  const gap = o => Math.min(...o.pts.filter(p => !rough(p)).flatMap(p => e.pts.map(q => { const dt = Math.abs(p.t - q.t), d = km(p, q); return dt <= LAG && d <= reach(dt) ? d + dt / MIN : Infinity; })), Infinity);
+  // канал уже дав відбій, а в чаті ціль ще є (чи про неї писали й далі) — це не вона: показуємо окремо, щоб попередження не зникло раніше
+  const M = out.filter(o => !o.nopos && kind(o.type, e.type) && !o.srcs.includes(e.src) && (o.status !== 'ended' || o.t >= t0 - 30000 && e.status === 'ended' && tl <= o.t + 2 * MIN)).map(o => [gap(o), o]).filter(x => x[0] < Infinity).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+  if (!M.length) return false; const o = M.find(q => q.status !== 'ended') || M[0];
+  o.srcs.push(e.src); o.links.push(e.link); (o.mem ||= [o.id]).push(e.id);
+  if (e.count > M.length) o.count = Math.max(o.count, e.count - M.length + 1);   // «два шахеди» в чаті й дві окремі цілі в каналах — це ті самі два
+  if (o.status !== 'ended') for (const p of e.pts) { const l = o.pts[o.pts.length - 1]; if (p.t > l.t + 30000 && !o.pts.some(q => km(p, q) < 1.5) && km(p, l) <= reach(p.t - l.t)) o.pts = o.pts.concat([p]); }
+  // напрямок із чату годиться, лише поки канал не повів ціль далі: «на Дніпропетровщину» для шахеда, який уже тут, — ні про що
+  if (e.toward && !o.toward && km(o.pts[o.pts.length - 1], e.pts[e.pts.length - 1]) < 1.5) o.toward = e.toward;
+  return true;
+}
+module.exports = { create, join, unseal, threats, places, compose, report, CH, SRC, MEAN };
