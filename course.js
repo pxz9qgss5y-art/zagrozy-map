@@ -305,10 +305,11 @@ function rankPlaces(pm, T, ty, c, la, p, k = 3) {
 // розподіл «далі тим самим курсом» (для порівняння на рівні місць): вузький пагорб навколо курсу останнього відрізка
 const kinDist = b => { const q = new Float64Array(SECT); if (b == null) return q.fill(1 / SECT); return softTarget(sectorOf(b)); };
 
-function evaluate(net, set, alpha, ctx) {
+const evaluate = (...a) => runAll(evaluateSteps(...a));
+function* evaluateSteps(net, set, alpha, ctx) { let work = 0;
   const z = () => ({ n: 0, e: 0, hit: 0, km: 0 }), r = { nn: z(), kin: z(), trans: z(), nnK: z(), nnT: z(), wave: z(), nnW: z() };
   const add = (o, hd, s) => { const a = angD(hd, s.b); o.n++; o.e += a; if (a <= 34) o.hit++; o.km += km(dest(s.c, hd, s.d), s.yp); };
-  for (const s of set) {
+  for (const s of set) { if (++work % 200 === 0) yield;
     const hd = headingOf(mix(forward(net, s.x), s.td, alpha ? alpha[s.g] : 0)).brg; add(r.nn, hd, s);
     const p = s.h[s.h.length - 2];
     if (p && km(p, s.c) > 0.1) { add(r.kin, brg(p, s.c), s); add(r.nnK, hd, s); }   // там, де є попередня точка: мережа проти «далі тим самим курсом»
@@ -320,7 +321,7 @@ function evaluate(net, set, alpha, ctx) {
   if (ctx && ctx.pm) {   // наступне місце: чи є справжнє серед 1 / 3 найімовірніших (або в межах 1 км від них)
     const z2 = () => ({ n: 0, t1: 0, t3: 0, a3: 0 }), q = { nn: z2(), kin: z2(), trans: z2() };
     const hitOf = (o, top, s) => { o.n++; const ok = x => x.lb === s.lb || km(x, s.yp) < 1; if (top[0] && ok(top[0])) o.t1++; if (top.some(ok)) o.t3++; if (top[0] && km(top[0], s.yp) < 3) o.a3++; };
-    for (const s of set) {
+    for (const s of set) { if (++work % 100 === 0) yield;
       const p = mix(forward(net, s.x), s.td, alpha ? alpha[s.g] : 0), pp = s.h[s.h.length - 2];
       hitOf(q.nn, rankPlaces(ctx.pm, ctx.T, s.ty, s.c, s.la, p), s);
       hitOf(q.kin, rankPlaces(ctx.pm, null, s.ty, s.c, null, kinDist(pp && km(pp, s.c) > 0.1 ? brg(pp, s.c) : null)), s);
@@ -349,6 +350,9 @@ function liveView(s0) {
   return { ...s, h: [[g.lat, g.lon, s.h[0][2]]], la: normLabel(g.label), live: 1 };
 }
 const livePrefixes = samples => [...new Set(Object.values(samples).filter(s => s && s.h && s.h.length === 1 && OPP_RE.test(s.la || '')).map(s => s.la.split(' — ')[0]))];
+// список → список, з паузою для сервера після кожних 200 (навчання ділить процес із картою: без пауз вона людям не відповідає)
+function* mapSteps(list, fn) { const out = []; for (const s of list) { out.push(fn(s)); if (out.length % 200 === 0) yield; } return out; }
+const runAll = it => { let r; do r = it.next(); while (!r.done); return r.value; };
 function* trainModelSteps(samples, box, o = {}) {
   const full = Object.values(samples).map(liveView).sort((a, b) => a.t - b.t), all = o.fold ? full : full.slice(-(o.max || 8000));   // мережа курсу — на найновіших; лічильники місць — на всіх (перевірка відрізками — на всіх, щоб номери збігались)
   const stat = { n: all.length, at: Date.now() };
@@ -357,14 +361,14 @@ function* trainModelSteps(samples, box, o = {}) {
   // калібрування впевненості); найновіші 20% — чесна перевірка, якої мережа й налаштування не бачили
   // o.fold = [i0, i1] — для перевірки «наперед» на кількох відрізках: навчання на всьому до i0 (останні 12% — налаштування), перевірка на [i0, i1)
   const c2 = o.fold ? o.fold[0] : Math.floor(all.length * 0.8), c1 = o.fold ? Math.floor(c2 * 0.88) : Math.floor(all.length * 0.7), old = all.slice(0, c1);
-  const pool = o.noWave ? null : all, T0 = transTable(o.noTrans ? [] : old), tr = old.map(s => prep(s, box, T0, true, pool)), tu = all.slice(c1, c2).map(s => prep(s, box, T0, false, pool)), va = all.slice(c2, o.fold ? o.fold[1] : all.length).filter(o.testFilter || (() => true)).map(s => prep(s, box, T0, false, pool));
+  const pool = o.noWave ? null : all, T0 = transTable(o.noTrans ? [] : old), tr = yield* mapSteps(old, s => prep(s, box, T0, true, pool)), tu = yield* mapSteps(all.slice(c1, c2), s => prep(s, box, T0, false, pool)), va = yield* mapSteps(all.slice(c2, o.fold ? o.fold[1] : all.length).filter(o.testFilter || (() => true)), s => prep(s, box, T0, false, pool));
   const K = o.ens || 2, net = { ens: [] }, eps = [];
   for (let k = 0; k < K; k++) { const m = newNet((o.seed || 7) + k * 101), r = yield* trainSteps(m, tr, tu, { ...o, seed: (o.seed || 11) + k * 31 }); net.ens.push(m); eps.push(r.ep); }
   const res = { ep: eps.sort((a, b) => a - b)[eps.length >> 1] };
   const pn = tu.map(s => forward(net, s.x)), alpha = [0, 0, 0];
   for (let g = 0; g < 3; g++) { const ix = tu.map((s, i) => i).filter(i => tu[i].g === g && tu[i].td); if (ix.length < 8) continue;
     let best = Infinity; for (const a of [0, 0.25, 0.5, 0.75, 1]) { let e = 0; for (const i of ix) e += angD(headingOf(mix(pn[i], tu[i].td, a)).brg, tu[i].b); if (e < best - 1e-9) { best = e; alpha[g] = a; } } }
-  const pm0 = placeModel(old), ev = evaluate(net, va, alpha, { pm: pm0, T: T0 });
+  const pm0 = placeModel(old), ev = yield* evaluateSteps(net, va, alpha, { pm: pm0, T: T0 });
   // калібрування впевненості на перевірці
   // окремо для «від ЛБЗ навпроти: X» (напрямок відомий з допису — майже завжди вгадано) і для решти: інакше легкі випадки
   // завищують обіцяну впевненість для складних
@@ -394,7 +398,8 @@ function* trainModelSteps(samples, box, o = {}) {
   // Тип надійний, якщо на найновіших перельотах (щонайменше 10) мережа точніша за «далі тим самим курсом» там, де є з чим порівняти,
   // а там, де попередньої точки немає (ціль щойно з'явилась), — помітно краща за навмання (у середньому 90°).
   const NAMES = ['шахеди', 'FPV', 'інші БпЛА'], trustG = [false, false, false], whyG = [];
-  stat.evG = [0, 1, 2].map(g => { const sub = va.filter(s => s.g === g), e = evaluate(net, sub, alpha, { pm: pm0, T: T0 });
+  const evOf = []; for (let g = 0; g < 3; g++) evOf.push(yield* evaluateSteps(net, va.filter(s => s.g === g), alpha, { pm: pm0, T: T0 }));
+  stat.evG = [0, 1, 2].map(g => { const sub = va.filter(s => s.g === g), e = evOf[g];
     const first = e.nn.n - (e.nnK.n || 0), firstErr = first > 0 ? (e.nn.err * e.nn.n - (e.nnK.err || 0) * (e.nnK.n || 0)) / first : 0;
     if (sub.length < 10) whyG.push(NAMES[g] + ': замало для перевірки (' + sub.length + ')');
     else if (e.kin.n >= 5 && !(e.nnK.err < e.kin.err - 2)) whyG.push(NAMES[g] + ': не краща за «далі тим самим курсом»');
@@ -412,7 +417,7 @@ function* trainModelSteps(samples, box, o = {}) {
   if (va.length < MIN_VAL) stat.why = 'замало перельотів для перевірки: ' + va.length + ' з ' + MIN_VAL;
   let fin = net;
   if (trusted && !o.noFinal) {   // остаточна — на всіх даних
-    const T = transTable(all), set = all.map(s => prep(s, box, T, true, all));
+    const T = transTable(all), set = yield* mapSteps(all, s => prep(s, box, T, true, all));
     fin = { ens: [] }; for (let k = 0; k < K; k++) { const m = newNet((o.seed || 7) + k * 101); yield* trainSteps(m, set, [], { ...o, seed: (o.seed || 11) + k * 31, epochs: res.ep + 1, fixed: true }); fin.ens.push(m); }
     const out = finish(fin, trusted, stat, set, T, box, alpha, cal, trustG); out.thr = thr; out.rules = RULES;
     Object.assign(out, yield* trainPlacesSteps(full, o, stat)); return out;
@@ -451,23 +456,25 @@ function* trainPlacesSteps(all, o, stat) {
   const old = all.slice(0, c1), tu = all.slice(c1, c2), va = all.slice(c2, fold ? fold[1] : all.length).filter(o.testFilter || (() => true));
   const item = (X, s, self) => { const cands = candidates(X, sq(s, all, self)); return { s, cands, y: cands.findIndex(c => c.lb === s.lb) }; };
   // налаштування й перевірка — по одному перельоту: разом їхні кандидати займали понад 100 МБ, а на сервері пам'яті 512 МБ
-  function* each(X, list) { for (const s of list) yield item(X, s, false); }
+  // Після кожних 100 перельотів — yield назовні: сервер у цей час відповідає людям. 29.12 ці два проходи (близько 12 тисяч перельотів)
+  // йшли без жодної паузи, і під час навчання карта близько хвилини не відповідала (раніше — теж, лише трохи коротше).
+  function* each(X, list, fn) { let k = 0; for (const s of list) { fn(item(X, s, false)); if (++k % 100 === 0) yield; } }
   const X0 = placeCtx(old), R0 = newRanker(3);
   yield* trainRanker(R0, yield* itemsLive(old, 6000, all));
   const ok = (x, s) => x && (x.lb === s.lb || km(x, { lat: s.y[0], lon: s.y[1] }) < 1);
   // калібрування ймовірності першого місця на налаштувальній частині
   // окремо для кожного типу (шахеди поводяться інакше, ніж FPV) і для «від ЛБЗ навпроти»; якщо прикладів типу замало — для нього рух до місця не показуємо
-  const ci = [0, 1, 2].map(() => [[], []]); for (const it of each(X0, tu)) { const r = rankWith(R0, it.cands); if (r[0]) ci[GROUP(it.s.ty)][stratum(it.s.la)].push({ conf: r[0].p, hit: ok(r[0], it.s) }); }
+  const ci = [0, 1, 2].map(() => [[], []]); yield* each(X0, tu, it => { const r = rankWith(R0, it.cands); if (r[0]) ci[GROUP(it.s.ty)][stratum(it.s.la)].push({ conf: r[0].p, hit: ok(r[0], it.s) }); });
   const NOCAL = [{ lo: 0, p: 0, n: 0 }];
   const rcal = ci.map(G => { const all2 = G[0].concat(G[1]); if (all2.length < 15) return [NOCAL, NOCAL]; const pooled = makePlatt(all2); return G.map(x => x.length >= 15 ? makePlatt(x) : pooled); });
   const z = () => ({ n: 0, t1: 0, t3: 0, a3: 0, sh: 0, shHit: 0, sS: [0, 0], sH: [0, 0], nS: [0, 0] }), E = [0, 1, 2].map(() => ({ rk: z(), cnt: z() }));
-  for (const it of each(X0, va)) {
+  yield* each(X0, va, it => {
     const s = it.s, g = GROUP(s.ty), r = rankWith(R0, it.cands), cnt = it.cands.filter(c => c.f[0] > 0).sort((a, b) => b.f[0] - a.f[0]);
     const put = (e, l) => { e.n++; if (ok(l[0], s)) e.t1++; if (l.slice(0, 3).some(x => ok(x, s))) e.t3++; if (l[0] && km(l[0], { lat: s.y[0], lon: s.y[1] }) < 3) e.a3++; };
     put(E[g].rk, r); put(E[g].cnt, cnt);
     const st = stratum(s.la); E[g].rk.nS[st]++;
     if (r[0] && calib(rcal[g][st], r[0].p) >= PLACE_SHOW) { E[g].rk.sh++; E[g].rk.sS[st]++; if (ok(r[0], s)) { E[g].rk.shHit++; E[g].rk.sH[st]++; } }
-  }
+  });
   const pc = e => e.n ? { n: e.n, top1: Math.round(e.t1 / e.n * 100), top3: Math.round(e.t3 / e.n * 100), area3km: Math.round(e.a3 / e.n * 100), shown: e.sh, shownHit: e.sh ? Math.round(e.shHit / e.sh * 100) : null,
     // окремо: звичайні перельоти і «від ЛБЗ навпроти X → X» (там місце написане в самому дописі)
     byStratum: [0, 1].map(k => ({ n: e.nS[k], shown: e.sS[k], shownHit: e.sS[k] ? Math.round(e.sH[k] / e.sS[k] * 100) : null, lo: e.sS[k] ? Math.round(wilsonLow(e.sH[k], e.sS[k]) * 100) : null })) } : { n: 0 };
@@ -681,7 +688,7 @@ function* itemsLive(list, max, pool) {
     while (k < byEnd.length && byEnd[k].y[2] <= s.t) { ctxAdd(X, byEnd[k++]); dirty = true; }
     if (dirty) { X.D = X.Dn.map(d => { let t = 0; for (const v of d) t += v; return Array.from(d, v => v / t); }); dirty = false; }
     const c = candidates(X, sq(s, pool, false)), y = c.findIndex(q => q.lb === s.lb); if (y >= 0) { const F = new Float32Array(c.length * RIN); c.forEach((q, i) => F.set(q.f, i * RIN)); out.push({ y, n: c.length, F }); }   // одним масивом: окремі масиви на кожного кандидата займали б удвічі більше
-    if (++work % 200 === 0) yield;
+    if (++work % 100 === 0) yield;
   }
   return out;
 }
@@ -749,7 +756,7 @@ function* trainRanker(R, items, o = {}) {   // items: [{cands, y (індекс �
   }
   return R;
 }
-module.exports.placeCtx = placeCtx; module.exports.itemsLive = itemsLive; module.exports.candidates = candidates; module.exports.newRanker = newRanker; module.exports.rankWith = rankWith; module.exports.wilsonLow = wilsonLow; module.exports.setStarts = setStarts; module.exports.liveView = liveView; module.exports.livePrefixes = livePrefixes; module.exports.pctRule = m => { if (!m) return null; const sh = m.stat && m.stat.shownG, lo = b => b && b.n && b.hit != null ? Math.round(wilsonLow(Math.round(b.hit * b.n / 100), b.n) * 100) : null;
+module.exports.placeCtx = placeCtx; module.exports.itemsLive = itemsLive; module.exports.trainModelSteps = trainModelSteps; module.exports.candidates = candidates; module.exports.newRanker = newRanker; module.exports.rankWith = rankWith; module.exports.wilsonLow = wilsonLow; module.exports.setStarts = setStarts; module.exports.liveView = liveView; module.exports.livePrefixes = livePrefixes; module.exports.pctRule = m => { if (!m) return null; const sh = m.stat && m.stat.shownG, lo = b => b && b.n && b.hit != null ? Math.round(wilsonLow(Math.round(b.hit * b.n / 100), b.n) * 100) : null;
   // для /api/nejronka: нижня межа (Вілсон, 95%) у відсотках для [звичайні, легкі] кожного типу і чи показується відсоток курсу / рух до місця
   return { min: PCT_LOW * 100, course: [0, 1, 2].map(g => [0, 1].map(k => lo(sh && sh[g] && sh[g].byStratum && sh[g].byStratum[k]))),
     move: [0, 1, 2].map(g => [0, 1].map(k => { const b = placeB(m, g, k); return b && b.shown ? Math.round(moveLo(b) * 100) : null; })),

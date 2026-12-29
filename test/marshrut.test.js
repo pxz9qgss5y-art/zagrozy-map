@@ -51,3 +51,12 @@ test('навчальний приклад не бачить майбутньог
   assert.ok(cross.length > 50, 'поки «Західного» ніхто не називав, його немає й серед кандидатів: ' + cross.length);
   assert.ok(at(r.value.length - 1).n >= 2);
 });
+
+test('навчання не займає сервер надовго: між паузами — мала частка роботи, результат той самий', () => {
+  // навчання йде в тому самому процесі, що й карта: 29.12 два проходи без пауз на хвилину зупинили відповіді людям
+  const S = C.samplesFrom(world(1500, 'fpv')), it = C.trainModelSteps(S, box, {}); let max = 0, sum = 0, n = 0, r;
+  do { const c0 = process.cpuUsage(); r = it.next(); const c = process.cpuUsage(c0), ms = (c.user + c.system) / 1000; sum += ms; n++; if (ms > max) max = ms; } while (!r.done);
+  assert.ok(n > 60, 'пауз замало: ' + n); assert.ok(max < Math.max(120, sum * 0.08), 'найдовший шматок без паузи ' + Math.round(max) + ' мс із ' + Math.round(sum));
+  const strip = m => { const o = JSON.parse(JSON.stringify(C.serialize(m))); delete o.at; delete o.stat.at; return o; };
+  assert.deepStrictEqual(strip(r.value), strip(C.trainModel(S, box, {})));
+});
