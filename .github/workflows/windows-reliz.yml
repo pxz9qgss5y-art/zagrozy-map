@@ -29,4 +29,4 @@ jobs:
           SHA=$(git rev-parse HEAD)
           gh release delete windows -y --cleanup-tag || true
           gh release create windows Zagrozy-Windows.exe --target "$SHA" --title "Карта загроз для Windows" \
-            --notes "Збірка $(date -u '+%Y-%m-%d %H:%M') UTC з гілки windows-app ($(git rev-parse --short HEAD)). Завантажте Zagrozy-Windows.exe і запустіть: встановиться для вашого користувача, без прав адміністратора."
+            --notes "Збірка $(date -u '+%Y-%m-%d %H:%M') UTC з гілки windows-app ($(git rev-parse --short HEAD)). Завантажте Zagrozy-Windows.exe і запустіть: встановиться для вашого користувача, без прав адміністратора. Стару версію видаляти не треба: нова стане поверх. Нове в 1.1: сповіщення лише про вибрані громади (на карті «Ще», «Сповіщення на телефон»)."
