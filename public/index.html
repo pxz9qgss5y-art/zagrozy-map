@@ -2330,7 +2330,7 @@ async function status(){status.at=Date.now();   // згорнута сторін
   if(s.version){if(!status.v0)status.v0=s.version;else if(s.version!==status.v0&&!status.upd){status.upd=1;
    const go_=()=>{try{sessionStorage.setItem('tm_updated',s.version)}catch{}location.reload()};
    document.addEventListener('visibilitychange',()=>{if(!document.hidden)go_()});
-   setTimeout(function chk(){const busy=view==='det'||view==='set'||document.querySelector('#fb.show,.mdl.show')||document.activeElement&&/INPUT|TEXTAREA/.test(document.activeElement.tagName);if(P.sound&&!document.hidden){msgT('Є нова версія карти — вона завантажиться, коли ви згорнете й знову відкриєте сторінку');return}if(!busy)go_();else setTimeout(chk,15000)},4000)}}
+   setTimeout(function chk(){const busy=view==='det'||view==='set'||document.querySelector('#fb.show,.mdl.show')||document.activeElement&&/INPUT|TEXTAREA/.test(document.activeElement.tagName);if(P.sound&&!document.hidden){msgT('Є нова версія карти — вона завантажиться, коли ви згорнете й знову відкриєте сторінку');return}if(!busy)go_();else setTimeout(chk,15000)},4000+Math.random()*26000)}}   // не всі одразу: сотня сторінок, які перезавантажуються в ту саму мить, щойно запущений сервер не встигає обслужити
   try{if(s.pravky!==undefined&&window.PRver)PRver(s.pravky)}catch{}
   stOk=Date.now();const ok=s.health&&s.health.ok;live.className='dotl '+(ok?'ok':'bad');
   if(!REPLAY)$('#stat').textContent=(!s.channels.length?'канали не вказані':ok?s.online?s.online+' онлайн':'наживо · '+s.channels.length+' '+plural(s.channels.length,'канал','канали','каналів'):'⚠ не всі канали');window.__st=s;
