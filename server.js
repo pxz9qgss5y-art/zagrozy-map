@@ -7,7 +7,7 @@
 const VERSION = (() => { const base = '2026-12-22'; try { const h = require('crypto').createHash('sha1'), fs0 = require('fs'), p0 = require('path');
   const files = ['server.js', 'potik.js', 'perevirka.js', 'perevirka.json', 'course.js', 'time.js', 'alarms.js', 'ukryttia.js', 'ukryttia.csv', 'mistsia.js', 'mistsia.csv', 'prohannia.js', 'prohannia.json', 'peremyrya.js', 'peremyrya.json', 'porady.js', 'nytky.js', 'local.json', 'channels.json', 'far-cities.json', 'alarm-regions.json', 'public/index.html', 'public/merezhi.js', 'public/vidguk.js', 'public/peremyrya.js', 'public/rizdvo.css', 'public/gl.html', 'public/alarm-geo.json']
     .concat((() => { try { return fs0.readdirSync(p0.join(__dirname, 'nets')).filter(f => /\.(js|json)$/.test(f)).sort().map(f => 'nets/' + f); } catch { return []; } })());
-  files.push('zakryti.js', 'onlain.js', 'adminka.js', 'adminka/redaktor.js', 'adminka/teplo.html', 'teplo.js', 'istoriia-teplo.json.gz', 'pravky.js', 'pravky-api.js', 'public/pravky.js');
+  files.push('zakryti.js', 'pechatka.json', 'onlain.js', 'adminka.js', 'adminka/redaktor.js', 'adminka/teplo.html', 'teplo.js', 'istoriia-teplo.json.gz', 'pravky.js', 'pravky-api.js', 'public/pravky.js');
   for (const f of files) { try { h.update(f + '\n'); h.update(fs0.readFileSync(p0.join(__dirname, f))); } catch { } }
   return base + '.' + h.digest('hex').slice(0, 7); } catch { return base; } })();   // видно в /debug, у налаштуваннях карти й у відгуках
 // Версія самої сторінки (лише її файли): відкриті карти порівнюють саме її й перезавантажуються лише тоді, коли змінилось те,
@@ -3462,7 +3462,7 @@ if (PRM) try {
 // Закритий чат: підрахунки (лише назви й числа) — окремим кешем, вибір чату й підписи до наліпок — у правках власника
 const ZFILE = path.join(DIR, 'zakryti.json'); let zDirty = false;
 if (ZKM && PR) try {
-  ZAKR = ZKM.create({ now: () => Date.now(), tg: () => TG, cfg: () => PR.s.zakr, put: (L, what) => PR.commit(L.map(([k, v]) => ['zakr', k, v]), what), rows: () => MIS.list || [], norm, makeRe, typeOf, countOf, km, log,
+  ZAKR = ZKM.create({ seal: (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'pechatka.json'), 'utf8')); } catch { return null; } })(), canPut: () => PR.ready, now: () => Date.now(), tg: () => TG, cfg: () => PR.s.zakr, put: (L, what) => PR.commit(L.map(([k, v]) => ['zakr', k, v]), what), rows: () => MIS.list || [], norm, makeRe, typeOf, countOf, km, log,
     hm: t => new Date(t).toLocaleTimeString('uk-UA', { timeZone: TZ, hour: '2-digit', minute: '2-digit' }), save: () => { zDirty = true; },
     emit: ({ set, del }) => { let c = false; for (const id of del) if (posts.delete(ZCH + '/' + id)) c = true; for (const [id, t, text] of set) if (ingest(ZCH, id, t, text, 'api')) c = true; if (c) bump(); },
     send: async t => { if (!apiOK()) throw new Error('Telegram не готовий'); await TG.client.sendMessage('me', { message: t, parseMode: false, linkPreview: false }); } });
@@ -3617,7 +3617,7 @@ const HANDLE = (req, res) => {
   if (p === '/api/status') {
     onlineSeen(u.searchParams, ipOf(req), String(req.headers['user-agent'] || '').slice(0, 300));
     const st = { version: PAGE_VERSION, channels: CHANNELS, health: health(), online: PRV.online ? onlineN() : null, ask: ASK.view(), peremyrya: peremAdj(PEREM ? PEREM.view() : null), pravky: PRV.ver };
-    if (!u.searchParams.has('k')) return big({ ...st, server: VERSION, api: { ok: apiOK(), err: TG.err }, now: Date.now(), chStat, gz: gzInfo, geoQueue: gq.size });
+    if (!u.searchParams.has('k')) return big({ ...st, server: VERSION, api: { ok: apiOK(), err: TG.err }, now: Date.now(), dod: ZAKR ? ZAKR.mini() : null, chStat, gz: gzInfo, geoQueue: gq.size });
     // відкрита сторінка питає раз на 15 с: e — відбиток того, що вона вже має; нічого нового — порожня відповідь
     const e = crypto.createHash('sha1').update(JSON.stringify(st)).digest('base64url').slice(0, 10); if (u.searchParams.get('e') === e) { res.writeHead(204, { 'cache-control': 'no-store' }); return res.end(); }
     return big({ ...st, now: Date.now(), e });
