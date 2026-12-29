@@ -3350,7 +3350,7 @@ if (ADMIN) { CACHE_GET[AMFILE] = () => ADMIN.record(); CACHE_MERGE[AMFILE] = o =
 const PRFILE = path.join(DIR, 'pravky.json'), LITE = new WeakSet();   // LITE — змінено лише примітку, кількість чи номер: перевіряльник таку ціль звіряє як завжди
 const LOC0 = JSON.parse(JSON.stringify(loc)), prNoTG = () => !TG.session || !TG.lib;
 let PRAPI = null, prNeed = false, prDirty = false, prBusy = false, prT = 0, prAt = 0, prErr = '', prNone = false, prLast = null, prAskSig = '', prPerSig = '';
-const mapTitle = () => PRV.title || loc.title || 'Нікопольщина';
+const mapTitle = () => PRV.title || loc.title || 'FPV-радар';
 const chainOf = post => { try { const c = threatChains().postMap.get(post); return c && c.posts.includes(post) ? c.posts : null; } catch { return null; } };
 const prNotViol = k => !!PR && (!!PR.s.pmx[k] || PR.hiddenPost(k) || Object.keys(PR.s.pmx).length > 0 && (chainOf(k) || []).some(q => PR.s.pmx[q]));   // власник сказав, що це не порушення
 const peremAdj = r => { const a = PRAPI ? PRAPI.val('perem.adj') : 0; return r && r.n != null && a ? { ...r, n: Math.max(0, r.n + a) } : r; };
@@ -3452,7 +3452,7 @@ if (PRM) try {
     tryLoc: (k, v) => { const was = loc[k]; loc[k] = JSON.parse(JSON.stringify(v)); try { compile(lastG || {}); } catch (e) { loc[k] = was; if (was === undefined) delete loc[k]; compile(lastG || {}); throw PRM.err('Карта не змогла прочитати такий словник: ' + String(e.message).slice(0, 120)); } },
     saved: () => ({ ok: !prNeed, at: prAt, err: prNeed ? prErr : '', disk: prNoTG() }), chans: () => CHANNELS.map(c => ({ ch: c, ...(chStat[c] || {}), api: apiOKch(c) })), pushStat: () => ({ ...pushStat }), sendPush, last: x => x === undefined ? prLast : (prLast = x),
     inQuiet: s => { const q = (s.prefs || {}).quiet, hr = +new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', hourCycle: 'h23' }).format(Date.now()); return !!(q && q.on && (q.from > q.to ? hr >= q.from || hr < q.to : hr >= q.from && hr < q.to)); },
-    active: () => JSON.parse(evCache).filter(e => e.status !== 'ended').map(e => e.id), title0: loc.title || 'Нікопольщина', center0: () => ({ lat: DEF.lat, lon: DEF.lon, zoom: loc.zoom || 12 }), pid0: (() => { try { return (text('public/index.html').match(/PID_URL='([^']+)'/) || [])[1] || ''; } catch { return ''; } })(),
+    active: () => JSON.parse(evCache).filter(e => e.status !== 'ended').map(e => e.id), title0: loc.title || 'FPV-радар', center0: () => ({ lat: DEF.lat, lon: DEF.lon, zoom: loc.zoom || 12 }), pid0: (() => { try { return (text('public/index.html').match(/PID_URL='([^']+)'/) || [])[1] || ''; } catch { return ''; } })(),
     rzEnd: (() => { try { return Date.parse((text('public/index.html').match(/20\d\d-\d\d-\d\dT\d\d:\d\d\+0\d:00/) || [])[0]) || 0; } catch { return 0; } })(),
     perem: () => { if (!PEREM) return { off: true, list: [] }; const r = peremAdj(PEREM.full()); return { ...r, list: (r.list || []).map(x => ({ ...x, id: PEREM.channel + '/' + x.id })) }; }, permOff: () => Object.keys(PR.s.pmx).map(k => ({ id: k, n: HIST[k] ? String(HIST[k].orig ?? HIST[k].text).split('\n').slice(0, 2).join(' · ') : k })) });
   CACHE_GET[PRFILE] = () => PR.record(); CACHE_MERGE[PRFILE] = o => PR.load(o);
@@ -3486,7 +3486,7 @@ try { ukrMake(); }
 catch (e) { log('укриття громади: список не завантажився —', e.message); UKRT = { err: 'список не завантажився', bad: [], list: [], stat: () => 'список не завантажився', view: () => ({ ver: '', src: [], list: [] }) }; }
 // MANIFEST залежить від назви карти, яку власник може змінити
 const TILES = loc.tiles || { url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', attribution: '© OpenStreetMap', dark: true };
-const MANIFEST = () => JSON.stringify({ name: mapTitle() + ' — загрози', short_name: PRV.title || loc.title || 'Загрози', start_url: '/', display: 'standalone',
+const MANIFEST = () => JSON.stringify({ name: mapTitle() + ' · карта загроз', short_name: PRV.title || loc.title || 'Загрози', start_url: '/', display: 'standalone',
   background_color: '#07080c', theme_color: '#07080c', lang: 'uk', icons: [{ src: '/icon-192.png', sizes: '192x192', type: 'image/png' }, { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' }] });
 const SW = `const C='shell-v4',KEEP=['/','/manifest.webmanifest','/icon-192.png','/icon-512.png','/apple-touch-icon.png'];
 self.addEventListener('push',e=>{let d={};try{d=e.data.json()}catch{d={title:'Загроза',body:e.data&&e.data.text()}}

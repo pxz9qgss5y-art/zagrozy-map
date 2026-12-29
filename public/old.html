@@ -9,7 +9,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
-<title>Нікопольщина — загрози</title>
+<title>FPV-радар · карта загроз</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
 :root{
@@ -383,11 +383,11 @@ a.lnk{color:#aab6ff;text-decoration:none}
  .leaflet-control-attribution{margin-bottom:0!important}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 </style></head><body>
-<div id="splash"><div class="sp"><div class="radar"><i></i><i></i></div><b id="spT">Нікопольщина</b><small>Карта загроз · наживо</small></div></div>
+<div id="splash"><div class="sp"><div class="radar"><i></i><i></i></div><b id="spT">FPV-радар</b><small>Карта загроз · наживо</small></div></div>
 <div id="map"></div><div id="vign"></div><div id="flash"></div>
 
 <div id="hud">
- <div class="cap glass"><span id="live" class="dotl"></span><span class="tx"><b id="ttl">Нікопольщина</b><small><span id="clk" class="num">--:--</span> · <span id="stat">підключення…</span></small></span></div>
+ <div class="cap glass"><span id="live" class="dotl"></span><span class="tx"><b id="ttl">FPV-радар</b><small><span id="clk" class="num">--:--</span> · <span id="stat">підключення…</span></small></span></div>
  <button class="ib glass" id="predBtn" aria-label="Прогноз руху"><svg class="i" viewBox="0 0 24 24"><path d="M3 20l6-6"/><path d="M9 14l3-8 3 8"/><path d="M12 6V3"/><path d="M15 14l6-6"/><circle cx="12" cy="14" r="1.6" fill="currentColor"/></svg></button>
  <button class="ib glass" id="meBtn" aria-label="Моє місце"><svg class="i" viewBox="0 0 24 24"><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/></svg></button>
  <button class="ib glass" id="setBtn" aria-label="Налаштування"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
@@ -1229,7 +1229,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden){poll();st
 setInterval(()=>{if(document.hidden||!es)return;if(es.readyState===2||Date.now()-esBeat>50000)connect()},10000);
 
 // ===================== Старт =====================
-fetch('api/config').then(r=>r.json()).then(c=>{cfg=c;hasV=!!c.visicom;setTiles();if(c.title){$('#ttl').textContent=c.title;$('#spT').textContent=c.title;document.title=c.title+' — загрози'}
+fetch('api/config').then(r=>r.json()).then(c=>{cfg=c;hasV=!!c.visicom;setTiles();if(c.title){$('#ttl').textContent=c.title;$('#spT').textContent=c.title;document.title=c.title+' · карта загроз'}
  if(c.tiles){customTiles=c.tiles;setTiles()}if(c.center)map.setView(c.center,c.zoom||12,{animate:false})}).catch(()=>{});
 const areaLabel={};
 function loadAreas(){fetch('api/areas').then(r=>r.json()).then(a=>{

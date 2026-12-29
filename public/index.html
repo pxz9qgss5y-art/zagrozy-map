@@ -148,7 +148,7 @@ html.app #ttl::after{content:' · Vulkan';font-size:11px;font-weight:600;color:#
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
-<title>Нікопольщина — загрози</title>
+<title>FPV-радар · карта загроз</title>
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" onerror="this.onerror=null;this.href='https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css'">
 <style>
 :root{
@@ -751,11 +751,11 @@ body.night{--night:1}
  const l=document.createElement('link');l.rel='stylesheet';l.href='rizdvo.css';document.head.append(l);h.classList.add('rz');
  const t=setInterval(()=>{if(Date.now()<K)return;h.classList.remove('rz');l.remove();clearInterval(t)},60000)})();
 </script></head><body><div id="nightV"></div>
-<div id="splash"><div class="sp"><div class="radar"><i></i><i></i></div><b id="spT">Нікопольщина</b><small>Карта загроз · наживо</small></div></div>
+<div id="splash"><div class="sp"><div class="radar"><i></i><i></i></div><b id="spT">FPV-радар</b><small>Карта загроз · наживо</small></div></div>
 <div id="map"></div><div id="vign"></div><div id="flash"></div>
 
 <div id="hud">
- <div class="cap glass"><span id="live" class="dotl"></span><span class="tx"><b id="ttl">Нікопольщина</b><small><span id="clk" class="num">--:--</span> · <span id="stat">підключення…</span></small></span></div>
+ <div class="cap glass"><span id="live" class="dotl"></span><span class="tx"><b id="ttl">FPV-радар</b><small><span id="clk" class="num">--:--</span> · <span id="stat">підключення…</span></small></span></div>
  <button class="ib glass" id="predBtn" aria-label="Прогноз руху"><svg class="i" viewBox="0 0 24 24"><path d="M3 20l6-6"/><path d="M9 14l3-8 3 8"/><path d="M12 6V3"/><path d="M15 14l6-6"/><circle cx="12" cy="14" r="1.6" fill="currentColor"/></svg></button>
  <button class="ib glass" id="fitBtn" aria-label="Показати всі активні"><svg class="i" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
  <button class="ib glass" id="meBtn" aria-label="Моє місце"><svg class="i" viewBox="0 0 24 24"><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/></svg></button>
@@ -826,12 +826,12 @@ body.night{--night:1}
  const TN={fpv:'FPV',drone:'Шахед',molniya:'Молнія',lancet:'Ланцет',orlan:'Орлан',zala:'ZALA',supercam:'Supercam',mavic:'Мавік/скиди',uav:'БпЛА',recon:'Розвідник',missile:'Ракета',kab:'КАБ',arty:'Артобстріл',other:'Загроза'};
  const tz=(()=>{try{new Intl.DateTimeFormat('en',{timeZone:'Europe/Kyiv'});return 'Europe/Kyiv'}catch{return 'Europe/Kiev'}})();
  const hmk=t=>{try{return new Date(t).toLocaleTimeString('uk-UA',{hour:'2-digit',minute:'2-digit',timeZone:tz})}catch{return new Date(t).toTimeString().slice(0,5)}};
- async function draw(){if(window.__mapOK){const b=document.getElementById('nomap');if(b)b.remove();clearInterval(iv);return}let box=document.getElementById('nomap');if(!box){box=document.createElement('div');box.id='nomap';box.style.cssText='position:fixed;inset:0;z-index:99999;background:#0b0f17;color:#e8ecf3;font:16px system-ui,sans-serif;padding:18px;overflow:auto';box.innerHTML='<h2 style="margin:0 0 6px">Нікопольщина — загрози</h2><p style="color:#ffb020">Карта не завантажилась. Отримую список загроз…</p>';document.body.appendChild(box)}
+ async function draw(){if(window.__mapOK){const b=document.getElementById('nomap');if(b)b.remove();clearInterval(iv);return}let box=document.getElementById('nomap');if(!box){box=document.createElement('div');box.id='nomap';box.style.cssText='position:fixed;inset:0;z-index:99999;background:#0b0f17;color:#e8ecf3;font:16px system-ui,sans-serif;padding:18px;overflow:auto';box.innerHTML='<h2 style="margin:0 0 6px">FPV-радар · карта загроз</h2><p style="color:#ffb020">Карта не завантажилась. Отримую список загроз…</p>';document.body.appendChild(box)}
   const get=u=>Promise.race([fetch(u,{cache:'no-store'}).then(r=>r.ok?r.json():null),new Promise(r=>setTimeout(()=>r(null),12000))]).catch(()=>null);
   const [ev,st]=await Promise.all([get('api/events'),get('api/status?k')]);
   const healthy=st&&st.health&&st.health.ok&&st.channels&&st.channels.length;   /* сервер щойно прокинувся або канали не читаються — це не «спокійно» */
   const act=Array.isArray(ev)&&healthy?ev.filter(e=>e.status!=='ended'):Array.isArray(ev)&&ev.some(e=>e.status!=='ended')?ev.filter(e=>e.status!=='ended'):null;
-  box.innerHTML='<h2 style="margin:0 0 6px">Нікопольщина — загрози</h2><p style="color:#ffb020;margin:0 0 14px">Карта на цьому пристрої не завантажилась (немає зв’язку з сервером карти або телефон не підтримує WebGL). Нижче — список загроз без карти.</p>'+
+  box.innerHTML='<h2 style="margin:0 0 6px">FPV-радар · карта загроз</h2><p style="color:#ffb020;margin:0 0 14px">Карта на цьому пристрої не завантажилась (немає зв’язку з сервером карти або телефон не підтримує WebGL). Нижче — список загроз без карти.</p>'+
    (act==null?'<p style="font-size:20px;color:#ffb020"><b>НЕМАЄ ДАНИХ</b><br><small>Це не означає, що загроз немає. Під час тривоги — в укриття.</small></p>':
     !act.length?'<p style="font-size:20px;color:#3ddc84"><b>Активних загроз немає</b><br><small>оновлено о '+hmk(Date.now())+'</small></p>':
     '<p style="font-size:20px;color:#ff3d5a"><b>Активних загроз: '+act.length+'</b></p>'+act.map(e=>{const l=e.pts&&e.pts[e.pts.length-1];return '<div style="padding:10px;margin:6px 0;border-radius:10px;background:#161b26"><b>'+esc(TN[e.type]||'Загроза')+(e.num!=null?' #'+e.num:'')+'</b> · '+hmk(e.t)+'<br>'+esc(l?l.label:'місце не вказано')+'</div>'}).join(''))+
@@ -2879,7 +2879,7 @@ async function snapMap(){const M_=window.__ml;if(!M_){msgT('Карта ще не
   g.fillStyle='#c9cfdb';g.font=`600 ${10.5*k}px system-ui,sans-serif`;g.fillText(sub,x+23*k,ly+8*k)}
  const now=new Date(),ts=now.toLocaleString('uk-UA',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit',timeZone:TZ});
  g.fillStyle='rgba(5,6,10,.82)';g.fillRect(0,0,W,44*k);g.fillStyle='#fff';g.font=`800 ${16*k}px system-ui,sans-serif`;g.textBaseline='middle';
- g.fillText('Карта загроз · '+(typeof cfg!=='undefined'&&cfg&&cfg.title||'Нікопольщина'),14*k,22*k);g.textAlign='right';g.fillStyle='#ff6b7d';g.fillText(act.length?act.length+' '+plural(act.length,'загроза','загрози','загроз'):'тихо',W-14*k,22*k);
+ g.fillText('Карта загроз · '+(typeof cfg!=='undefined'&&cfg&&cfg.title||'FPV-радар'),14*k,22*k);g.textAlign='right';g.fillStyle='#ff6b7d';g.fillText(act.length?act.length+' '+plural(act.length,'загроза','загрози','загроз'):'тихо',W-14*k,22*k);
  g.textAlign='left';g.fillStyle='rgba(5,6,10,.82)';g.fillRect(0,H-30*k,W,30*k);g.fillStyle='#c9cfdb';g.font=`600 ${11.5*k}px system-ui,sans-serif`;
  g.fillText(ts+' · '+location.host+' · орієнтовно, не для точного наведення',12*k,H-15*k);
  const blob=await new Promise(r=>c.toBlob(r,'image/png'));if(!blob){msgT('Не вдалося зробити знімок');return}
@@ -2921,7 +2921,7 @@ $('#fitBtn').onclick=fitActive;
 setInterval(()=>{try{elderUI();shelLayer()}catch{}},5000);
 setTimeout(()=>{try{uiClasses();openHromLink();drawIso();drawGrid();whatsNew()}catch(e){console.warn(e)}},2500);
 // ===================== Старт =====================
-fetch('api/config').then(r=>r.json()).then(c=>{cfg=c;hasV=!!c.visicom;setTiles();if(c.title){$('#ttl').textContent=c.title;$('#spT').textContent=c.title;document.title=c.title+' — загрози'}
+fetch('api/config').then(r=>r.json()).then(c=>{cfg=c;hasV=!!c.visicom;setTiles();if(c.title){$('#ttl').textContent=c.title;$('#spT').textContent=c.title;document.title=c.title+' · карта загроз'}
  if(c.tiles){customTiles=c.tiles;setTiles()}if(c.center)map.setView(c.center,c.zoom||12,{animate:false})}).catch(()=>{});
 const areaLabel={};
 function loadAreas(){fetch('api/areas').then(r=>r.json()).then(a=>{
