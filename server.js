@@ -2883,6 +2883,22 @@ async function sendPush(id, msg) {   // msg.quiet — не загроза (пр�
 const pushed = new Map();   // що вже надсилали: id підписки|загроза|місце|рівень → час
 const TN = { arty: 'Артобстріл', fpv: 'FPV', molniya: 'Молнія', lancet: 'Ланцет', drone: 'Шахед', orlan: 'Орлан', zala: 'ZALA', supercam: 'Supercam', mavic: 'Мавік/скиди', uav: 'БпЛА', recon: 'Розвідник', missile: 'Ракета', kab: 'КАБ', other: 'Загроза' };
 const BOOT = Date.now(); let prWait = 0;
+// Громада, де ціль зараз, — тим самим правилом, що й на сторінці (hromE), щоб сповіщення і карта казали одне й те саме
+function hromOfEv(e) {
+  const P = e.pts || []; let l = P[P.length - 1]; if (l && l.fin) l = P[P.length - 2]; if (!l) return null;
+  const has = k => HROMS.find(h => h.lines && h.key === k), m = String(l.label || '').match(/^(?:від ЛБЗ|над водою) · (.+)$/);
+  if (l.area && has(l.area)) return l.area;
+  if (m) { if (/^Нікополь/.test(m[1]) && has('Нікопольська МТГ')) return 'Нікопольська МТГ'; if (has(m[1])) return m[1]; }
+  const q = l.c || l, h = HROMS.find(x => x.lines && pip(q, x.lines)); return h ? h.key : null;
+}
+// Чи сповіщати про нову загрозу людину, яка вибрала громади. Сумніваємось — сповіщаємо: нічого не вибрано, ціль без місця
+// або межі вибраної громади ще не завантажились. «Моїх місць» вибір не стосується.
+function inHroms(e, list) {
+  if (!list || !list.length || !e.pts || !e.pts.length) return true;
+  const known = list.filter(k => HROMS.some(h => h.key === k)); if (!known.length) return true;
+  const k = hromOfEv(e); return k ? known.includes(k) : known.some(x => !HROMS.find(h => h.key === x).lines);
+}
+const hromList = (b, old) => Array.isArray(b) ? [...new Set(b.map(x => String(x).slice(0, 60)))].slice(0, 30) : old || [];   // стара сторінка вибору не надсилає: лишаємо збережений
 function pushCheck(evs) {
   if (!VAPID || !Object.keys(SUBS).length || CACHE_STATE[SFILE] === 'unknown' || CACHE_STATE[VFILE] === 'unknown') return;   // ключ/підписки ще вантажаться — не позначаємо загрози «сповіщеними»
   const now = Date.now();
@@ -2902,8 +2918,8 @@ function pushCheck(evs) {
          (pr.types && pr.types[e.type] === false)) continue;
       const ek = keyOf(e);
       const last = e.pts[e.pts.length - 1], tn = ((PRV.types || {})[e.type] || {}).n || TN[e.type] || 'Загроза', where = last ? String(last.label).split(' — ')[0] : (e.lines || []).join(', ') || 'місце не вказано';
-      if (e.pot) { if (pr.all && !quiet) once(id + '|' + ek + '|new', () => sendPush(id, { title: '⚠️ Потенційна загроза: ' + tn.toLowerCase().replace(/^каб.*/, 'КАБ'), body: 'Попередження каналу: обстрілу ще немає, але він може початися', tag: String(ek).slice(0, 60), url: '/?e=' + encodeURIComponent(e.k || e.id) })); continue; }
-      if (pr.all && !quiet) once(id + '|' + ek + '|new', () => sendPush(id, { title: '⚠️ ' + tn + (e.count > 1 ? ' ×' + e.count : ''), body: where, tag: String(ek).slice(0, 60), url: '/?e=' + encodeURIComponent(e.k || e.id) }));
+      if (e.pot) { if (pr.all && !quiet && inHroms(e, pr.hrom)) once(id + '|' + ek + '|new', () => sendPush(id, { title: '⚠️ Потенційна загроза: ' + tn.toLowerCase().replace(/^каб.*/, 'КАБ'), body: 'Попередження каналу: обстрілу ще немає, але він може початися', tag: String(ek).slice(0, 60), url: '/?e=' + encodeURIComponent(e.k || e.id) })); continue; }
+      if (pr.all && !quiet && inHroms(e, pr.hrom)) once(id + '|' + ek + '|new', () => sendPush(id, { title: '⚠️ ' + tn + (e.count > 1 ? ' ×' + e.count : ''), body: where, tag: String(ek).slice(0, 60), url: '/?e=' + encodeURIComponent(e.k || e.id) }));
       if (!last) continue;
       for (const pl of pr.places || []) {
         const d = km(last, pl), r = pl.r || 3;
@@ -2944,7 +2960,7 @@ async function handlePush(req, res, p) {
       if (b.prefs && b.prefs.types && typeof b.prefs.types === 'object') b.prefs.types = Object.fromEntries(Object.entries(b.prefs.types).slice(0, 20).map(([k, v]) => [String(k).slice(0, 20), !!v]));
       const places = (b.prefs && b.prefs.places || []).filter(x => x && isFinite(x.lat) && isFinite(x.lon)).slice(0, 10)
         .map(x => ({ n: String(x.n || 'Місце').slice(0, 40), lat: +x.lat, lon: +x.lon, r: Math.min(30, Math.max(0.5, +x.r || 3)) }));
-      SUBS[id] = { k: VAPID ? b64u(vapidPub()).slice(0, 16) : '', at0: (SUBS[id] && SUBS[id].at0) || Date.now(), ok: SUBS[id] && SUBS[id].ok, sub: b.sub, prefs: { all: !!(b.prefs && b.prefs.all), pred: !!(b.prefs && b.prefs.pred), types: (b.prefs && b.prefs.types) || {}, places, quiet: qOf(b.prefs && b.prefs.quiet) }, at: Date.now() };
+      SUBS[id] = { k: VAPID ? b64u(vapidPub()).slice(0, 16) : '', at0: (SUBS[id] && SUBS[id].at0) || Date.now(), ok: SUBS[id] && SUBS[id].ok, sub: b.sub, prefs: { all: !!(b.prefs && b.prefs.all), pred: !!(b.prefs && b.prefs.pred), types: (b.prefs && b.prefs.types) || {}, places, hrom: hromList(b.prefs && b.prefs.hrom, SUBS[id] && SUBS[id].prefs && SUBS[id].prefs.hrom), quiet: qOf(b.prefs && b.prefs.quiet) }, at: Date.now() };
       subSave(); return out({ ok: true, id });
     }
     if (p === '/api/push/unsub') { if (SUBS[id]) { delete SUBS[id]; writeCache(SFILE, SUBS); } return out({ ok: true }); }

@@ -1090,8 +1090,8 @@ const I={chev:'<svg class="i chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/><
  pred:'<svg class="i" viewBox="0 0 24 24" style="width:14px;height:14px"><path d="M3 20l6-6"/><path d="M9 14l3-8 3 8"/><path d="M15 14l6-6"/></svg>'};
 
 const P={on:ls.get('on',{}),age:ls.get('age',60),ended:ls.get('ended',true),sound:ls.get('sound',false),vib:ls.get('vib',true),
- pred:ls.get('pred',false),est:ls.get('est',true),d3:ls.get('d3',false),comets:ls.get('comets',true),voice:ls.get('voice',false),hidden:ls.get('hidden',{}),pins:ls.get('pins',{}),hromF:ls.get('hromF',[]),chF:ls.get('chF',[]),fsets:ls.get('fsets',[]),views:ls.get('views',[]),sort:ls.get('sort','new'),group:ls.get('group',false),hc:ls.get('hc',false),bigui:ls.get('bigui',false),eco:ls.get('eco',false),elder:ls.get('elder',false),labSize:ls.get('labSize','m'),shel:ls.get('shel',false),ukr:ls.get('ukr',false),grid:ls.get('grid',false),iso:ls.get('iso',false),nearOnly:ls.get('nearOnly',false),conf2:ls.get('conf2',false),radF:ls.get('radF',0),preset:ls.get('preset',null),hpulse:ls.get('hpulse',true),heat:ls.get('heat',false),corr:ls.get('corr',false),radar:ls.get('radar',false),tv:false,heatH:ls.get('heatH',24),labels:ls.get('labels',true),style:ls.get('style',null)||'auto',unc:ls.get('unc',true),places:ls.get('places',[]),pushAll:ls.get('pushAll',false),pushPred:ls.get('pushPred',true),quietOn:ls.get('quietOn',false),qFrom:ls.get('qFrom',23),qTo:ls.get('qTo',7),night:ls.get('night','off'),front:ls.get('front',true),alarm:ls.get('alarm',false),tab:'now'};
-const save=()=>{for(const k of ['on','age','ended','sound','vib','pred','labels','style','unc','places','pushAll','pushPred','front','est','d3','comets','voice','hpulse','heat','corr','radar','hidden','pins','hromF','chF','fsets','views','sort','group','hc','bigui','eco','elder','labSize','shel','ukr','grid','iso','nearOnly','conf2','radF','preset','quietOn','qFrom','qTo','night','alarm'])ls.set(k,P[k])};
+ pred:ls.get('pred',false),est:ls.get('est',true),d3:ls.get('d3',false),comets:ls.get('comets',true),voice:ls.get('voice',false),hidden:ls.get('hidden',{}),pins:ls.get('pins',{}),hromF:ls.get('hromF',[]),pushH:ls.get('pushH',[]),chF:ls.get('chF',[]),fsets:ls.get('fsets',[]),views:ls.get('views',[]),sort:ls.get('sort','new'),group:ls.get('group',false),hc:ls.get('hc',false),bigui:ls.get('bigui',false),eco:ls.get('eco',false),elder:ls.get('elder',false),labSize:ls.get('labSize','m'),shel:ls.get('shel',false),ukr:ls.get('ukr',false),grid:ls.get('grid',false),iso:ls.get('iso',false),nearOnly:ls.get('nearOnly',false),conf2:ls.get('conf2',false),radF:ls.get('radF',0),preset:ls.get('preset',null),hpulse:ls.get('hpulse',true),heat:ls.get('heat',false),corr:ls.get('corr',false),radar:ls.get('radar',false),tv:false,heatH:ls.get('heatH',24),labels:ls.get('labels',true),style:ls.get('style',null)||'auto',unc:ls.get('unc',true),places:ls.get('places',[]),pushAll:ls.get('pushAll',false),pushPred:ls.get('pushPred',true),quietOn:ls.get('quietOn',false),qFrom:ls.get('qFrom',23),qTo:ls.get('qTo',7),night:ls.get('night','off'),front:ls.get('front',true),alarm:ls.get('alarm',false),tab:'now'};
+const save=()=>{for(const k of ['on','age','ended','sound','vib','pred','labels','style','unc','places','pushAll','pushPred','front','est','d3','comets','voice','hpulse','heat','corr','radar','hidden','pins','hromF','pushH','chF','fsets','views','sort','group','hc','bigui','eco','elder','labSize','shel','ukr','grid','iso','nearOnly','conf2','radF','preset','quietOn','qFrom','qTo','night','alarm'])ls.set(k,P[k])};
 let REPLAY=false,RT=0;
 let data=[],cfg={},AREAS={},PLACES=[],me=null,meMk=null,watch=null,ac=null,lastOk=0,seen=null,listSeen=null,sel=null,view='list';
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1952,7 +1952,7 @@ function fit(e){if(!e.pts.length)return;const pr=P.pred?predict(e):null,of=e._of
 
 // ===================== Налаштування =====================
 function bindSw(root){root.querySelectorAll('.sw').forEach(b=>b.onclick=()=>{const k=b.dataset.k;P[k]=!P[k];b.classList.toggle('on',P[k]);save();
-  if(k==='sound'){if(P.sound){unlockAudio();beep(1)}sndLockUI()}if(k==='pred')predUI();if(k==='pushAll'||k==='pushPred'||k==='quietOn')pushSync();if(k==='quietOn'&&view==='set')drawSettings();if(k==='front')drawFront();if(k==='alarm')alrOn();if(k==='d3')set3d();if(k==='voice'&&P.voice)say('Озвучку увімкнено');
+  if(k==='sound'){if(P.sound){unlockAudio();beep(1)}sndLockUI()}if(k==='pred')predUI();if(k==='pushAll'||k==='pushPred'||k==='quietOn')pushSync();if((k==='quietOn'||k==='pushAll')&&view==='set')drawSettings();if(k==='front')drawFront();if(k==='alarm')alrOn();if(k==='d3')set3d();if(k==='voice'&&P.voice)say('Озвучку увімкнено');
   if(k==='heat'||k==='corr'){deckStatic();if(view==='set')drawSettings();else drawLayers()}if(k==='tv')tvApply();if(['hc','bigui','eco','elder'].includes(k))uiClasses();if(k==='eco')crispSync();if(k==='grid')drawGrid();if(k==='iso')drawIso();if(k==='shel'){shelCacheK='';shelLayer()}if(k==='ukr')ukrOn();P.preset=null;save();drawAll(true);tabUI()})}
 // ===================== Шари і фільтри (вкладка «Шари») =====================
 const PRESETS={min:{n:'Мінімум',v:{pred:false,heat:false,corr:false,comets:true,hpulse:true,unc:false,labels:true,est:true}},
@@ -2031,6 +2031,7 @@ function drawSettings(){
   <div class="pst" id="pushSt">Перевіряю…</div>
   <button class="addb" id="pushOn">🔔 Увімкнути сповіщення</button>
   ${tg('pushAll','Про всі нові загрози в районі','інакше — лише біля моїх місць','#ff3d5a',ic('<path d="M12 4a7 7 0 0 1 7 7v5l2 3H3l2-3v-5a7 7 0 0 1 7-7z"/>'))}
+  ${pushHBox()}
   ${tg('pushPred','Коли рухається в бік моїх місць','за прогнозом руху','#7d5cff',ic('<path d="M3 20l6-6"/><path d="M9 14l3-8 3 8"/><path d="M15 14l6-6"/>'),'pv')}
   ${tg('quietOn','Тихі години','вночі — лише «дуже близько» до моїх місць','#8a7dff',ic('<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/>'))}
   ${P.quietOn?`<div class="qh2">з <select id="qF">${hrsOpt(P.qFrom)}</select> до <select id="qT">${hrsOpt(P.qTo)}</select></div>`:''}
@@ -2052,6 +2053,7 @@ function drawSettings(){
  bindSw($('#set'));
  $('#addMe').onclick=()=>{if(me)addPlace(me.lat,me.lon,'Дім');else{tip('Спершу натисніть кнопку «Моє місце» вгорі або виберіть місце на карті');}};
  $('#pickMe').onclick=pickPlace;
+ $('#set').querySelectorAll('[data-ph]').forEach(b=>b.onclick=()=>{const k=b.dataset.ph,i=P.pushH.indexOf(k);if(i>=0)P.pushH.splice(i,1);else P.pushH.push(k);MUTH.clear();save();pushSync();drawSettings()});
  $('#set').querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{P.places.splice(+b.dataset.del,1);save();pushSync();drawPlaces();drawLevel();drawSettings()});
  $('#set').querySelectorAll('[data-pk]').forEach(sg=>sg.querySelectorAll('button').forEach(b=>b.onclick=()=>{P.places[+sg.dataset.pk].r=+b.dataset.r;save();pushSync();drawLevel();
   sg.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b))}));
@@ -2073,6 +2075,12 @@ const standalone=()=>navigator.standalone||matchMedia('(display-mode: standalone
 const pushOK=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
 const u8=s=>{const b=atob(s.replace(/-/g,'+').replace(/_/g,'/')+'==='.slice((s.length+3)%4));return Uint8Array.from(b,c=>c.charCodeAt(0))};
 const swReady=()=>Promise.race([navigator.serviceWorker.ready,new Promise((_,no)=>setTimeout(()=>no(new Error('фонова частина сторінки не запустилась (приватний режим?)')),10000))]);
+// Громади, про нові загрози в яких сповіщати: шторка телефона, напис угорі, звук. Порожньо — про всі. Окремо від фільтра карти (P.hromF)
+const pushHKeys=()=>P.pushH.filter(k=>!Object.keys(AREAS).length||AREAS[k]);
+const inPushH=e=>{const h=pushHKeys();if(!h.length||!e.pts||!e.pts.length)return true;const k=hromE(e);return !!k&&h.includes(k)};
+const hromShort=k=>{const cut=x=>(areaLabel[x]||x).replace(/ (МТГ|СТГ)$/,''),n=cut(k);return Object.keys(AREAS).filter(x=>cut(x)===n).length>1?(areaLabel[k]||k):n};   // дві «Покровські»: лишаємо МТГ і СТГ
+function pushHBox(){if(document.documentElement.classList.contains('app')||!Object.keys(AREAS).length)return '';const h=pushHKeys();
+ return `<div class="pst">Громади: ${h.length?'сповіщаємо про нові загрози лише у вибраних':'зараз сповіщаємо про нові загрози в усіх. Торкніться своєї, щоб лишити тільки її'}. Біля ваших місць попередимо завжди.${P.pushAll?'':' Поки «Про всі нові загрози» вимкнено, вибір діє лише на напис і звук, коли карта відкрита.'}</div><div class="fchips" id="pushH" style="padding:4px 12px 10px">${Object.keys(AREAS).map(k=>`<button data-ph="${esc(k)}" aria-pressed="${h.includes(k)}" class="${h.includes(k)?'on':''}">${esc(hromShort(k))}</button>`).join('')}</div>`}
 async function curSub(){try{const r=await swReady();return await r.pushManager.getSubscription()}catch{return null}}
 async function pushUI(){const st=$('#pushSt'),on=$('#pushOn'),te=$('#pushTest');if(!st)return;
  if(window.ZagrozyApp&&document.documentElement.classList.contains('app')){st.className='pst ok';st.textContent='Сповіщення надсилає сам додаток — навіть коли він згорнутий. Радіус і гучний сигнал — у налаштуваннях додатка.';on.textContent='⚙ Налаштування додатка';on.onclick=()=>{try{ZagrozyApp.settings()}catch{}};if(te)te.style.display='none';return}
@@ -2083,7 +2091,7 @@ async function pushUI(){const st=$('#pushSt'),on=$('#pushOn'),te=$('#pushTest');
    if(k&&a){const b=new Uint8Array(a),c=u8(k);okKey=b.length===c.length&&b.every((x,i)=>x===c[i])}
    if(okKey){const kn=(await(await fetch('api/push/check',{method:'POST',body:JSON.stringify({sub:s.toJSON()}),signal:TO(8000)})).json()).known;if(kn===false)okKey=false}}catch{}
   if(!okKey){st.className='pst bad';st.textContent='Сповіщення не надходять: підписка застаріла. Натисніть, щоб увімкнути знову.';on.textContent='🔔 Увімкнути знову';te.style.display='none';on.onclick=async()=>{try{await s.unsubscribe()}catch{}pushEnable()};return}}
- if(s&&Notification.permission==='granted'){st.className='pst ok';st.textContent='✓ Сповіщення увімкнено'+(P.places.length?' · місць: '+P.places.length:'')+(P.pushAll?' · усі нові загрози':'');on.textContent='Вимкнути сповіщення';te.style.display='';
+ if(s&&Notification.permission==='granted'){st.className='pst ok';st.textContent='✓ Сповіщення увімкнено'+(P.places.length?' · місць: '+P.places.length:'')+(P.pushAll?(pushHKeys().length?' · нові загрози в громадах: '+pushHKeys().length:' · усі нові загрози'):'');on.textContent='Вимкнути сповіщення';te.style.display='';
   on.onclick=async()=>{try{await fetch('api/push/unsub',{method:'POST',body:JSON.stringify({sub:s.toJSON()})});await s.unsubscribe()}catch{}pushUI()}}
  else{st.className='pst';st.textContent=Notification.permission==='denied'?'Сповіщення заборонені в налаштуваннях телефона (Налаштування → Сповіщення → Загрози).':(P.places.length||P.pushAll?'':'Додайте свої місця вище або увімкніть «Про всі нові загрози». ')+'Сповіщення прийдуть, навіть коли карта закрита.';
   on.textContent='🔔 Увімкнути сповіщення';te.style.display='none';on.onclick=pushEnable}
@@ -2106,7 +2114,7 @@ async function pushCard(){const c=$('#pushCard');if(!c)return;let h='';
  c.innerHTML=h?`<div class="pcard">${h}<button class="pcX" aria-label="Сховати">✕</button></div>`:'';
  const on=c.querySelector('.pcOn');if(on)on.onclick=pushEnable;const x=c.querySelector('.pcX');if(x)x.onclick=()=>{ls.set('pcHide',true);c.innerHTML=''}}
 async function pushSync(s){try{s=s||await curSub();if(!s)return;
- await fetch('api/push/sub',{signal:TO(15000),method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({sub:s.toJSON(),prefs:{all:P.pushAll,pred:P.pushPred,places:P.places,types:P.on,quiet:{on:!!P.quietOn,from:P.qFrom,to:P.qTo}}})})}catch{}}
+ await fetch('api/push/sub',{signal:TO(15000),method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({sub:s.toJSON(),prefs:{all:P.pushAll,pred:P.pushPred,places:P.places,hrom:P.pushH,types:P.on,quiet:{on:!!P.quietOn,from:P.qFrom,to:P.qTo}}})})}catch{}}
 
 // ===================== Фільтри =====================
 function chips(){
@@ -2161,14 +2169,17 @@ function unlockAudio(){try{ac=ac||new(window.AudioContext||window.webkitAudioCon
 ['pointerdown','touchend','click','keydown'].forEach(t=>addEventListener(t,function u(){unlockAudio();if(sndOK())['pointerdown','touchend','click','keydown'].forEach(x=>removeEventListener(x,u,true))},true));
 setTimeout(sndLockUI,1500);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ac&&ac.state!=='running')try{ac.resume()}catch{}if(!document.hidden)setTimeout(sndLockUI,500)});
+const MUTH=new Set();   // цілі, про які мовчали, бо вони не у вибраних громадах: залетить у вибрану — сповістимо
 function alerts(src,live){src=src||data;
  const cur=new Map(src.filter(e=>e.status!=='ended').map(e=>{const l=e.pts[e.pts.length-1];return[e.id,l?l.t+'|'+l.label:'']}));   // останнє місце, а не кількість точок: точка-громада поступається місцю, і точок стільки ж
  let al=null;   // за раз — одне сповіщення, і найперше те, що біля людини чи її місць (раніше далека нова ціль могла його заступити)
  if(seen)for(const e of src){if(e.status==='ended'||P.on[e.type]===false)continue;
-  const prevN=seen.get(e.id),last=e.pts[e.pts.length-1],isNew=prevN==null,moved=prevN!=null&&!!last&&cur.get(e.id)!==prevN&&last.t>=(parseInt(prevN)||0);
+  const prevN=seen.get(e.id),last=e.pts[e.pts.length-1],isNew=prevN==null||MUTH.has(e.id)&&inPushH(e),moved=prevN!=null&&!!last&&cur.get(e.id)!==prevN&&last.t>=(parseInt(prevN)||0);
   const close=!!last&&((me&&(km(me,last)<=3||km(me,nearOf(last))<=3))||P.places.some(pl=>km(pl,last)<=(pl.r||3)||km(pl,nearOf(last))<=(pl.r||3)));
+  if(!close&&!inPushH(e)&&!dangerOf(e))continue;   // не вибрана громада; те, що поруч або летить до людини, показуємо завжди
   if((isNew||(moved&&close))&&(!al||close&&!al.close))al={e,isNew,close}}
  if(al){const{e,isNew,close}=al;try{askHide()}catch{}if(close)closeFb();toast(e,(isNew?'Нова загроза':'Рух')+(live?' · наживо':''));if(P.sound)beep(close?3:1);if(P.vib)try{navigator.vibrate&&navigator.vibrate(close?[300,120,300,120,300]:[220,110,220])}catch{}}
+ MUTH.clear();if(pushHKeys().length)for(const e of src)if(e.status!=='ended'&&!inPushH(e)&&!dangerOf(e))MUTH.add(e.id);
  seen=cur;
 }
 
