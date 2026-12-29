@@ -69,7 +69,8 @@
    if(b&&!quiet)call('fit',JSON.stringify({b,p:q,d:dur(o,800),mz:o&&o.maxZoom||null}));return m};
   m.on('styledata',()=>{if(!stT)stT=setTimeout(sendStyle,350)})}
  window.APPhook=hook;
- window.APPcam=(lng,lat,z,b,p)=>{if(!M)return;quiet=true;try{M.jumpTo({center:[lng,lat],zoom:z,bearing:b,pitch:p})}catch(e){}quiet=false};
+ // рідна карта, запустившись пізніше за сторінку, стає на своє початкове місце, а прохання сторінки губить — тоді просимо ще раз (APPstart)
+ window.APPcam=(lng,lat,z,b,p)=>{if(!M)return;const again=window.APPstart;window.APPstart=null;if(again&&Math.abs(lng-34.396)<1e-4&&Math.abs(lat-47.567)<1e-4&&Math.abs(z-11)<.01){again();return}quiet=true;try{M.jumpTo({center:[lng,lat],zoom:z,bearing:b,pitch:p})}catch(e){}quiet=false};
  window.APPdata=(id,d)=>{DQ[id]=d;if(DT[id])return;DT[id]=setTimeout(()=>{DT[id]=0;const x=DQ[id];delete DQ[id];call('data',id,typeof x==='string'?x:JSON.stringify(x))},120)};
  window.APPheads=v=>{const f=[];
   window.__appV=v;const now=Date.now();
@@ -2186,7 +2187,8 @@ function alerts(src,live){src=src||data;
 // ===================== Дані наживо =====================
 let stale=false;
 function drawAll(force){drawMap(force);drawList();drawLevel()}
-let wantOpen=new URLSearchParams(location.search).get('e');
+const UPD=(()=>{try{return !!sessionStorage.getItem('tm_updated')}catch{return false}})();   // сторінка перезавантажилась сама заради нової версії: лишаємось там, де людина була
+let wantOpen=UPD?null:new URLSearchParams(location.search).get('e');
 navigator.serviceWorker&&navigator.serviceWorker.addEventListener('message',m=>{const u=m.data&&m.data.open;if(u){wantOpen=new URL(u,location.href).searchParams.get('e');const w=wantOpen&&byAny(wantOpen);if(w){openDetail(w.id);wantOpen=null}}});
 function nice(l){l=String(l||'');let m=l.match(/^(.*?) — над водосховищем навпроти: (.+)$/);if(m)return 'над водою навпроти: '+m[2];
  m=l.match(/^(.*?) — від ЛБЗ навпроти: (.+)$/);if(m)return 'від ЛБЗ навпроти: '+m[2];
@@ -2913,9 +2915,7 @@ function elderUI(){const el=$('#elder');if(!el)return;el.className=P.elder?'show
  const s=$('#eSh');if(s)s.onclick=()=>openShelter();$('#eMap').onclick=()=>{P.elder=false;save();elderUI()}}
 function uiClasses(){document.body.classList.toggle('hc',!!P.hc);document.body.classList.toggle('bigui',!!P.bigui);document.body.classList.toggle('eco',!!P.eco);document.body.classList.toggle('lab-'+(P.labSize||'m'),true);
  ['s','m','l'].forEach(k=>{if(k!==(P.labSize||'m'))document.body.classList.remove('lab-'+k)});if(P.eco&&P.comets){P.comets=false}elderUI()}
-// --- посилання на громаду (?h=ключ) ---
-function openHromLink(){const k=new URLSearchParams(location.search).get('h');if(!k)return;const go_=()=>{const ls_=AREAS[k];if(!ls_){setTimeout(go_,1500);return}
- map.flyToBounds(L.latLngBounds(ls_.flat()),{paddingTopLeft:[30,150],paddingBottomRight:[30,260],duration:1})};go_()}
+// --- посилання на громаду (?h=ключ): відкриває startView ---
 async function copyHromLink(k){const url=location.origin+'/?h='+encodeURIComponent(k);try{if(navigator.share){await navigator.share({title:areaLabel[k]||'Громада',url});return}}catch{return}try{await navigator.clipboard.writeText(url);msgT('Посилання на громаду скопійовано')}catch{msgT(url)}}
 // --- підсумок: порівняння, громади, небезпечні години для вас ---
 function sumExtra(){const now=Date.now(),t0=kMid(now),y0=kMid(t0-3600e3),span=now-t0;   /* сьогодні/вчора — за Києвом */
@@ -2930,10 +2930,30 @@ function sumExtra(){const now=Date.now(),t0=kMid(now),y0=kMid(t0-3600e3),span=no
 
 $('#fitBtn').onclick=fitActive;
 setInterval(()=>{try{elderUI();shelLayer()}catch{}},5000);
-setTimeout(()=>{try{uiClasses();openHromLink();drawIso();drawGrid();whatsNew()}catch(e){console.warn(e)}},2500);
+setTimeout(()=>{try{uiClasses();drawIso();drawGrid();whatsNew()}catch(e){console.warn(e)}},2500);
+// ===================== Де відкрити карту =====================
+// Порядок: посилання на громаду (?h=) → вибрана громада (фільтр карти, а без нього — громади для сповіщень; кілька — усі разом) → місце, на якому карту закрили → центр із налаштувань.
+// Ціль із посилання чи сповіщення (?e=) підлітає сама, щойно прийдуть дані.
+// Місце пишемо під час руху карти, а не на закритті: телефон закриває вкладку без попередження.
+let camMute=false,camAt=0,startSig='',touched=false,appRe=false;
+const CAM0=(c=>Array.isArray(c)&&c.length===3&&c.every(Number.isFinite)&&Math.abs(c[0])<85&&Math.abs(c[1])<=180&&c[2]>0&&c[2]<24?c:null)((()=>{try{if(UPD)return JSON.parse(sessionStorage.getItem('tm_cam'))||ls.get('cam',null)}catch{}return ls.get('cam',null)})());
+const HLINK=UPD&&CAM0?null:new URLSearchParams(location.search).get('h');
+const boxOf=lines=>{const p=lines.flat(),a=p.map(q=>q[0]),b=p.map(q=>q[1]);return[Math.min(...a),Math.min(...b),Math.max(...a),Math.max(...b)]};
+function camSave(){if(camMute||P.tv)return;const c=map.getCenter(),v=[+c.lat.toFixed(5),+c.lng.toFixed(5),+map.getZoom().toFixed(2)];if(!v.every(Number.isFinite))return;
+ camAt=Date.now();ls.set('cam',v);try{sessionStorage.setItem('tm_cam',JSON.stringify(v))}catch{}}   // sessionStorage — для цієї ж вкладки: сусідня могла тим часом піти в інше місце
+map.on('move',()=>{if(Date.now()-camAt>400)camSave()});map.on('moveend',camSave);
+for(const t of ['pointerdown','wheel','keydown'])addEventListener(t,()=>{touched=true},{capture:true,passive:true,once:true});
+// Відступи — щоб громада стала посередині вільної частини екрана: між фільтрами й шторкою, на комп'ютері — праворуч від панелі
+function startPad(){const w=wideUI(),tp=$('#chips').getBoundingClientRect().bottom,r=w&&!wOff()?$('#sheet').getBoundingClientRect().right:0,tb=$('#tabbar').getBoundingClientRect(),bt=w?(tb.height&&tb.left>=r?tabH():0):sheetVisible(),g=innerHeight-tp-bt>260?20:6;
+ return{paddingTopLeft:[r+20,tp+g],paddingBottomRight:[20,bt+g]}}
+function startView(){const B=ls.get('hbox',null)||{},b=(HLINK?[HLINK]:UPD&&CAM0?[]:P.hromF.length?P.hromF:P.pushH).map(k=>B[k]).filter(Array.isArray),s=b.length?JSON.stringify(b):'';
+ if(s){if(s===startSig)return;startSig=s;map.flyToBounds(L.latLngBounds(b.flatMap(x=>[[x[0],x[1]],[x[2],x[3]]])),{...startPad(),maxZoom:15,duration:0})}
+ else if(CAM0&&!startSig){startSig='cam';map.setView([CAM0[0],CAM0[1]],CAM0[2])}
+ else return;
+ if(window.APPcam&&!appRe)window.APPstart=()=>{appRe=true;startSig='';startView()}}   // просимо вдруге лише раз
 // ===================== Старт =====================
 fetch('api/config').then(r=>r.json()).then(c=>{cfg=c;hasV=!!c.visicom;setTiles();if(c.title){$('#ttl').textContent=c.title;$('#spT').textContent=c.title;document.title=c.title+' · карта загроз'}
- if(c.tiles){customTiles=c.tiles;setTiles()}if(c.center)map.setView(c.center,c.zoom||12,{animate:false})}).catch(()=>{});
+ if(c.tiles){customTiles=c.tiles;setTiles()}if(c.center&&!startSig&&!touched&&!sel){camMute=true;map.setView(c.center,c.zoom||12,{animate:false});camMute=false}}).catch(()=>{});
 const areaLabel={};
 function loadAreas(){fetch('api/areas').then(r=>r.json()).then(a=>{
  if(!a.length){setTimeout(loadAreas,60000);return}   // межі ще вантажаться на сервері — спробуємо пізніше
@@ -2941,10 +2961,11 @@ function loadAreas(){fetch('api/areas').then(r=>r.json()).then(a=>{
  for(const x of a){AREAS[x.key]=x.lines;areaLabel[x.key]=x.label;
   x.lines.forEach(ln=>L.polyline(ln,{color:'#ffffff',weight:1.2,opacity:.2,dashArray:'4 7',interactive:false}).addTo(borders));
   if(x.centre)LBL[x.key]=L.marker(x.centre,{icon:L.divIcon({className:'',html:'',iconSize:[0,0]}),interactive:false}).bindTooltip(esc(x.label.replace(/ (МТГ|СТГ)$/,'')),{permanent:true,direction:'center',className:'hl'}).addTo(borders)}
+ ls.set('hbox',Object.fromEntries(a.map(x=>[x.key,boxOf(x.lines)])));if(!sel&&(!touched||HLINK))startView();
  drawMap(true)}).catch(()=>setTimeout(loadAreas,60000))}
 function loadPlaces(){fetch('api/places').then(r=>r.json()).then(a=>{PLACES=a;drawAll(true)}).catch(()=>{})}
 loadAreas();loadPlaces();setInterval(loadPlaces,30*60000);
-chips();setSheet(lowS,false);drawPlaces();setTimeout(pushSync,4000);
+chips();setSheet(lowS,false);startView();drawPlaces();setTimeout(pushSync,4000);
 connect();status();setInterval(()=>{if(!document.hidden||Date.now()-(status.at||0)>290000)status()},15000);setTimeout(pushCard,1500);document.addEventListener('visibilitychange',()=>{if(!document.hidden)pushCard()});setTimeout(()=>{if(!lastOk){hideSplash();banner('Сервер прокидається (до хвилини)…',true)}},6000);setInterval(()=>{drawAll();if(view==='det'&&sel)openDetail(sel,true)},30000);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
 </script><script src="merezhi.js" defer></script><script src="vidguk.js" defer></script><script src="peremyrya.js" defer></script><script src="pravky.js" defer></script><script>['#views','#sheet'].forEach(q=>{const el=document.querySelector(q);if(el)el.addEventListener('scroll',()=>{if(el.scrollLeft)el.scrollLeft=0},{passive:true})})</script>
