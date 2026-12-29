@@ -126,7 +126,8 @@ async function overpassJSON(ep, q) {
 // а Overpass часто перевантажений — тож після перезапуску база береться з Telegram за кілька секунд).
 const zlib = require('zlib'), POT = require('./potik');
 const tgReady = () => { try { return !!TG.ok; } catch { return false; } };   // TG оголошено нижче — до ініціалізації звертання до нього кидає помилку
-const waitTG = ms => new Promise(r => { const t0 = Date.now(); const k = () => tgReady() || Date.now() - t0 > ms ? r() : setTimeout(k, 500); k(); });
+let startAt = 0;   // коли сервер почав приймати відвідувачів: до того за нього ще працює попередній, і Telegram теж за ним
+const waitTG = ms => new Promise(r => { const t0 = Date.now(); const k = () => tgReady() || startAt && Date.now() - Math.max(t0, startAt) > ms ? r() : setTimeout(k, 500); k(); });
 // Кеш у «Збережених» Telegram. Важливо розрізняти «файлу там немає» і «Telegram ще не підключився»:
 // раніше обидва випадки давали null — і сервер після повільного старту генерував НОВИЙ ключ сповіщень та перезаписував
 // ним старий (усі підписки мовчки переставали працювати), а журнали/номери перезаписувались порожніми.
@@ -1416,9 +1417,12 @@ function handTake(list) {
   const h = {}; let n = 0; for (const x of Array.isArray(list) ? list : []) { if (!x || !/^\w+\/\d+$/.test(x.post) || !(x.t > 0) || typeof x.text !== 'string') continue; const { post, time, ...v } = x; h[post] = v; n++; }
   if (n) { histMerge(h); handOk = hDirty = true; histPosts(); } return n;
 }
+// Беремо дописи від київської півночі (і 3 год до неї): їх досить, щоб цілі й номери були ті самі, а старий сервер не завмирає, збираючи всі 72 год.
+// Решта за хвилину приходить зі збереженого
+const handHours = (now = Date.now()) => { let h = 1; while (h < 25 && kyivDay(now - h * 3600e3) === kyivDay(now)) h++; return h + 3; };
 async function handover(base, get = fetch, ms = 8000) {
   if (!base) return 0; const t0 = Date.now();
-  try { const r = await get(base + '/api/history?h=72', { signal: AbortSignal.timeout(ms) }); if (!r.ok) throw new Error('HTTP ' + r.status); const n = handTake(await r.json()); log('від попереднього сервера: дописів ' + n + ' за ' + (Date.now() - t0) + ' мс'); return n; }
+  try { const r = await get(base + '/api/history?h=' + handHours(), { signal: AbortSignal.timeout(ms) }); if (!r.ok) throw new Error('HTTP ' + r.status); const n = handTake(await r.json()); log('від попереднього сервера: дописів ' + n + ' за ' + (Date.now() - t0) + ' мс'); return n; }
   catch (e) { log('попередній сервер не відповів — журнал візьму зі збереженого:', e.message); return 0; }
 }
 const histNote = (post, p) => {
@@ -1600,12 +1604,12 @@ function logStitch() {
 function logDedupe() {
   logStitch();
   const es = Object.values(EVLOG).filter(e => e && e.pts && e.pts.length).sort((a, b) => (a.t0 || a.pts[0].t) - (b.t0 || b.pts[0].t));
-  const owner = new Map(); let merged = 0;
+  const owner = new Map(), th = chainsNow(), of = new Map(), chain = k => { let c = of.get(k); if (c === undefined) of.set(k, c = ownerOf(k, th)); return c; }; let merged = 0;
   for (const e of es) {
     const keys = e.pts.map(p => e.type + '|' + p.label + '|' + Math.round(p.t / 60000));
     // зливаємо лише «копії»: більшість точок меншого запису є в більшому (кілька шахедів однієї групи мають спільну точку, але це різні цілі)
     // і лише з однієї нитки каналу: дві FPV, що вилетіли одночасно з того самого місця, — не копії
-    const cnt = new Map(), mine = ownerOf(e.id); for (const x of keys) { const o = owner.get(x); if (o && EVLOG[o] && o !== e.id && !(mine && ownerOf(o) && ownerOf(o) !== mine)) cnt.set(o, (cnt.get(o) || 0) + 1); }
+    const cnt = new Map(), mine = chain(e.id); for (const x of keys) { const o = owner.get(x); if (o && EVLOG[o] && o !== e.id && !(mine && chain(o) && chain(o) !== mine)) cnt.set(o, (cnt.get(o) || 0) + 1); }
     const k = [...cnt.entries()].filter(([o, n]) => n >= Math.max(1, Math.ceil(0.6 * Math.min(keys.length, EVLOG[o].pts.length)))).sort((a, b) => b[1] - a[1]).map(x => x[0])[0];
     if (k) { const a = EVLOG[k]; const seen = new Set(a.pts.map(p => p.label + '|' + p.t));
       a.pts = a.pts.concat(e.pts.filter(p => !seen.has(p.label + '|' + p.t))).sort((x, y) => x.t - y.t).slice(-300);
@@ -1621,7 +1625,8 @@ function logDedupe() {
 let logTodo = false;
 function logFix(evs) {
   logTodo = !logReady(); if (logTodo) return 0;   // журнал дописів іще вантажиться: різні цілі від копій не відрізнити
-  logDedupe(); let n = 0; try { n = logHeal(evs); } catch (e) { log('журнал: ремонт', e.message); } return n;
+  logDedupe(); if (cacheWait(EVFILE)) return 0;   // журнал цілей не відновився: «загублених» не шукаємо, інакше зібрали б наново всі 300 і карта завмерла б на секунди
+  let n = 0; try { n = logHeal(evs); } catch (e) { log('журнал: ремонт', e.message); } return n;
 }
 const ptKey = p => String(p.label).split(' — ')[0] + '|' + Math.round(p.t / 60000);
 function chainPts(c) {   // усі місця, які нитка називала у своїх дописах
@@ -1704,7 +1709,7 @@ function chainOfEv(th, e) {
 }
 // Журнал цілей пишемо, коли відновлено те, що зберіг попередній сервер (або минуло 3 хв і чекати нема чого): до того не видно, які дописи — з однієї нитки
 const LOG_T0 = Date.now(), cacheWait = f => CACHE_STATE[f] !== 'ok' && (CACHE_STATE[f] === 'unknown' || !!(TG.session && TG.lib));
-const histKnown = (now = Date.now()) => handOk || !cacheWait(HFILE) || now - LOG_T0 > 3 * 60000, logReady = (now = Date.now()) => now - LOG_T0 > 3 * 60000 || histKnown(now) && !cacheWait(EVFILE);
+const histKnown = (now = Date.now()) => handOk || !cacheWait(HFILE) || now - LOG_T0 > 3 * 60000, logReady = (now = Date.now()) => now - LOG_T0 > 3 * 60000 || !cacheWait(HFILE) && !cacheWait(EVFILE);   // номерам досить сьогоднішніх дописів, журналу цілей — потрібні всі 72 год
 const logPt = p => ({ lat: +p.lat.toFixed(5), lon: +p.lon.toFixed(5), t: p.t, label: p.label, acc: p.acc, ...(p.aim ? { aim: p.aim } : {}), ...(typeof p.area === 'string' ? { area: p.area } : {}), ...(p.hr ? { hr: p.hr } : {}) });
 const MIXED = new Map();   // запис → відколи на карті дві нитки каналу злиті в одну ціль
 function numberEvents(evs) {
@@ -1869,7 +1874,7 @@ async function tgStart0() {
     log('Telegram API: підключено, канали:', CHANNELS.join(', '));
   } catch (e) { TG.ok = false; TG.err = e.message; log('Telegram API:', e.message); const w = e.seconds || +(String(e.message).match(/wait of (\d+)/i) || [])[1]; setTimeout(tgStart, Math.max(60, (w || 0) + 5) * 1000); }
 }
-setTimeout(tgStart, process.env.RENDER ? 20000 : 500);   // на Render старий процес ще кілька секунд живий — одна сесія з двох місць може бути скасована
+const tgSoon = () => setTimeout(tgStart, process.env.RENDER ? 20000 : 500);   // відлік — від першого відвідувача (listen): лише тоді Render зупиняє старий процес. На Render старий процес ще кілька секунд живий — одна сесія з двох місць може бути скасована
 function loginPage(msg, step, extra = '') {
   const f = {
     key: `<label>api_hash (з my.telegram.org — як пароль, щоб чужі не увійшли)</label><input name="key" type="password" required>
@@ -3708,7 +3713,7 @@ const SRV = http.createServer((req, res) => {
   try { if (!guard(req, res)) return; HANDLE(req, res); }
   catch (e) { log('HTTP', String(req.url).replace(/[\w-]{24,}/g, '…').slice(0, 80), e.message); try { if (!res.headersSent) res.writeHead(500); res.end(); } catch { } }
 }).on('error', e => { log('ПОМИЛКА сервера:', e.message, '— зупиняюсь'); process.exit(1); });
-const listen = () => SRV.listen(process.env.PORT || 3000, () => log('карта: http://localhost:' + (process.env.PORT || 3000)));
+const listen = () => { startAt = Date.now(); SRV.listen(process.env.PORT || 3000, () => log('карта: http://localhost:' + (process.env.PORT || 3000))); tgSoon(); };
 // остання лінія захисту: помилка в таймері чи обіцянці пишеться в журнал, а карта працює далі
 let flushing = false;
 process.on('SIGTERM', async () => {   // Render зупиняє/присипляє сервіс — спершу зберегти все знайдене й вивчене
