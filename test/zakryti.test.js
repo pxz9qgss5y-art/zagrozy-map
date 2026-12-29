@@ -7,7 +7,7 @@ const clock = { t: 0 };
 class D extends Date { constructor(...x) { if (x.length) super(...x); else super(clock.t); } static now() { return clock.t; } }
 const T0 = Date.UTC(2026, 11, 24, 10, 0), CHAT = '5550001112', TITLE = 'Таємна_назва_групи', PERSON = 'Прізвище_учасника', RAW = 'секретнеслово';
 const A = 'с. Капулівка', B = 'с. Покровське';
-const doc = (n, set = 'Набір_наліпок') => ({ document: { id: 'doc' + n, size: 900, mimeType: 'image/webp', thumbs: [], attributes: [{ className: 'DocumentAttributeSticker', alt: '✈️', stickerset: { title: set } }] } });
+const doc = (n, set = 'Набір_наліпок') => ({ document: { id: 'doc' + n, size: 900, mimeType: 'image/webp', thumbs: [], attributes: [{ className: 'DocumentAttributeSticker', alt: '🦩', stickerset: { title: set } }] } });
 const keyOf = n => require('crypto').createHash('sha1').update('ddoc' + n).digest('hex').slice(0, 12);
 class Rq { constructor(x) { Object.assign(this, x); } }
 class GetDialogs extends Rq { } class Empty { }
@@ -95,7 +95,7 @@ test('жодна відкрита адреса не виказує чату: н�
   const src = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8'), urls = [...new Set([...src.matchAll(/\bp === '(\/[^']*)'/g)].map(m => m[1]))].filter(u => !/^\/(?:login|gl|osm|old)$/.test(u)); assert.ok(urls.length > 25, 'адреси знайдено: ' + urls.length);
   for (const show of [true, false]) {
     const T = await make({ show }).start(); await T.pic(1); await T.go(1); const id = await T.say(`Над ${RAW} ${PERSON}`); await T.say('Крило ' + RAW, { re: id }); await T.say('Біля пошти'); await T.go(3); await T.pic(2); await T.say('Відбій'); await T.go(3); await T.ok('zakr.misce', { s: 'Пошта', lat: 47.545, lon: 34.23 }); T.refreshEvents(); assert.strictEqual((await T.ev()).length, show ? 2 : 0);
-    const bad = [TITLE, CHAT, '987654321987', '4242424242', PERSON, RAW, 'Прізвище', 'Набір_наліпок', 'data:image/webp', keyOf(1), 'doc1', 'zakr', 't.me/' + Z.CH, String(id)];
+    const bad = [TITLE, '🦩', CHAT, '987654321987', '4242424242', PERSON, RAW, 'Прізвище', 'Набір_наліпок', 'data:image/webp', keyOf(1), 'doc1', 'zakr', 't.me/' + Z.CH, String(id)];
     const all = urls.flatMap(u => [u, u + '?h=72', u + '?h=2&all=1&v=1&z=1&app=1&d=1&key=x']);
     for (const u of all) { let r; try { r = await T.get(u); } catch (e) { r = { body: String(e.message) }; } for (const w of bad) assert.ok(!r.body.includes(w), `${u}: видно «${w}»${show ? '' : ' у тихому режимі'}`); if (!show) assert.ok(!r.body.includes(Z.SRC), u + ': у тихому режимі джерела немає ніде'); }
     const v = JSON.stringify(T.PR.view()); for (const w of bad) assert.ok(!v.includes(w)); assert.ok(!Object.keys(T.HIST).some(k => k.startsWith(Z.CH + '/')), 'у журналі дописів чату немає');
@@ -105,7 +105,7 @@ test('жодна відкрита адреса не виказує чату: н�
 // ---- разове налаштування: карта сама вибирає чат і підписує наліпки ----
 const cr = require('crypto'), HM = t => new Date(t).toLocaleTimeString('uk-UA', { timeZone: 'Europe/Kyiv', hour: '2-digit', minute: '2-digit' });
 const seal = (w, L) => { const s = cr.randomBytes(16), i = cr.randomBytes(12), c = cr.createCipheriv('aes-256-gcm', cr.scryptSync(w, s, 32, { N: 32768, r: 8, p: 1, maxmem: 67108864 }), i), d = Buffer.concat([c.update(JSON.stringify(L)), c.final()]); return { v: 1, s: s.toString('hex'), i: i.toString('hex'), d: d.toString('hex'), t: c.getAuthTag().toString('hex') }; };
-const T1 = Date.UTC(2026, 11, 24, 15, 0), at = (h, m, d = 24) => Date.UTC(2026, 11, d, h - 2, m), LAB = [['fpv', A], ['end', ''], ['fpv', B]];
+const T1 = Date.UTC(2026, 11, 24, 15, 0), at = (h, m, d = 24) => Date.UTC(2026, 11, d, h - 2, m), LAB = [['fpv', A], ['end', ''], ['fpv', B], ['drone', '', '06:06']];
 function auto({ key = '07:07|08:08|09:09', chats, msgs, cfg = {}, can = true, rec = null }) {
   const X = { cfg: { ...cfg }, sent: [], asked: [], can, puts: 0 }, base = load(undefined, { exports: ['MIS', 'makeRe', 'km', 'norm', 'typeOf', 'countOf'] });
   const G = chats.map((c, i) => ({ className: 'Channel', id: '90' + i, title: TITLE + i, megagroup: true, date: c / 1000 })), P = msgs.map(([t, x], i) => ({ id: 500 + i, date: Math.floor(t / 1000), message: typeof x === 'string' ? x : '', media: typeof x === 'number' ? doc(x) : undefined, peerId: { channelId: '900' } }));
@@ -118,8 +118,12 @@ const DAY1 = 86400e3, GOOD = [[at(7, 7), 1], [at(7, 9), 'Біля ферми'], 
 test('карта сама вибирає чат, куди акаунт прийшов останнім, і підписує наліпки; люди нічого не бачать', async () => {
   const X = await auto({ chats: [T1 - DAY1, T1 - 90 * DAY1], msgs: GOOD }).run(); assert.strictEqual(X.cfg.chat.id, 'c900'); assert.deepStrictEqual(X.cfg['n.' + keyOf(1)], { k: 'fpv', p: A }); assert.deepStrictEqual(X.cfg['n.' + keyOf(2)], { k: 'end' }); assert.deepStrictEqual(X.cfg['n.' + keyOf(3)], { k: 'fpv', p: B });
   assert.ok(!X.cfg['n.' + keyOf(7)], 'про четверту наліпку нічого не сказано'); assert.ok(!X.cfg.show && !X.emit, 'показ вмикає лише власник'); assert.deepStrictEqual([...new Set(X.asked)], ['900'], 'інших чатів карта не читала'); const { on, lab, auto: a } = X.z.mini(); assert.deepStrictEqual([on, lab, a], [true, 3, 1]);
-  const m = X.sent.filter(x => !x.startsWith('журнал')); assert.strictEqual(m.length, 1); assert.match(m[0], /сама вибрала.*Наліпки підписано: 3.*тихий режим/s); assert.ok(!X.sent.join().includes(TITLE));
+  const m = X.sent.filter(x => !x.startsWith('журнал')); assert.strictEqual(m.length, 1); assert.match(m[0], /сама вибрала.*Наліпки підписано: 3.*тихий режим/s); assert.match(m[0], /Наліпки і їхні смайли:\n.*🦩 FPV, Капулівка/s); assert.match(m[0], /🦩 відбій/); assert.match(m[0], /🦩 без підпису/); assert.ok(!X.sent.filter(x => x.startsWith('журнал')).join().includes('🦩'), 'у журналі смайлів немає'); assert.ok(!X.sent.join().includes(TITLE));
   X.z.drop(); await new Promise(ok => setTimeout(ok, 5)); await X.run(); assert.ok(!X.cfg.chat, 'власник прибрав чат — карта його знову не вибирає');
+});
+test('четверту наліпку підписує, якщо її допис ще є і він один такий', async () => {
+  let X = await auto({ chats: [T1 - DAY1], msgs: [...GOOD, [at(6, 6, 23), 5]] }).run(); assert.deepStrictEqual(X.cfg['n.' + keyOf(5)], { k: 'drone' }); assert.strictEqual(X.z.mini().lab, 4);
+  X = await auto({ chats: [T1 - DAY1], msgs: [...GOOD, [at(6, 6, 23), 5], [at(6, 6), 6]] }).run(); assert.strictEqual(X.z.mini().lab, 3, 'дві різні наліпки о тій самій хвилині: не вгадуємо');
 });
 test('наліпки з різних днів теж збираються, а підписане власником лишається', async () => {
   const X = await auto({ chats: [T1 - DAY1], msgs: [[at(9, 9, 23), 3], [at(7, 7), 1], [at(8, 8), 2]], cfg: { chat: { id: 'c900', kind: 'група', at: 1 }, ['n.' + keyOf(2)]: { k: 'no' } } }).run(); assert.deepStrictEqual(X.cfg['n.' + keyOf(2)], { k: 'no' }); assert.deepStrictEqual(X.cfg['n.' + keyOf(3)], { k: 'fpv', p: B }); assert.strictEqual(X.z.mini().lab, 3);

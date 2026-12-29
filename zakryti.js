@@ -135,11 +135,12 @@ function unknown(st, norm) {
   const U = {}; for (const [, t, k, w, v] of st.R) if (k === 'u') { const n = norm(w), q = rootOf(n) || n, u = U[q] || (U[q] = { c: 0, f: {}, v: {}, last: 0, n }); u.c++; u.f[w] = (u.f[w] || 0) + 1; if (v) u.v[v] = (u.v[v] || 0) + 1; u.last = Math.max(u.last, t); }
   return Object.values(U).map(u => { const f = top(u.f).map(x => x[0]), nm = NOM.find(x => x[0].test(u.n) && !u.n.includes(' ')), n = nm ? nm[1] : f.find(x => /(?:ка|ське|цьке|ово|ове|ево|еве)$/i.test(x)) || f[0]; return { n, c: u.c, v: top(u.v).map(x => x[0])[0] || '', forms: f.filter(x => x !== n).slice(0, 3), last: u.last }; }).sort((a, b) => b.c - a.c || (a.n < b.n ? -1 : 1));
 }
-function report(st, now, nal, norm) {
+function report(st, now, nal, norm, L = []) {
   const th = sum(st, 't'), nop = st.R.filter(r => r[2] === 'n').length, n = Object.values(th).reduce((a, b) => a + b, 0), U = unknown(st, norm), K = top(sum(st, 'p')), out = [`Карта, тихе читання чату: ${dayS(st.from)}–${dayS(now)}`, `Загроз розпізнано: ${n}${n ? ' (' + top(th).map(([k, c]) => (TYN[k] || k) + ' ' + c).join(', ') + ')' : ''}. На карті їх немає.`];
   if (nop) out.push(`Без жодного відомого місця: ${nop}.`);
   if (U.length) out.push('', 'Карта не знає цих назв (додайте в таблицю місць, якщо це місця):', ...U.slice(0, 40).map(u => `• ${u.n}: ${u.c}${u.v ? ', ' + u.v : ''}${u.forms.length ? ` (пишуть ще: ${u.forms.join(', ')})` : ''}`));
   if (K.length) out.push('', 'Уже є в таблиці:', ...K.slice(0, 40).map(([k, c]) => `• ${k}: ${c}`));
+  if (L.length) out.push('', 'Наліпки і їхні смайли:', ...L);
   if (nal) out.push('', `Наліпок без підпису: ${nal}. Підпишіть їх в адмін-панелі, інакше карта не знає, що вони означають.`);
   return out.join('\n').slice(0, 3900);
 }
@@ -155,7 +156,9 @@ async function unseal(L, q, hm, { most = 1500, rest = 3 } = {}) {
   for (const a of [...Object.values(D), q].map(a => a.map(x => ({ key: x.key, w: hm(x.t) })).sort((x, y) => x.w < y.w ? -1 : x.w > y.w ? 1 : 0))) for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) for (let k = j + 1; k < a.length; k++) {
     const T = [a[i], a[j], a[k]], w = T.map(x => x.w).join('|'), id = w + T.map(x => x.key).join(); if (new Set(T.map(x => x.key)).size < 3 || seen.has(id)) continue; seen.add(id); if (seen.size > most) return null;
     const t0 = Date.now(), key = await scrypt(w, salt);
-    try { const d = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(L.i, 'hex')); d.setAuthTag(Buffer.from(L.t, 'hex')); const r = JSON.parse(Buffer.concat([d.update(Buffer.from(L.d, 'hex')), d.final()])); return T.map((x, n) => [x.key, { k: r[n][0], ...(r[n][1] ? { p: r[n][1] } : {}) }]); } catch { }
+    try { const d = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(L.i, 'hex')); d.setAuthTag(Buffer.from(L.t, 'hex')); const r = JSON.parse(Buffer.concat([d.update(Buffer.from(L.d, 'hex')), d.final()])); const lab = z => ({ k: z[0], ...(z[1] ? { p: z[1] } : {}) }), out = T.map((x, n) => [x.key, lab(r[n])]);
+      for (const z of r.slice(3)) { const K = [...new Set(q.filter(x => hm(x.t) === z[2]).map(x => x.key))]; if (K.length === 1 && !out.some(o => o[0] === K[0])) out.push([K[0], lab(z)]); }   // решта наліпок — якщо їхні дописи ще є
+      return out; } catch { }
     if (rest) await new Promise(ok => setTimeout(ok, rest * (Date.now() - t0)));
   }
   return null;
@@ -195,6 +198,8 @@ function create(S) {
   const sha = x => crypto.createHash('sha1').update(x).digest('hex').slice(0, 12);
   function picOf(m) { const d = m.media && (m.media.document || m.media.photo); if (!d || String(m.message || '').trim()) return ''; if (m.media.document) { const a = d.attributes || [], mt = String(d.mimeType || ''); return a.some(x => /Sticker|CustomEmoji|Animated/.test(x.className || '')) || /^image\/|tgsticker/.test(mt) ? sha('d' + d.id) : ''; }
     const z = (d.sizes || []).find(x => x.className === 'PhotoStrippedSize' && x.bytes && x.bytes.length); return sha(z ? Buffer.from(z.bytes) : 'p' + d.id); }   // фото, надіслане вдруге, має новий номер, але той самий крихітний відбиток
+  // смайл, який автор закріпив за наліпкою: підказка власнику, а не ознака (в різних наліпок він буває той самий)
+  const altOf = m => { const a = (m.media && m.media.document && m.media.document.attributes || []).find(x => /Sticker|CustomEmoji/.test(x.className || '') && x.alt); return a ? String(a.alt).slice(0, 16) : ''; };
   const slim = m => { const key = picOf(m); return { id: m.id, t: (m.date || 0) * 1000, text: key ? '' : String(m.message || '').slice(0, 1200), key, re: m.replyTo && m.replyTo.replyToMsgId || 0 }; };
   // маленька картинка для панелі, щоб власник бачив, яку наліпку підписує
   async function image(m) { const x = st.pic[picOf(m)]; if (!x || x.img || x.no) return; try { const d = m.media.document || m.media.photo, T = (d.thumbs || d.sizes || []).filter(q => q.className === 'PhotoSize' && q.size < 60000).sort((a, b) => a.size - b.size), whole = m.media.document && +d.size < 60000 && d.mimeType === 'image/webp';
@@ -223,7 +228,7 @@ function create(S) {
   // назва, яку власник уже поставив на карту чи відкинув, з невідомих зникає й у давніших записах
   const settle = () => { const pr = P(), v0 = pr.home; st.R = st.R.filter(r => r[2] !== 'u' || !cfg()['x.' + rootOf(S.norm(r[3]))]).map(r => { if (r[2] !== 'u') return r; const h = v0.filter(v => !r[4] || bare(v.short) === r[4]).map(v => pr.find(r[3], v)[0]).find(Boolean); return h ? [r[0], r[1], 'p', h.r.label] : r; }); };
 
-  const take = m => { if (!m || !m.id || m.className === 'MessageService' || m.action || !m.date) return false; const x = slim(m); if (now() - x.t > KEEP || !x.text && !x.key) { return false; } const o = MS.get(m.id); if (o && o.text === x.text && o.key === x.key) return false; MS.set(m.id, x); if (x.key) { const q = st.pic[x.key] || (st.pic[x.key] = { t: 0 }); q.t = Math.max(q.t, x.t); } return true; };
+  const take = m => { if (!m || !m.id || m.className === 'MessageService' || m.action || !m.date) return false; const x = slim(m); if (now() - x.t > KEEP || !x.text && !x.key) { return false; } const o = MS.get(m.id); if (o && o.text === x.text && o.key === x.key) return false; MS.set(m.id, x); if (x.key) { const q = st.pic[x.key] || (st.pic[x.key] = { t: 0 }); q.t = Math.max(q.t, x.t); const e = altOf(m); if (e) q.e = e; } return true; };
   // звірка: останні дописи, виправлення й видалення. Викликає цикл читання каналів (раз на 15 с); помилка тут каналам не заважає
   async function sync() {
     if (S.seal && !st.auto) auto().catch(() => { }); const c = chat(), t = now(); if (!c) { if (EM.size || MS.size) clear(); return; } if (busy || t < next) return; busy = true;
@@ -254,14 +259,15 @@ function create(S) {
   function on(m) { const c = chat(); if (!c || !m || !m.peerId) return false; const p = m.peerId, id = p.channelId != null ? 'c' + p.channelId : p.chatId != null ? 'g' + p.chatId : ''; if (id !== c.id) return false; if (take(m)) recount(); return true; }
   const unl = () => Object.keys(st.pic).filter(k => !mean(k)).length;
   async function daily() { if (show() || !ready || !(st.fresh > st.sent)) return; const h = +new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Kyiv', hour: '2-digit', hourCycle: 'h23' }).format(now()); if (h < 20 || dayS(st.sent) === dayS(now())) return; await S.send(tell()); st.sent = now(); S.save(); }
-  const tell = () => report(st, now(), unl(), S.norm);
+  const nal = () => { const c = sum(st, 's'); return Object.entries(st.pic).sort((a, b) => !!mean(b[0]) - !!mean(a[0]) || b[1].t - a[1].t).slice(0, 12).map(([k, x]) => { const m = mean(k); return `• ${x.e || 'без смайла'} ${m ? MEAN[m.k] + (m.p ? ', ' + bare(m.p) : '') : 'без підпису'}${c[k] ? `: ${c[k]}` : ''}`; }); };
+  const tell = () => report(st, now(), unl(), S.norm, nal());
   function clear() { MS = new Map(); LAST = []; const del = [...EM.keys()]; EM = new Map(); first = true; at = 0; bad = ''; next = 0; if (del.length) S.emit({ set: [], del }); }
 
   return { sync, on, list, CH, SRC,
     // точка для складеного рядка: назва — це підпис рядка таблиці, тож пошук тут не потрібен і помилитися селом не можна
     at: label => { const r = rows().find(x => x.label === label); return r ? { lat: r.lat, lon: r.lon, label: r.label, acc: r.acc, hrom: undefined, tb: 1 } : null; },
     state() { const c = chat(), e = c && ents.get(c.id), cnt = sum(st, 's'); return { chat: c ? { n: e ? String(e.title || '').slice(0, 80) : '', kind: c.kind, at: c.at } : null, show: show(), at, bad, MEAN, vill: c ? P().villages().map(r => r.short).sort((a, b) => bare(a).localeCompare(bare(b), 'uk')) : [],
-      pics: Object.entries(st.pic).map(([k, x]) => ({ k, n: cnt[k] || 0, t: x.t, img: x.img || '', m: mean(k) })).sort((a, b) => !!a.m - !!b.m || b.n - a.n), own: Object.entries(cfg()).filter(([k, v]) => k.startsWith('m.') && v).map(([k, v]) => ({ k, l: v.l })), last: LAST.slice(-12).reverse(), pl: top(sum(st, 'p')).map(([n, c1]) => ({ n, c: c1 })), un: unknown(st, S.norm), th: sum(st, 't'), from: st.from }; },
+      pics: Object.entries(st.pic).map(([k, x]) => ({ k, n: cnt[k] || 0, t: x.t, e: x.e || '', img: x.img || '', m: mean(k) })).sort((a, b) => !!a.m - !!b.m || b.n - a.n), own: Object.entries(cfg()).filter(([k, v]) => k.startsWith('m.') && v).map(([k, v]) => ({ k, l: v.l })), last: LAST.slice(-12).reverse(), pl: top(sum(st, 'p')).map(([n, c1]) => ({ n, c: c1 })), un: unknown(st, S.norm), th: sum(st, 't'), from: st.from }; },
     // для сторінки стану: чи працює читання, без жодної ознаки самого чату
     mini: () => ({ on: !!chat(), lab: Object.keys(cfg()).filter(k => k.startsWith('n.') && cfg()[k]).length, ok: !!chat() && !bad && !!at && now() - at < 5 * MIN, auto: st.auto || 0 }),
     async pick(id) { let e; try { e = await entity(String(id || '')); } catch (x) { throw err(why(x)); } clear(); st = empty(now(), st.auto || -1); S.save(); const old = Object.keys(cfg()).filter(k => k !== 'chat').map(k => [k, null]); const r = S.put([...old, ['chat', { id: idOf(e), kind: kindOf(e), at: now() }]], 'Закритий чат вибрано: тихе читання'); setTimeout(() => sync().catch(() => { }), 10); return r; },
