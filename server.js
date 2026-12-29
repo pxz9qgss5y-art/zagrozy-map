@@ -7,7 +7,7 @@
 const VERSION = (() => { const base = '2026-12-22'; try { const h = require('crypto').createHash('sha1'), fs0 = require('fs'), p0 = require('path');
   const files = ['server.js', 'potik.js', 'perevirka.js', 'perevirka.json', 'course.js', 'time.js', 'alarms.js', 'ukryttia.js', 'ukryttia.csv', 'mistsia.js', 'mistsia.csv', 'prohannia.js', 'prohannia.json', 'peremyrya.js', 'peremyrya.json', 'porady.js', 'nytky.js', 'local.json', 'channels.json', 'far-cities.json', 'alarm-regions.json', 'public/index.html', 'public/merezhi.js', 'public/vidguk.js', 'public/peremyrya.js', 'public/rizdvo.css', 'public/gl.html', 'public/alarm-geo.json']
     .concat((() => { try { return fs0.readdirSync(p0.join(__dirname, 'nets')).filter(f => /\.(js|json)$/.test(f)).sort().map(f => 'nets/' + f); } catch { return []; } })());
-  files.push('onlain.js', 'adminka.js', 'adminka/redaktor.js', 'adminka/teplo.html', 'teplo.js', 'istoriia-teplo.json.gz', 'pravky.js', 'pravky-api.js', 'public/pravky.js');
+  files.push('zakryti.js', 'onlain.js', 'adminka.js', 'adminka/redaktor.js', 'adminka/teplo.html', 'teplo.js', 'istoriia-teplo.json.gz', 'pravky.js', 'pravky-api.js', 'public/pravky.js');
   for (const f of files) { try { h.update(f + '\n'); h.update(fs0.readFileSync(p0.join(__dirname, f))); } catch { } }
   return base + '.' + h.digest('hex').slice(0, 7); } catch { return base; } })();   // видно в /debug, у налаштуваннях карти й у відгуках
 // Версія самої сторінки (лише її файли): відкриті карти порівнюють саме її й перезавантажуються лише тоді, коли змінилось те,
@@ -25,6 +25,8 @@ let TTL = (cfg.ttlMinutes || 120) * 60000, POLL = Math.max(2, cfg.pollSeconds ||
 const [W, N, E, S] = String(loc.viewbox || '33.55,47.95,35.0,47.28').split(',').map(Number); // захід,північ,схід,південь
 const CENTER = { lat: (N + S) / 2, lon: (W + E) / 2 };
 // Правки власника з адмін-панелі (pravky.js, нижче — «Правки власника»). Поки їх немає, усе як у файлах карти
+// Закритий чат (zakryti.js): у карту йде лише складений нею рядок — тип, час, місце з таблиці. ZCH — код цього джерела, ZSRC — як його бачать люди
+const ZKM = (() => { try { return require('./zakryti'); } catch (e) { console.log('закритий чат:', e.message); return null; } })(), ZCH = ZKM ? ZKM.CH : '', ZSRC = ZKM ? ZKM.SRC : ''; let ZAKR = null;
 let PR = null, PRV = { ver: '', online: true }, PRV0 = ''; const SETS = { course: true, time: true, push: true };
 const UA = 'nikopol-threatmap/2.0 (self-hosted; data © OpenStreetMap)';
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
@@ -1194,6 +1196,7 @@ function shoreOf(nm, type, ref, mid) {
   if (!q || bd > 30 || bd < 1.5) return null;
   const f = 1 / bd; return { lat: +(q.lat + (from.lat - q.lat) * f).toFixed(5), lon: +(q.lon + (from.lon - q.lon) * f).toFixed(5), near: q.label };
 }
+const srcOf = (ch, post) => ch === ZCH ? { src: ZSRC, link: '' } : { src: ch, link: 'https://t.me/' + post };
 function parsePost(post, postT, text) {
   const ch = post.split('/')[0];
   // Дві різні «Грушівки»: «Грушівка (Іллінка)» — Іллінка біля Марганця; «Грушівка (Ленінське)» — село Грушівської громади біля Покрова.
@@ -1273,7 +1276,7 @@ function parsePost(post, postT, text) {
     }
     if (!tm && !cur) { dbg.push([raw, '—']); continue; }
     if (tm && PR && PR.offLine(body)) { dbg.push([raw, 'власник карти сказав не показувати цю назву']); continue; }
-    const mis = tm && !farCity(body) ? misLocate(body, postN) : null;   // «Напрямок НПТЗ» — теж місце каналу, а «напрямок - м. Запоріжжя» — транзит
+    const mis = tm && !farCity(body) ? ch === ZCH && ZAKR ? ZAKR.at(body) : misLocate(body, postN) : null;   // «Напрямок НПТЗ» — теж місце каналу, а «напрямок - м. Запоріжжя» — транзит
     if (!mis && /^(транзит|напрям|в напрям|у напрям|курс|курсом|в бик|у бик|в сторону|у сторону|рухаеться (?:на|в|у)(?= )(?! район)|рухается (?:на|в|у)(?= )(?! район)|летить (?:на|в|у)(?= )|прямуе)/.test(nb)) {
       if (!cur || cur.skip) newTrack(ty || cfg.defaultType || 'other', st0 || 'active');
     if (ty) cur.count = Math.max(cur.count || 1, countOf(nb, body));   // «14:00 10-15 шахедів…» — кількість і в рядку з часом
@@ -1359,13 +1362,13 @@ function parsePost(post, postT, text) {
       const z = shoreOf(nm, tr.type, st ? p : one ? null : tr.pts[i - 1], p.aim || p); if (z) p.shore = z; });
     const doubt = (tr.doubt || []).map(({ seg, alts, hrom, raw, tb, ...p }) => p);
     return { id: post + '#' + k, type: tr.type, status: tr.status, count: tr.count, t: tr.status === 'ended' ? Math.max(tr.pts[tr.pts.length - 1].t, tr.lastT || 0) : tr.pts[tr.pts.length - 1].t, pts: tr.pts,
-      header: tr.header, src: ch, link: 'https://t.me/' + post, ...(tr.pot ? { pot: 1 } : {}), ...(tr.endK ? { endK: tr.endK } : {}), ...(doubt.length ? { doubt } : {}), ...(tr.toward ? { toward: tr.toward } : {}) };
+      header: tr.header, ...srcOf(ch, post), ...(tr.pot ? { pot: 1 } : {}), ...(tr.endK ? { endK: tr.endK } : {}), ...(doubt.length ? { doubt } : {}), ...(tr.toward ? { toward: tr.toward } : {}) };
   });
   // Загроза є, але жодного місця не вдалося визначити — все одно показуємо (у списку, без точки на карті),
   // щоб карта ніколи не «мовчала», коли канал пише про загрозу.
   tracks.filter(tr => !tr.skip && !tr.pts.length && tr.type).forEach((tr, k) => {
     out.push({ id: post + '#n' + k, type: tr.type, status: tr.status, count: tr.count, t: tr.lastT || postT, pts: [], nopos: true,
-      lines: (tr.unres || []).slice(0, 4), header: tr.header, src: ch, link: 'https://t.me/' + post, ...(tr.pot ? { pot: 1 } : {}), ...(tr.endK ? { endK: tr.endK } : {}), ...(tr.toward ? { toward: tr.toward } : {}) });
+      lines: (tr.unres || []).slice(0, 4), header: tr.header, ...srcOf(ch, post), ...(tr.pot ? { pot: 1 } : {}), ...(tr.endK ? { endK: tr.endK } : {}), ...(tr.toward ? { toward: tr.toward } : {}) });
   });
   for (const q of QC) if (!q.near && q.li != null) {   // сусідні знайдені рядки того ж допису — щоб було зрозуміло, де шукати
     const vg = x => ['місто', 'громада', 'водосховище', 'центр'].includes(x.acc);   // загальні місця — лише якщо нічого точнішого
@@ -1654,7 +1657,7 @@ function ingest(ch, id, t, raw, via) {
   posts.set(post, { t, text, ch, ...(text !== raw ? { orig: raw } : {}), ...(text ? parsePost(post, t, text) : { tracks: [], dbg: [[raw.split('\n')[0], 'власник карти сказав не читати цей допис']], unres: [], pending: false }), dirty: false, via, seen: old ? old.seen || old.changed || Date.now() : Date.now(),
     changed: old && was !== raw ? Date.now() : (old ? old.changed : Date.now()),
     edits: (old ? old.edits || 0 : 0) + (old && was !== raw ? 1 : 0) });
-  try { histNote(post, posts.get(post)); } catch { }
+  if (ch !== ZCH) try { histNote(post, posts.get(post)); } catch { }   // рядки закритого чату в журнал дописів не йдуть: він про відкриті канали
   return true;
 }
 async function poll(ch) {
@@ -1752,7 +1755,7 @@ async function tgStart0() {
     }
     const chOf = m => byId[String(m && m.peerId && m.peerId.channelId)];
     const { NewMessage } = require('telegram/events'), { EditedMessage } = require('telegram/events/EditedMessage');
-    const on = ev => { const m = ev.message, ch = chOf(m); if (ch && tgIngest(ch, m)) { TG.at = Date.now(); bump(); } };
+    const on = ev => { const m = ev.message, ch = chOf(m); if (ch && tgIngest(ch, m)) { TG.at = Date.now(); bump(); } else if (!ch && ZAKR) try { ZAKR.on(m); } catch (e) { log('закритий чат', e.name); } };
     TG.client.addEventHandler(on, new NewMessage({}));
     TG.client.addEventHandler(on, new EditedMessage({}));
     TG.ok = true; TG.err = '';
@@ -1763,7 +1766,7 @@ async function tgStart0() {
         let okN = 0, tried = 0;
         for (const ch of CHANNELS) { if (!TG.ents[ch]) continue; tried++; try { if (await tgSync(ch)) c = true; okN++; if (TG.bad) delete TG.bad[ch]; } catch (e) { if (e.seconds || /wait of|немає відповіді|AUTH_KEY|SESSION_REVOKED|USER_DEACTIVATED|SESSION_EXPIRED/i.test(e.message)) throw e; (TG.bad = TG.bad || {})[ch] = e.message; firstErr = firstErr || e; } }
         if (tried && !okN) throw firstErr || new Error('жоден канал не читається');   // усі канали впали — це не «справний» API
-        TG.at = Date.now(); TG.ok = true; TG.err = firstErr ? firstErr.message : ''; fails = 0; if (c) bump();
+        TG.at = Date.now(); TG.ok = true; TG.err = firstErr ? firstErr.message : ''; fails = 0; if (c) bump(); if (ZAKR) ZAKR.sync().catch(() => { });
         if (TG.bad) for (const ch of CHANNELS) if (!TG.ents[ch] && Date.now() - ((TG.badAt = TG.badAt || {})[ch] || 0) > 6 * 3600e3 && (TG.badAt[ch] = Date.now())) TG.client.getEntity(ch).then(e => { TG.ents[ch] = e; delete TG.bad[ch]; log('Telegram API: канал', ch, 'знову доступний'); }).catch(() => { }); }
       catch (e) { TG.err = e.message; const w = e.seconds || +(String(e.message).match(/wait of (\d+)/i) || [])[1]; if (w) return setTimeout(loop, (w + 2) * 1000);   // Telegram просить почекати — чекаємо, не перепідключаємось
         if (/AUTH_KEY|SESSION_REVOKED|USER_DEACTIVATED|SESSION_EXPIRED/i.test(e.message)) { TG.ok = false; TG.err = 'сесію Telegram відкликано — увійди знову на /login і онови TG_SESSION'; log('Telegram API:', TG.err); return; }
@@ -3179,7 +3182,7 @@ let KON_TG = (() => { try { return require('./perevirka.json').telegram === true
 function konTell(list, now, on = KON_TG) {
   if (!on || now - konT0 < 180000) return; while (konSent.length && now - konSent[0].t > 24 * 3600e3) konSent.shift();
   for (const x of list) { if (x.sev < 2 || konSent.length >= 8 || konSent.some(s => s.code === x.code && now - s.t < 3600e3)) continue; konSent.push({ code: x.code, t: now });
-    FEED.queue.push({ msg: `#перевірка_карти · ${PEREV.TITLE[x.code] || x.code}${x.num ? ' · №' + x.num : ''}\n${new Date(x.t0).toLocaleString('uk-UA', { timeZone: TZ })}\n\n${x.why}\n${String(x.id || '').includes('/') ? 'Допис: t.me/' + String(x.id).split('#')[0] : ''}`.trim() }); feedDirty = true; }
+    FEED.queue.push({ msg: `#перевірка_карти · ${PEREV.TITLE[x.code] || x.code}${x.num ? ' · №' + x.num : ''}\n${new Date(x.t0).toLocaleString('uk-UA', { timeZone: TZ })}\n\n${x.why}\n${String(x.id || '').includes('/') && !String(x.id).startsWith(ZCH + '/') ? 'Допис: t.me/' + String(x.id).split('#')[0] : ''}`.trim() }); feedDirty = true; }
 }
 const konState = () => konJ ? { ...konJ.state(), ms: +konMs.toFixed(1) } : { off: true };
 function konHtml() {
@@ -3301,6 +3304,7 @@ function prApply(secs, first) {
   const L = on('loc', 'front'); if (L) prLoc(); if (on('loc')) KON = null; if (on('mis')) misMake();
   if (on('bereh') || first) { const b = PR.s.bereh.l; BEREH = b && Array.isArray(b.pts) && b.pts.length > 1 ? b.pts : null; }
   if (on('mis', 'loc', 'usr')) compile(lastG || {}); if (on('mis', 'loc', 'usr', 'off', 'front', 'bereh')) prReparse(true); else if (on('ryadky', 'skip', 'ignore')) prReparse(); if (on('pmx', 'cili', 'skip')) thMemo.k = '';
+  if (ZAKR && on('zakr', 'mis')) ZAKR.changed();   // нові підписи до наліпок чи місця в таблиці
   if (on('ukr')) try { ukrMake(PR.s.ukr); } catch (e) { log('укриття громади:', e.message); }
   if (on('set')) prSet(); if (on('ui', 'obj', 'front', 'ukr', 'mis', 'loc')) prView(); if (!first || on('cili', 'own', 'mis', 'loc', 'usr', 'off', 'front', 'bereh', 'ryadky', 'skip', 'ignore', 'set', 'ui')) bump();
 }
@@ -3343,7 +3347,7 @@ const PRDEF = { channels: CHANNELS.slice(), defType: cfg.defaultType || 'other',
 if (PRM) try {
   PR = PRM.create({ now: () => Date.now(), norm, km, maxActive: t => MAX_ACTIVE[t] || 30, chain: chainOf, extra: () => { const h = k => { const v = PR ? JSON.stringify(PR.s[k]) : '{}'; return v === '{}' ? '' : crypto.createHash('sha1').update(v).digest('hex').slice(0, 8); }; return { vf: h('front'), vu: h('ukr'), vm: h('mis') + h('loc'), ...(PR && (PR.s.set['teplo.vsim'] || {}).v === true ? { tp: (PR.s.set['teplo.at'] || {}).v || 1 } : {}) }; }, changed: (s, first) => prApply(s, first), save: () => { prNeed = true; prSoon(); }, saveLater: () => { if (!prT) prSoon(60000); } }); PRV = PR.view(); PRV0 = PRV.ver; PRV.ver = '';
   const text = f => fs.readFileSync(path.join(__dirname, f), 'utf8'); let misB = null, ukrB = null;
-  PRAPI = require('./pravky-api')({ PR, now: () => Date.now(), norm, km, log, posts, loc, LOC0, def: PRDEF, nets: NETS && { ...NETS.on }, HIST: () => HIST, EVLOG: () => EVLOG, SUBS: () => SUBS, USER: () => USER, QLOG: () => QLOG, GZ: () => GZ, MIS: () => MIS, UKRT: () => UKRT,
+  PRAPI = require('./pravky-api')({ PR, zakr: () => ZAKR, now: () => Date.now(), norm, km, log, posts, loc, LOC0, def: PRDEF, nets: NETS && { ...NETS.on }, HIST: () => HIST, EVLOG: () => EVLOG, SUBS: () => SUBS, USER: () => USER, QLOG: () => QLOG, GZ: () => GZ, MIS: () => MIS, UKRT: () => UKRT,
     misBase: () => misB || (misB = require('./mistsia').create(text('mistsia.csv'), norm).list), ukrBase: () => ukrB || (ukrB = require('./ukryttia').read(text('ukryttia.csv')).list), resolved: userResolved, townAt, bereh: berehInfo, sha: x => crypto.createHash('sha1').update(x).digest('hex'),
     nearName: q => { const n = q && isFinite(q.lat) && isFinite(q.lon) ? nearName({ lat: +q.lat, lon: +q.lon }) : null; return n ? 'біля: ' + n : 'місце на карті'; }, hm: t => new Date(t).toLocaleTimeString('uk-UA', { timeZone: TZ, hour: '2-digit', minute: '2-digit' }),
     preview: tx => { const t0 = Date.now(); try { return parsePost('proba/0', t0, tx); } finally { chanCtx.delete('proba'); for (const [k, e] of Object.entries(QLOG)) if (e.posts.includes('proba/0')) { e.posts = e.posts.filter(q => q !== 'proba/0'); if (!e.posts.length) delete QLOG[k]; } } },
@@ -3357,6 +3361,16 @@ if (PRM) try {
   readCache(PRFILE, 120000).then(o => { if (o === undefined) return; prNone = o === null && !prNoTG(); PR.load(o); log('правки власника:', o ? PR.n : 'немає'); }).catch(e => log('правки:', e.message));
   setInterval(() => { try { if (PR.ready) prView(); } catch (e) { log('правки', e.message); } }, 5000); setInterval(() => { try { PR.tidy(); } catch { } }, 3600e3);
 } catch (e) { log('правки:', e.message); PR = PRAPI = null; }
+// Закритий чат: підрахунки (лише назви й числа) — окремим кешем, вибір чату й підписи до наліпок — у правках власника
+const ZFILE = path.join(DIR, 'zakryti.json'); let zDirty = false;
+if (ZKM && PR) try {
+  ZAKR = ZKM.create({ now: () => Date.now(), tg: () => TG, cfg: () => PR.s.zakr, put: (L, what) => PR.commit(L.map(([k, v]) => ['zakr', k, v]), what), rows: () => MIS.list || [], norm, makeRe, typeOf, countOf, km, log,
+    hm: t => new Date(t).toLocaleTimeString('uk-UA', { timeZone: TZ, hour: '2-digit', minute: '2-digit' }), save: () => { zDirty = true; },
+    emit: ({ set, del }) => { let c = false; for (const id of del) if (posts.delete(ZCH + '/' + id)) c = true; for (const [id, t, text] of set) if (ingest(ZCH, id, t, text, 'api')) c = true; if (c) bump(); },
+    send: async t => { if (!apiOK()) throw new Error('Telegram не готовий'); await TG.client.sendMessage('me', { message: t, parseMode: false, linkPreview: false }); } });
+  CACHE_GET[ZFILE] = () => ZAKR.record(); CACHE_MERGE[ZFILE] = o => ZAKR.load(o || null); readCache(ZFILE, 120000).then(o => ZAKR.load(o)).catch(e => log('закритий чат:', e.message));
+  setInterval(() => { if (zDirty) { zDirty = false; writeCache(ZFILE, ZAKR.record()); } }, 10 * 60000);
+} catch (e) { log('закритий чат:', e.message); ZAKR = null; }
 if (ADMIN && PRAPI) ADMIN.actions({ act: PRAPI.act, nejronka: (req, res) => handleNejronka(req, res, new URL(req.url, 'http://x'), true) });
 function health() {
   const now = Date.now();
@@ -3415,7 +3429,7 @@ ${konHtml()}
 <p>Пошук назв: ${VKEY ? 'Visicom — сьогодні запитів ' + vStat.n + ', знайдено всього ' + vStat.ok + (vStat.err ? ' · <span class="bad">помилка: ' + esc(vStat.err) + '</span>' : '') : 'Nominatim (ключ Visicom не додано)'}</p>${gzInfo.streets < 100 || !gzInfo.hroms ? '<p class="bad">База OSM неповна — <a href="osm">завантажити через телефон</a></p>' : ''}${CHANNELS.length ? st : '<p class="bad">У channels.json не вказано канал.</p>'}
 <p>Відгуки бета-тесту: отримано ${FEED.n}${FEED.queue.length ? ', <span class="bad">ще не доставлено в Telegram: ' + FEED.queue.length + '</span>' : ''} (приходять у «Збережені» з позначкою #відгук_карта) · прохання оцінити карту: ${ASK.stat().on ? 'увімкнено, сповіщень надіслано ' + ASK.stat().sent + (ASK.stat().wait ? ' (чекають: ціль поруч ' + ASK.stat().wait.near + ', тихі години ' + ASK.stat().wait.quiet + ', підписались пізніше ' + ASK.stat().wait.later + ')' : '') : 'вимкнено'}</p>
 <p><a href="points">📋 Невідомі місця → Excel → мої координати</a> · <a href="api/unresolved">список (JSON)</a></p>
-${list.map(([k, p]) => `<div class="p"><a href="https://t.me/${esc(k)}" target="_blank">${esc(k)} · ${new Date(p.t).toLocaleString('uk-UA', { timeZone: TZ })}</a> <small style="color:#8e8fa3">· правок побачено: ${p.edits || 0}, остання зміна о ${new Date(p.changed || p.t).toLocaleTimeString('uk-UA', { timeZone: TZ })}</small>
+${list.map(([k, p]) => `<div class="p"><a${p.ch === ZCH ? '' : ` href="https://t.me/${esc(k)}"`} target="_blank">${p.ch === ZCH ? ZSRC : esc(k)} · ${new Date(p.t).toLocaleString('uk-UA', { timeZone: TZ })}</a> <small style="color:#8e8fa3">· правок побачено: ${p.edits || 0}, остання зміна о ${new Date(p.changed || p.t).toLocaleTimeString('uk-UA', { timeZone: TZ })}</small>
 ${p.dbg.map(([a, b]) => `<div class="l"><span>${esc(a)}</span><span class="${/НЕ ЗНАЙДЕНО/.test(b) ? 'bad' : ''}">${esc(b)}</span></div>`).join('')}</div>`).join('') || '<p>Поки що немає повідомлень.</p>'}`;
 }
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json', '.webp': 'image/webp' };
@@ -3615,7 +3629,7 @@ process.on('SIGTERM', async () => {   // Render зупиняє/присипля�
   if (flushing) return; flushing = true; log('зупинка: зберігаю кеші');
   TG.gen = -1;   // зупинити цикл звірки
   setTimeout(() => process.exit(0), 11000);   // що б не сталося — звільнити сесію вчасно
-  try { await Promise.race([Promise.allSettled([geoSave(), qSave(), writeCache(LFILE, LEARN), histSave(), rSave(), writeCache(SFILE, SUBS), writeCache(FFILE, FEED), rekSave(), prFlush(),
+  try { await Promise.race([Promise.allSettled([geoSave(), qSave(), writeCache(LFILE, LEARN), histSave(), rSave(), writeCache(SFILE, SUBS), writeCache(FFILE, FEED), rekSave(), prFlush(), ...(zDirty ? [writeCache(ZFILE, ZAKR.record())] : []),
     // курс (нові перельоти, журнал і очікувані прогнози), мережа часу й допоміжні мережі — раніше перезапуск губив до 10 хв (час — до 6 год)
     ...(cDirty ? [writeCache(CFILE, CACHE_GET[CFILE]())] : []), ...(tDirty ? [writeCache(TFILE, CACHE_GET[TFILE]())] : []), ...(NETS && NETS.dirty ? [writeCache(NETF, NETS.dump())] : [])]), new Promise(r => setTimeout(r, 8000))]); } catch { }   // не більше 8 с — новий процес стартує Telegram через 20 с
   try { if (TG.client) await Promise.race([TG.client.disconnect(), new Promise(r => setTimeout(r, 2000))]); } catch { }

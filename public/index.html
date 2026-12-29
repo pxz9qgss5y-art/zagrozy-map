@@ -1927,7 +1927,7 @@ function openDetail(id,refresh){
   ${e.toward&&!e.toward.adm?`<div class="sec">Напрямок руху (за каналом)</div><div class="note" style="padding:4px 6px">→ <b>${esc(e.toward.label)}</b> · ${hm(e.toward.t)}${e.toward.transit?'<br><span style="color:var(--mu2)">Транзит — летить за межі району. Це напрямок, а не місце дрона.</span>':'<br><span style="color:var(--mu2)">Куди летить — не місце дрона. На карті тонкий пунктир.</span>'}</div>`:''}
   ${e._off?`<div class="note" style="padding:4px 6px">Поруч ще ${e._lane.n-1} ${plural(e._lane.n-1,'загроза','загрози','загроз')} — на карті значки розведено до ${e._off.m} м, щоб не злипались.</div>`:''}
   <div class="sec">Стан цілі</div><div class="kv">${(()=>{const st=stateOf(e),v=speedOf(e),src0=(e.srcs||[e.src])[0];
-   return [['Стан',st.t],v?['Швидкість',spdTxt(e,v)]:null,['Достовірність',relOf(e)],src0?['Веде канал','@'+src0]:null,
+   return [['Стан',st.t],v?['Швидкість',spdTxt(e,v)]:null,['Достовірність',relOf(e)],src0?['Веде канал',((e.links||[e.link])[0]?'@':'')+src0]:null,
     !ended&&e.exp?['Зникне',hm(e.exp)+', якщо канал не напише нового']:null].filter(Boolean).map(r=>`<small>${r[0]}</small><b>${esc(r[1])}</b>`).join('')})()}</div>
   ${pbox}
   ${e.nopos?`<div class="sec">Що написав канал</div><div class="note">${(e.lines||[]).map(esc).join('<br>')||'Місце не вказано.'}</div>`:

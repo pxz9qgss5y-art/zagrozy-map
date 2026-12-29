@@ -14,8 +14,9 @@ const MIN = 60000, HOUR = 3600e3, DAY = 24 * HOUR;
 const TYPES = { fpv: 'FPV', drone: 'Шахед', molniya: 'Молнія', lancet: 'Ланцет', orlan: 'Орлан', zala: 'ZALA', supercam: 'Supercam', mavic: 'Мавік/скиди', recon: 'Розвідник', uav: 'Невизначений БпЛА', missile: 'Ракета', kab: 'КАБ', arty: 'Артобстріл', other: 'Загроза' };
 const ENDS = { lost: 'сигнал зник', down: 'знешкоджено', fell: 'впала', water: 'впала у воду', open: 'впала на відкритій території', out: 'вилетіла за межі району', clear: 'відбій загрози' };
 // cili — правки цілей каналу, own — додані цілі, evx — сховане з перегляду; ryadky, skip, ignore — дописи; mis, off, usr — місця; ukr — укриття;
-// obj — свої позначки, front — лінія фронту; bereh — лінія нашого берега (куди летять FPV, коли канал назвав лише громаду); ui — вигляд, написи, оголошення, рівень; set — налаштування; loc — ключі local.json; pmx — не порушення перемир'я
-const SECT = ['cili', 'own', 'evx', 'ryadky', 'skip', 'ignore', 'mis', 'off', 'usr', 'ukr', 'obj', 'front', 'bereh', 'ui', 'set', 'loc', 'pmx'];
+// obj — свої позначки, front — лінія фронту; bereh — лінія нашого берега (куди летять FPV, коли канал назвав лише громаду); ui — вигляд, написи, оголошення, рівень; set — налаштування; loc — ключі local.json; pmx — не порушення перемир'я;
+// zakr — закритий чат (zakryti.js): який вибрано, чи показувати, що означає кожна наліпка. У view() цього немає, тож сторінка про нього не знає
+const SECT = ['cili', 'own', 'evx', 'ryadky', 'skip', 'ignore', 'mis', 'off', 'usr', 'ukr', 'obj', 'front', 'bereh', 'ui', 'set', 'loc', 'pmx', 'zakr'];
 const HOLD = 10000;   // стільки чекають сповіщення після ручної зміни: скасували за цей час — нікому нічого не прийшло
 const empty = () => ({ v: 1, n: 0, at: 0, s: Object.fromEntries(SECT.map(k => [k, {}])), log: [] });
 const copy = x => x === undefined ? undefined : JSON.parse(JSON.stringify(x));
