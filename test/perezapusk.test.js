@@ -4,7 +4,7 @@ const test = require('node:test'), assert = require('node:assert');
 const { load } = require('./harness');
 const D = (hm, s = 0) => Date.UTC(2026, 11, 29, +hm.slice(0, 2) - 2, +hm.slice(3), s), clock = { t: 0 };
 class FD extends Date { constructor(...a) { if (a.length) super(...a); else super(clock.t); } static now() { return clock.t; } }
-const EX = ['ingest', 'refreshEvents', 'posts', 'threatChains', 'canonOf', 'logFix', 'logReady', 'CACHE_MERGE', 'CACHE_GET', 'CACHE_STATE', 'HFILE', 'EVFILE', 'handTake', 'handover', 'histDel', 'histTouch', 'channelThreads', 'ownerOf', 'HANDLE'];
+const EX = ['ingest', 'refreshEvents', 'posts', 'threatChains', 'canonOf', 'logFix', 'logReady', 'CACHE_MERGE', 'CACHE_GET', 'CACHE_STATE', 'HFILE', 'EVFILE', 'handTake', 'handover', 'histDel', 'histTouch', 'channelThreads', 'ownerOf', 'HANDLE', 'handHours'];
 const evs = T => new Promise(ok => { const res = { writeHead() { return res; }, setHeader() { }, write() { }, end(b) { ok(JSON.parse(String(b))); } }; T.HANDLE({ url: '/api/events', method: 'GET', headers: {}, on() { }, socket: {} }, res); });
 const start = hm => { clock.t = D(hm); return load(undefined, { Date: FD, exports: EX }); };
 const J = o => JSON.parse(JSON.stringify(o)), P = (ch, id, hm, s, text) => ({ ch, id, t: D(hm, s), text });
@@ -55,7 +55,7 @@ test('новий сервер бере журнал у попереднього:
   const S = old(); S.posts.delete('warningNK/205044'); S.histDel('warningNK', new Set([205058]), 205000, 205060); const H = S.CACHE_GET[S.HFILE](), list = Object.entries(H).map(([post, v]) => ({ post, time: 'x', ...v }));
   const T = start('10:56'); T.CACHE_STATE[T.HFILE] = T.CACHE_STATE[T.EVFILE] = 'unknown'; let url = '';
   const n = await T.handover('https://karta', async u => { url = u; return { ok: true, json: async () => J(list).concat([null, { post: '../x', t: 1, text: '' }, { post: 'a/1', t: 'x', text: 'y' }]) }; });
-  assert.strictEqual(url, 'https://karta/api/history?h=72'); assert.strictEqual(n, 6); assert.ok(T.posts.has('ShoKudaNik/222613')); assert.ok(!T.posts.has('warningNK/205044'), 'канал його прибрав');
+  assert.strictEqual(url, 'https://karta/api/history?h=14', 'від київської півночі (11 год) і ще 3'); assert.strictEqual(n, 6); assert.ok(T.posts.has('ShoKudaNik/222613')); assert.ok(!T.posts.has('warningNK/205044'), 'канал його прибрав');
   T.refreshEvents(); const ev = (await evs(T)); assert.deepStrictEqual(ev.map(e => e.num).sort(), [1, 2]); assert.ok(!T.logReady(), 'журнал цілей ще чекає на збережений');
   const H2 = T.CACHE_GET[T.HFILE](); assert.strictEqual(H2['ShoKudaNik/222613'].at, H['ShoKudaNik/222613'].at, 'коли допис побачено вперше — як у попереднього'); assert.ok(H2['ShoKudaNik/222613'].time === undefined);
   // далі — старіше збережене: новіше воно не затирає
@@ -69,4 +69,9 @@ test('попереднього сервера немає — запускаєм�
 test('допис перечитали, бо доповнилась база місць: коли його побачено вперше, не змінюється', () => {
   const T = start('09:40'); put(T, A1); const at = T.CACHE_GET[T.HFILE]()['ShoKudaNik/222613'].at; clock.t += 30 * 60000; T.posts.get('ShoKudaNik/222613').dirty = true; put(T, A1); assert.strictEqual(T.CACHE_GET[T.HFILE]()['ShoKudaNik/222613'].at, at);
   put(T, { ...A1, text: F1 + '\n◻️ 09:26 Марганець' }); assert.strictEqual(T.CACHE_GET[T.HFILE]()['ShoKudaNik/222613'].at, clock.t, 'виправлений допис — новий час');
+});
+test('у попереднього сервера беремо лише сьогоднішнє: решту 72 год читаємо зі збереженого, і доти журнал цілей не чіпаємо', () => {
+  const T = start('10:56'), at = (d, h, m = 0) => Date.UTC(2026, 11, d, h - 2, m); assert.strictEqual(T.handHours(at(29, 0, 5)), 4); assert.strictEqual(T.handHours(at(29, 12, 43)), 16); assert.strictEqual(T.handHours(at(29, 23, 59)), 27);
+  const S = old(), H = S.CACHE_GET[S.HFILE](), list = Object.entries(H).map(([post, v]) => ({ post, ...v })); clock.t = D('10:56'); T.CACHE_STATE[T.HFILE] = T.CACHE_STATE[T.EVFILE] = 'unknown';
+  T.handTake(J(list)); tick(T, 60); assert.strictEqual(Object.keys(T.EVLOG).length, 0); T.CACHE_STATE[T.EVFILE] = 'ok'; T.CACHE_MERGE[T.EVFILE](J(S.EVLOG)); tick(T, 10); assert.ok(!T.logReady(), 'дописів за всі 72 год ще немає'); T.CACHE_STATE[T.HFILE] = 'ok'; T.CACHE_MERGE[T.HFILE](J(H)); tick(T, 10); check(T, 'усе прочитано');
 });
