@@ -10,5 +10,6 @@
 !prohannia.json
 !perevirka.json
 !peremyrya.json
+!pechatka.json
 node_modules/
 !test/fixtures/*.json

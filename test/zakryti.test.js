@@ -140,7 +140,7 @@ test('непідписана наліпка: дописи після неї не
   await T.go(30); await T.pic(8); await T.say('FPV біля ферми'); assert.ok((await T.ev()).some(x => x.status !== 'ended' && x.type === 'fpv' && /^Ферма/.test(labs(x)[0])), 'тип назвали словами — ціль є');
 });
 test('ознак чату в репозиторії немає: печатка — лише шифр', () => {
-  const L = JSON.parse(fs.readFileSync(path.join(ROOT, 'pechatka.json'), 'utf8')); assert.deepStrictEqual(Object.keys(L), ['v', 's', 'i', 'd', 't']); for (const k of ['s', 'i', 'd', 't']) assert.match(L[k], /^[0-9a-f]+$/); assert.strictEqual(L.d.length, 512, 'довжина не залежить від змісту');
+  const L = JSON.parse(fs.readFileSync(path.join(ROOT, 'pechatka.json'), 'utf8')); assert.match(fs.readFileSync(path.join(ROOT, '.gitignore'), 'utf8'), /^!pechatka\.json$/m, 'файл доїжджає до сервера разом із кодом'); assert.deepStrictEqual(Object.keys(L), ['v', 's', 'i', 'd', 't']); for (const k of ['s', 'i', 'd', 't']) assert.match(L[k], /^[0-9a-f]+$/); assert.strictEqual(L.d.length, 512, 'довжина не залежить від змісту');
 });
 test('у репозиторії немає ні посилань-запрошень, ні номерів закритих чатів', () => {
   const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(f => f.name === '.git' || f.name === 'node_modules' ? [] : f.isDirectory() ? walk(path.join(d, f.name)) : [path.join(d, f.name)]);
