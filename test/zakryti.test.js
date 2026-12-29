@@ -47,10 +47,17 @@ test('частини села: різні відмінки й написання
 test('влучання, вибухи, обстріли й відповіді на них на карту не потрапляють', async () => {
   const T = await make().start(); await T.pic(1); await T.go(1); const id = await T.say('Вдарив у ферму'); await T.say('Ліцей', { re: id }); await T.say('Вибух'); await T.say('Обстріл не вщухає'); await T.say('Дрон здетонував'); assert.deepStrictEqual(T.texts(), ['🔴 Загроза FPV\n🔺 12:00 Капулівка']); assert.strictEqual((await T.ev()).length, 1);
 });
-test('шахеди: кілька, напрямок, транзитом повз', async () => {
-  const T = await make().start(); await T.pic(3); assert.strictEqual((await T.ev()).length, 0, 'шахед без місця налякав би весь район'); await T.say('Реактивний летить повз Капулівку'); let e = await T.ev(); assert.strictEqual(e[0].type, 'drone'); await T.go(1); await T.say('Курс на Дніпропетровщину'); e = await T.ev(); assert.match(e[0].toward.label, /Дніпропетровщин/); assert.ok(e[0].toward.transit);
-  await T.go(1); await T.pic(3); await T.say('Ще один, теж реактивний'); e = await T.ev(); assert.strictEqual(e.length, 1); assert.strictEqual(e[0].count, 2); await T.go(1); await T.say('Два пролетіли транзитом'); e = await T.ev(); assert.ok(e.every(x => x.status === 'ended'));
-  await T.go(60); await T.pic(3); await T.say('Звичайний і реактивний, летять до нас'); e = (await T.ev()).filter(x => x.status !== 'ended'); assert.strictEqual(e.length, 1); assert.strictEqual(e[0].count, 2); assert.strictEqual(e[0].pts.length > 0, true);
+test('шахедів із чату карта не бере: ні цілей, ні підрахунку, а FPV поруч іде далі', async () => {
+  const T = await make().start(); await T.pic(3); await T.say('Реактивний летить повз Капулівку'); await T.go(1); await T.say('Курс на Дніпропетровщину'); await T.say('Ще один, теж реактивний'); await T.go(3); assert.deepStrictEqual(await T.ev(), []); assert.deepStrictEqual(T.texts(), []);
+  let z = await T.act('zakr'); assert.ok(z.last.length && z.last.every(x => x.ty === 'fpv')); assert.ok(!z.th.drone); assert.deepStrictEqual(z.pl.filter(x => /Капулівка/.test(x.n)).map(x => x.c), [1], 'лише давніша наліпка FPV'); assert.ok(z.MEAN.drone.includes('пропускає'));
+  await T.go(60); await T.pic(1); await T.go(1); await T.pic(3); await T.say('Реактивний над Покровським'); await T.go(1); await T.say('Відбій по шахедам'); let e = (await T.ev()).filter(x => x.status !== 'ended'); assert.strictEqual(e.length, 1); assert.strictEqual(e[0].type, 'fpv'); assert.deepStrictEqual(labs(e[0]), ['Капулівка']);
+  await T.go(1); await T.say('Відбій'); assert.ok((await T.ev()).every(x => x.status === 'ended' && x.type === 'fpv'));
+  await T.go(60); await T.say('БпЛА над Капулівкою'); assert.strictEqual((await T.ev()).filter(x => x.status === 'active').length, 1); await T.go(1); await T.say('Це шахед'); assert.strictEqual((await T.ev()).filter(x => x.status === 'active').length, 0, 'виявилось, що шахед: з карти зникає');
+});
+test('розбір шахедів лишається точним: кілька, напрямок, транзитом повз', () => {
+  const T = load(undefined, { exports: ['makeRe', 'km', 'norm', 'typeOf', 'countOf', 'MIS'] }), P = Z.places({ rows: T.MIS.list, homes: [A, B], norm: T.norm, makeRe: T.makeRe, km: T.km }), run = L => Z.threats(L.map(([m, text], i) => ({ id: i + 1, t: T0 + m * MIN, text: text === '*' ? '' : text, key: text === '*' ? 'k' : '', re: 0 })), T, P, () => ({ k: 'drone' })).list;
+  let x = run([[0, '*'], [0, 'Реактивний летить повз Капулівку'], [1, 'Курс на Дніпропетровщину'], [2, '*'], [2, 'Ще один, теж реактивний'], [3, 'Два пролетіли транзитом']]); assert.ok(x.every(q => q.ty === 'drone' && q.end)); assert.strictEqual(x[0].n, 2); assert.strictEqual(x[0].to.o, 'Дніпропетровщини');
+  x = run([[0, '*'], [0, 'Звичайний і реактивний, летять до нас']]); assert.strictEqual(x.length, 1); assert.strictEqual(x[0].n, 2); assert.ok(x[0].pts.length > 0);
 });
 test('відбій в одному селі не знімає загрозу в іншому, а наліпка «відбій» знімає всі FPV', async () => {
   const T = await make().start(); await T.pic(1); await T.go(3); await T.pic(2); await T.say('Відбій'); let e = await T.ev(); assert.strictEqual(e.filter(x => x.status === 'active').length, 1); assert.match(labs(e.find(x => x.status === 'active'))[0], /^Капулівка/); await T.pic(2); await T.pic(4); e = await T.ev(); assert.ok(e.every(x => x.status === 'ended'));

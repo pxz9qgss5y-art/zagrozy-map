@@ -29,7 +29,9 @@ const OBL = [[/днипропетровщин|днепропетровщин|д�
 const NOISE = /^(?:усим?|вси|всим|всем|все|укрит\S*|укрыт\S*|сховищ\S*|над|пид|биля|бил|через|до|на|в|у|з|из|зи|вид|од|по|за|та|и|й|а|але|не|ни|ще|еще|вже|уже|знов\S*|опять|снова|там|тут|десь|где|де|тепер|зараз|сейчас|будинк\S*|будивл\S*|домами|хатами|без|фикс\S*|прилад\S*|пишит\S*|якщо|если|бачите|чуете|чути|слышно|чуемо|видно|крил\S*|реактивн\S*|звичайн\S*|цифров\S*|оптик\S*|село|сели|села|селу|селом|селищ\S*|меж\S*|вийш\S*|виход\S*|вилет\S*|залет\S*|залит\S*|зайш\S*|заход\S*|иде|идут|йде|летит\S*|лети\S*|летять|летае|литае|кружля\S*|кружит\S*|висит\S*|низьк\S*|висок\S*|увага|внимание|обережн\S*|осторожн\S*|небезпе\S*|загроз\S*|угроз\S*|пройд\S*|пройш\S*|зайд\S*|перебув\S*|наш\S*|напрям\S*|напрямок|бик|сторон\S*|повз|мимо|русл\S*|один|одна|два|три|обидв\S*|транзит\S*|чекаем\S*|ждем|тихо|дрон\S*|дякую|дякуемо|добр\S*|ранок|ранку|ноч\S*|нич|доба|для|нас|нам|нами|вас|вам|це|вин|вона|вони|його|ее|их|також|тоже|можлив\S*|мабуть|швидко|будьте|уважн\S*|ховай\S*|ховаемось|сховай\S*|был|було|е|есть|нема|немае|нет|плюс|так|да|ок|мисц\S*|вулиц\S*|улиц\S*|район\S*|люди|люде)$/;
 const HEAD = { fpv: 'FPV', drone: 'шахед', uav: 'БпЛА', mavic: 'Мавік (скиди)', molniya: 'Молнія', lancet: 'Ланцет', orlan: 'Орлан', zala: 'ZALA', supercam: 'Суперкам', recon: 'розвідник', missile: 'ракета', kab: 'КАБ' };
 const TYN = { fpv: 'FPV', drone: 'шахед', uav: 'дрон без назви типу', mavic: 'мавік чи скиди', molniya: 'Молнія', lancet: 'Ланцет', orlan: 'Орлан', zala: 'ZALA', supercam: 'Supercam', recon: 'розвідник', missile: 'ракета', kab: 'КАБ' };
-const MEAN = { ...TYN, end: 'відбій', no: 'не загроза' };   // що може означати наліпка
+// власник не бере з чату шахедів: про них пишуть канали. Наліпку й дописи про шахед усе одно читаємо, щоб не сплутати їх із FPV, але далі вони не йдуть
+const SKIP = new Set(['drone']);
+const MEAN = { ...TYN, drone: 'шахед (карта пропускає)', end: 'відбій', no: 'не загроза' };   // що може означати наліпка
 const WAIT = { drone: 45, missile: 15, kab: 15, recon: 45, orlan: 45, zala: 45, supercam: 45 };   // скільки хвилин короткий допис без типу ще належить до попередньої загрози
 const waitOf = ty => (WAIT[ty] || 20) * MIN, big = ty => ty === 'drone' || ty === 'missile' || ty === 'kab';
 const bare = s => String(s).replace(/^(?:с|сел|смт|м)\. /, '').replace(/\s*\([^)]*\)/g, '').trim();
@@ -184,10 +186,11 @@ function create(S) {
 
   const P = () => { const R = rows(), cnt = sum(st, 's'), c = {}, H = []; for (const [k, v] of Object.entries(cfg())) if (k.startsWith('n.') && v && v.p) c[v.p] = (c[v.p] || 0) + 1 + (cnt[k.slice(2)] || 0); for (const [p] of top(c)) H.push(p); const sig = H.join('|'); if (!pk || pk.rows !== R || pk.sig !== sig) pk = { rows: R, sig, v: places({ rows: R, homes: H, norm: S.norm, makeRe: S.makeRe, km: S.km }) }; return pk.v; };
   // номер загрози — за часом її початку: після перезапуску той самий, а про номери дописів чату не каже нічого
+  const taken = R => { const off = new Set(R.list.filter(x => SKIP.has(x.ty)).flatMap(x => x.ids)); return { off, list: R.list.filter(x => !SKIP.has(x.ty)), miss: R.miss.filter(u => !off.has(u.id)) }; };
   const idAt = (t, used) => { let i = Math.floor(t / 1000); while (used.has(i)) i++; used.add(i); return i; };
 
   function recount() {
-    const t = now(); for (const [k, m] of MS) if (t - m.t > KEEP) MS.delete(k); if (MS.size > 600) for (const k of [...MS.keys()].sort((a, b) => a - b).slice(0, MS.size - 600)) MS.delete(k); const L = [...MS.values()].sort((a, b) => a.id - b.id), R = threats(L, D, P(), mean), set = [], used = new Set(), cur = new Map(); LAST = [];
+    const t = now(); for (const [k, m] of MS) if (t - m.t > KEEP) MS.delete(k); if (MS.size > 600) for (const k of [...MS.keys()].sort((a, b) => a - b).slice(0, MS.size - 600)) MS.delete(k); const L = [...MS.values()].sort((a, b) => a.id - b.id), R = taken(threats(L, D, P(), mean)), set = [], used = new Set(), cur = new Map(); LAST = [];
     for (const x of R.list) { const id = idAt(x.t, used), text = compose(x, S.hm), tl = Math.max(x.end ? x.end.t : 0, x.to ? x.to.t : 0, ...x.pts.map(p => p.t), x.t); LAST.push({ id, t: x.t, ty: x.ty, n: x.n, text, end: !!x.end }); if (text && t - tl < FRESH) cur.set(id, [tl, text]); }
     const del = []; if (show()) for (const [id, [tl, text]] of cur) if (EM.get(id) !== text) { EM.set(id, text); set.push([id, tl, text]); }
     for (const id of [...EM.keys()]) if (!show() || !cur.has(id)) { EM.delete(id); del.push(id); } if (set.length || del.length) S.emit({ set, del });
@@ -195,7 +198,7 @@ function create(S) {
     // Допис рахуємо, коли йому вже дві хвилини: наліпку й перше уточнення пишуть підряд
     if (!ready || !L.length) return; const lo = L[0].id, lim = t - 2 * MIN, pr = P(), old = JSON.stringify(st.R), N = st.R.filter(r => r[0] < lo && t - r[1] < 30 * DAY); if (N.length < st.R.filter(r => r[0] < lo).length) st.from = Math.max(st.from, t - 30 * DAY);
     const vill = new Map(); for (const x of R.list) for (const id of x.ids) vill.set(id, x.v);
-    for (const m of L) if (m.t <= lim) { if (m.key) { N.push([m.id, m.t, 's', m.key]); const s = mean(m.key), r = s && s.p && pr.one(s.p); if (r) N.push([m.id, m.t, 'p', r.label]); } else if (m.text.length <= 160 && !HIT.test(S.norm(m.text))) for (const h of pr.find(m.text, vill.get(m.id))) N.push([m.id, m.t, 'p', h.r.label]); }
+    for (const m of L) if (m.t <= lim && !(R.off.has(m.id) && !m.key)) { if (m.key) { N.push([m.id, m.t, 's', m.key]); const s = mean(m.key), r = s && s.p && pr.one(s.p); if (r && !R.off.has(m.id)) N.push([m.id, m.t, 'p', r.label]); } else if (m.text.length <= 160 && !HIT.test(S.norm(m.text))) for (const h of pr.find(m.text, vill.get(m.id))) N.push([m.id, m.t, 'p', h.r.label]); }
     for (const u of R.miss) if (u.t <= lim && !cfg()['x.' + rootOf(S.norm(u.w))]) N.push([u.id, u.t, 'u', u.w, u.v]); for (const x of R.list) if (x.t <= lim) { N.push([x.mid, x.t, 't', x.ty]); if (!x.pts.length && !x.into) N.push([x.mid, x.t, 'n', x.ty]); }
     st.R = N.slice(-6000); st.from = Math.min(st.from, L[0].t); if (JSON.stringify(st.R) !== old) { if (N.length > JSON.parse(old).length) st.fresh = t; prune(); S.save(); }
   }
