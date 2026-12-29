@@ -34,6 +34,7 @@ import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** Фонова служба: тримає з'єднання з /api/stream і сповіщає про загрози поблизу. */
 public class AlertService extends Service implements LocationListener {
@@ -137,15 +138,17 @@ public class AlertService extends Service implements LocationListener {
     String ongoingText() {
         int r = Prefs.radius(this);
         List<Near.Place> pl = Prefs.places(this);
+        Set<String> hr = Prefs.hroms(this);
         StringBuilder w = new StringBuilder();
-        if (r == 0) w.append("уся Нікопольщина");
+        if (!hr.isEmpty()) w.append(android.text.TextUtils.join(", ", hr));
+        if (r == 0) { if (hr.isEmpty()) w.append("уся Нікопольщина"); }
         else {
-            if (me() != null) w.append("радіус ").append(r).append(" км від вас");
+            if (me() != null) w.append(w.length() > 0 ? " · " : "").append("радіус ").append(r).append(" км від вас");
             if (!pl.isEmpty()) {
                 w.append(w.length() > 0 ? " · " : "").append("місця: ");
                 for (int i = 0; i < pl.size(); i++) w.append(i > 0 ? ", " : "").append(pl.get(i).name);
             }
-            if (me() == null) w.append(w.length() > 0 ? " · " : "").append(waitingLoc() ? "визначаю, де ви" : pl.isEmpty() ? "немає геолокації, тому вся Нікопольщина" : "без геолокації");
+            if (me() == null && hr.isEmpty()) w.append(w.length() > 0 ? " · " : "").append(waitingLoc() ? "визначаю, де ви" : pl.isEmpty() ? "немає геолокації, тому вся Нікопольщина" : "без геолокації");
         }
         return (active >= 0 ? "Активних загроз: " + active + " · " : "") + w + " · " + state;
     }
@@ -257,6 +260,7 @@ public class AlertService extends Service implements LocationListener {
         boolean loud = Prefs.loud(this);
         double[] me = me();
         List<Near.Place> places = Prefs.places(this);
+        Set<String> hroms = Prefs.hroms(this);
         boolean area = me == null && places.isEmpty() && !waitingLoc();      // рахувати нема від чого — краще сповістити про весь район, ніж мовчати
         long now = System.currentTimeMillis();
         int act = 0;
@@ -273,7 +277,8 @@ public class AlertService extends Service implements LocationListener {
                 int n = pts == null ? 0 : pts.length(), from = Math.max(0, n - 3);      // останні три точки маршруту
                 double[][] q = new double[n - from][];
                 for (int j = from; j < n; j++) q[j - from] = new double[]{pts.getJSONObject(j).getDouble("lat"), pts.getJSONObject(j).getDouble("lon")};
-                Near.Hit h = Near.decide(me, places, radius, area, q);
+                String hrom = e.has("h") && !e.isNull("h") ? e.optString("h") : null;      // громада, де загроза зараз
+                Near.Hit h = Near.decide(me, places, radius, Near.wide(radius, area, hroms, hrom), q);
                 if (h == null) continue;
                 Integer old = told.get(id);
                 if (old != null && old >= h.level) continue;
@@ -294,7 +299,7 @@ public class AlertService extends Service implements LocationListener {
     void notifyThreat(JSONObject e, String id, Near.Hit h, String place, boolean loud) {
         String type = e.optString("type");
         int cnt = e.optInt("count", 1), tier = h.level == Near.VERY ? 2 : 1;
-        String title = typeName(type) + (cnt > 1 ? " ×" + cnt : "") + (h.level == Near.VERY ? " — дуже близько!" : h.level == Near.CLOSE ? " поблизу" : " на Нікопольщині");
+        String title = typeName(type) + (cnt > 1 ? " ×" + cnt : "") + (h.level == Near.VERY ? " — дуже близько!" : h.level == Near.CLOSE ? " поблизу" : Near.where(e.has("h") && !e.isNull("h") ? e.optString("h") : null));
         String txt = place + (h.dist >= 0 ? String.format(" · ~%.1f км від ", h.dist / 1000.0) + (h.place == null ? "вас" : "місця «" + h.place + "»") : "");
         if (e.has("num") && !e.isNull("num")) txt = "№" + e.optInt("num") + " · " + txt;
         Notification.Builder b = new Notification.Builder(this, tier == 2 && loud ? CH_CLOSE : CH_NEAR)

@@ -253,6 +253,9 @@ public class MainActivity extends Activity {
 
     // «Мої місця» живуть у сторінці — переносимо їх службі сповіщень. Сторінка помилки чи чужа адреса дає null, і місця лишаються, які були
     static final String JS_PLACES = "(function(){try{return location.host==='" + HOST + "'?(localStorage.getItem('tm_places')||'[]'):null}catch(e){return null}})()";
+    // Вибір громад для сповіщень — теж зі сторінки. Стара сторінка (без APPhrom) чи ще не завантажена дає null, і вибір лишається, який був
+    static final String JS_HROM = "(function(){try{return location.host==='" + HOST + "'&&window.APPhrom?JSON.stringify(APPhrom()):null}catch(e){return null}})()";
+    static final String JS_PUSH = "window.APPset&&APPset()";
     final Runnable syncTick = new Runnable() {
         @Override public void run() { syncPlaces(); web.postDelayed(this, 3000); }
     };
@@ -263,6 +266,12 @@ public class MainActivity extends Activity {
                 try {
                     Object s = new org.json.JSONTokener(String.valueOf(v)).nextValue();
                     if (s instanceof String && Prefs.setPlaces(this, (String) s)) AlertService.start(this);      // служба одразу перегляне загрози
+                } catch (Exception e) { }
+            });
+            web.evaluateJavascript(JS_HROM, v -> {
+                try {
+                    Object s = new org.json.JSONTokener(String.valueOf(v)).nextValue();
+                    if (s instanceof String && Prefs.setHroms(this, (String) s)) AlertService.start(this);
                 } catch (Exception e) { }
             });
         } catch (Exception e) { }
@@ -354,7 +363,7 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle("Сповіщення про загрози")
                 .setMessage("Додаток у фоні стежить за загрозами і сповіщає, коли щось у радіусі " + Prefs.radius(this)
-                        + " км від вас або біля ваших місць на карті. Якщо немає ні геолокації, ні місць, сповіщає про всю Нікопольщину.\n\nНа Xiaomi, щоб сповіщення не зникали:\n• дозвольте «Автозапуск»;\n"
+                        + " км від вас або біля ваших місць на карті. Якщо немає ні геолокації, ні місць, сповіщає про всю Нікопольщину. Свою громаду можна вибрати на карті: «Ще», далі «Сповіщення на телефон».\n\nНа Xiaomi, щоб сповіщення не зникали:\n• дозвольте «Автозапуск»;\n"
                         + "• у «Контролі активності» батареї оберіть «Без обмежень».\n\n"
                         + "Налаштування — у сповіщенні «Стежу за загрозами» або довге натискання на іконку додатка.")
                 .setPositiveButton("Налаштувати Xiaomi", (d, w) -> xiaomi())
@@ -373,7 +382,8 @@ public class MainActivity extends Activity {
                 "Геолокація у фоні («Дозволити завжди»)",
                 "Xiaomi: автозапуск і батарея",
                 "Оновити мапу",
-                "Рушій карти: " + (vk ? "Vulkan (рідний)" : "веб (як на сайті)") + " — змінити"
+                "Рушій карти: " + (vk ? "Vulkan (рідний)" : "веб (як на сайті)") + " — змінити",
+                "Громади: " + (Prefs.hroms(this).isEmpty() ? "не вибрано" : android.text.TextUtils.join(", ", Prefs.hroms(this))) + " — вибрати на карті"
         };
         new AlertDialog.Builder(this).setTitle("Налаштування").setItems(items, (d, w) -> {
             switch (w) {
@@ -410,6 +420,9 @@ public class MainActivity extends Activity {
                 case 6:
                     p.edit().putBoolean("noVulkan", vk).apply();     // якщо на пристрої рідна карта глючить — можна перейти на веб-карту і назад
                     recreate();
+                    break;
+                case 7:
+                    js(JS_PUSH);                     // відкриває «Сповіщення на телефон» на сторінці карти
                     break;
             }
         }).show();
@@ -456,7 +469,7 @@ public class MainActivity extends Activity {
         public void hit(String json) { root.setRects(TouchRouter.parse(json, dens)); }
 
         @JavascriptInterface
-        public String info() { return "{\"app\":1,\"radius\":" + Prefs.radius(MainActivity.this) + "}"; }
+        public String info() { return "{\"app\":1,\"hrom\":1,\"radius\":" + Prefs.radius(MainActivity.this) + "}"; }
 
         @JavascriptInterface
         public void settings() { runOnUiThread(MainActivity.this::settings); }

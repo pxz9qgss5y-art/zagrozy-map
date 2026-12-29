@@ -41,6 +41,7 @@ jobs:
         working-directory: android
         run: gradle assembleRelease --no-daemon --console=plain --stacktrace
       - name: Викласти APK
+        if: github.ref_name == 'android-app'      # людям — лише з цієї гілки; з решти гілок APK тільки збирається (файл Zagrozy-apk у запуску)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

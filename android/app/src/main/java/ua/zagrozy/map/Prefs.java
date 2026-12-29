@@ -7,7 +7,9 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 final class Prefs {
     static SharedPreferences p(Context c) {
@@ -26,6 +28,26 @@ final class Prefs {
         if (json.equals(p(c).getString("places", "[]"))) return false;
         p(c).edit().putString("places", json).apply();
         return true;
+    }
+
+    /** Громади, вибрані на карті («Ще» → «Сповіщення на телефон»). Порожньо — не вибрано, діють радіус і місця. */
+    static Set<String> hroms(Context c) { return parseHroms(p(c).getString("hroms", "[]")); }
+
+    /** @return true, якщо вибір змінився */
+    static boolean setHroms(Context c, String json) {
+        try { new JSONArray(json); } catch (Exception e) { return false; }        // не список — лишаємо, що було
+        if (json.equals(p(c).getString("hroms", "[]"))) return false;
+        p(c).edit().putString("hroms", json).apply();
+        return true;
+    }
+
+    static Set<String> parseHroms(String json) {
+        LinkedHashSet<String> out = new LinkedHashSet<>();
+        try {
+            JSONArray a = new JSONArray(json);
+            for (int i = 0; i < a.length() && i < 100; i++) { String s = a.optString(i, ""); if (!s.isEmpty()) out.add(s); }
+        } catch (Exception e) { }
+        return out;
     }
 
     static List<Near.Place> parsePlaces(String json) {

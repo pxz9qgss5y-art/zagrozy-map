@@ -1,6 +1,7 @@
 package ua.zagrozy.map;
 
 import java.util.List;
+import java.util.Set;
 
 /** Чи сповіщати про загрозу і від чого рахувати відстань. Без Android — щоб логіку можна було перевірити окремо. */
 final class Near {
@@ -17,14 +18,25 @@ final class Near {
     }
 
     /**
+     * Чи сповіщати про загрозу, хоч би як далеко від людини вона була. Вибрано громади — лише про загрози в них;
+     * сервер не сказав, де загроза (hrom == null), — сповіщаємо: зайве сповіщення краще за пропущене.
+     * @param hrom громада, де загроза зараз; "" — поза громадами карти
+     */
+    static boolean wide(int radius, boolean area, Set<String> chosen, String hrom) {
+        return chosen.isEmpty() ? radius == 0 || area : hrom == null || chosen.contains(hrom);
+    }
+
+    /** Кінець заголовка, коли до людини й місць далеко: назва громади, якщо сервер її сказав. */
+    static String where(String hrom) { return hrom == null ? " на Нікопольщині" : hrom.isEmpty() ? " на карті" : " · " + hrom; }
+
+    /**
      * @param me     {широта, довгота} людини або null, якщо геолокації немає
-     * @param radius радіус навколо людини в км; 0 — уся Нікопольщина
-     * @param area   сповіщати про весь район, хоч би який радіус (немає ні геолокації, ні місць)
+     * @param radius радіус навколо людини в км; 0 — лише дуже близько, решту вирішує all
+     * @param all    сповіщати, хоч би як далеко (див. wide)
      * @param pts    останні точки загрози; порожньо — місце не назване
      * @return null, якщо сповіщати не треба
      */
-    static Hit decide(double[] me, List<Place> places, int radius, boolean area, double[][] pts) {
-        boolean all = radius == 0 || area;
+    static Hit decide(double[] me, List<Place> places, int radius, boolean all, double[][] pts) {
         Hit best = null;
         if (me != null) best = better(best, hit(null, dist(me[0], me[1], pts), radius * 1000.0, all));
         for (Place p : places) best = better(best, hit(p.name, dist(p.lat, p.lon, pts), p.km * 1000, all));
