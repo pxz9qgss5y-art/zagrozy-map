@@ -130,7 +130,8 @@ is('друга копія не запускається', mine().filter(x => /^Z
 if (MYSHA) {
 press(SET, 'Запускати разом із Windows'); await wait(500); is('запуск із Windows вмикається', /--tray/.test(reg('HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', 'Zagrozy') || ''));
 press(SET, 'Запускати разом із Windows'); await wait(500); is('і вимикається', !reg('HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', 'Zagrozy')); }
-if (MYSHA) { const n0 = jr().length; press(SET, 'Біля цього комп\'ютера'); await wait(4000); shot('07b-heolokatsiia'); say('геолокація: ' + (jr().slice(n0).match(/геолокація[^\n]*/) || ['без скарг'])[0].trim() + ' · ' + JSON.stringify(set().geo) + ' · вікна: ' + P('windows').split(/\r?\n/).map(x => x.split('|')[3]).join('; ')); is('геолокація не валить програму', set().geo === true && !/помилка:|збій:/.test(jr())); press(SET, 'Біля цього комп\'ютера'); await wait(500); }
+if (MYSHA) { const n0 = jr().length; press(SET, 'Біля цього комп\'ютера'); await wait(4000); shot('07b-heolokatsiia'); say('геолокація: ' + (jr().slice(n0).match(/геолокація[^\n]*/) || ['без скарг'])[0].trim() + ' · ' + JSON.stringify(set().geo) + ' · вікна: ' + P('windows').split(/\r?\n/).map(x => x.split('|')[3]).join('; ')); const ASK = 'Let Windows and apps access your location?'; if (P('windows').includes(ASK)) { say('Windows питає про місце, відповідаю «Ні»: ' + P('press', ASK, 'No')); await wait(1200); }      // інакше це вікно накриває екран і далі натискання не доходять
+  is('геолокація не валить програму', set().geo === true && !/помилка:|збій:/.test(jr())); press(SET, 'Біля цього комп\'ютера'); await wait(500); }
 press(SET, 'Перевірити'); await wait(1500); shot('08-perevirka-spovishchen', BAN); press(BAN, 'Зрозуміло'); await wait(400); is('«Зрозуміло» прибирає вікно', !P('windows').includes('|Карта загроз: дуже близько'));
 say(P('close', SET));
 // ---- вікно закрито: сторінки немає, сповіщення є ----
