@@ -156,11 +156,11 @@ const scrypt = (k, salt) => new Promise((ok, no) => crypto.scrypt(k, salt, 32, {
 async function unseal(L, q, hm, { most = 1500, rest = 3, only } = {}) {
   const salt = Buffer.from(L.s, 'hex'), seen = new Set(), D = {}, A = only ? q.filter(x => only(x.key)) : q; for (const x of A) (D[dayS(x.t)] ||= []).push(x);
   // спершу наліпки одного дня, потім — усіх днів разом. Між спробами відпочиваємо, щоб карта не відповідала повільніше
-  for (const a of [...Object.values(D), A].map(a => a.map(x => ({ key: x.key, w: hm(x.t) })).sort((x, y) => x.w < y.w ? -1 : x.w > y.w ? 1 : 0))) for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) for (let k = j + 1; k < a.length; k++) {
-    const T = [a[i], a[j], a[k]], w = T.map(x => x.w).join('|'), id = w + T.map(x => x.key).join(); if (new Set(T.map(x => x.key)).size < 3 || seen.has(id)) continue; seen.add(id); if (seen.size > most) return null;
-    const t0 = Date.now(), key = await scrypt(w, salt);
+  for (const a of [...Object.values(D), A].map(a => a.map(x => ({ key: x.key, w: hm(x.t) })).sort((x, y) => x.w < y.w ? -1 : x.w > y.w ? 1 : 0))) for (let w = 2; w < a.length; w++) for (let i = 0; i + w < a.length; i++) for (let j = i + 1; j < i + w; j++) {   // спершу сусідні: так перебір коротший у десятки разів
+    const T = [a[i], a[j], a[i + w]], z = T.map(x => x.w).join('|'), id = z + T.map(x => x.key).join(); if (new Set(T.map(x => x.key)).size < 3 || seen.has(id)) continue; seen.add(id); if (seen.size > most) return null;
+    const t0 = Date.now(), key = await scrypt(z, salt);
     try { const d = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(L.i, 'hex')); d.setAuthTag(Buffer.from(L.t, 'hex')); const r = JSON.parse(Buffer.concat([d.update(Buffer.from(L.d, 'hex')), d.final()])); const lab = z => ({ k: z[0], ...(z[1] ? { p: z[1] } : {}) }), out = T.map((x, n) => [x.key, lab(r[n])]);
-      for (const z of r.slice(3)) { const K = [...new Set(q.filter(x => hm(x.t) === z[2]).map(x => x.key))]; if (K.length === 1 && !out.some(o => o[0] === K[0])) out.push([K[0], lab(z)]); }   // решта наліпок — якщо їхні дописи ще є
+      for (const z of r.slice(3)) { const K = [...new Set(q.filter(x => hm(x.t) === z[2] && !(only && only(x.key))).map(x => x.key))]; if (K.length === 1 && !out.some(o => o[0] === K[0])) out.push([K[0], lab(z)]); }   // решта наліпок — якщо їхні дописи ще є
       return out; } catch { }
     if (rest) await new Promise(ok => setTimeout(ok, rest * (Date.now() - t0)));
   }
@@ -173,7 +173,7 @@ function create(S) {
   let ready = false, rowM = { a: null, sig: '', v: [] };
   // місця: таблиця власника й точки, які він поставив саме для цього чату. Такі точки не йдуть у загальну таблицю: «Пошта» інакше знайшлась би й у дописах про інше місто
   const rows = () => { const a = S.rows(), O = Object.entries(cfg()).filter(([k, v]) => k.startsWith('m.') && v), sig = JSON.stringify(O); if (rowM.a !== a || rowM.sig !== sig) rowM = { a, sig, v: a.concat(O.map(([k, v]) => ({ id: k, short: v.s, label: v.l, vill: false, acc: 'точка', lat: v.lat, lon: v.lon }))) }; return rowM.v; };
-  let MS = new Map(), EM = new Map(), IDS = new Map(), ents = new Map(), st = empty(now()), at = 0, bad = '', next = 0, busy = false, first = true, LAST = [], pk = null, warned = 0, imgAt = 0;
+  let MS = new Map(), EM = new Map(), IDS = new Map(), ents = new Map(), st = empty(now()), at = 0, bad = '', next = 0, busy = false, first = true, LAST = [], pk = null, warned = 0, imgAt = 0, cap = 600;
   const cfg = () => S.cfg() || {}, chat = () => cfg().chat || null, mean = k => cfg()['n.' + k] || null, show = () => !!cfg().show;
   const wait = (p, ms = 30000) => { let h; return Promise.race([p, new Promise((_, no) => { h = setTimeout(() => no(err('Telegram не відповів. Спробуйте за хвилину')), ms); if (h && h.unref) h.unref(); })]).finally(() => clearTimeout(h)); };
   // у журнал і панель — лише вид помилки: текст помилки бібліотеки інколи містить номер чи назву чату
@@ -221,7 +221,7 @@ function create(S) {
     for (const k of K) st.pic[k].g = 1; S.save(); setTimeout(() => S.put(K.map(k => ['n.' + k, { k: 'drone' }]), 'Наліпку шахеда із закритого чату занесено'), 0); S.log('закритий чат: наліпку шахеда підписано');
   }
   function recount() {
-    const t = now(); for (const [k, m] of MS) if (t - m.t > KEEP) MS.delete(k); if (MS.size > 600) for (const k of [...MS.keys()].sort((a, b) => a - b).slice(0, MS.size - 600)) MS.delete(k); const L = [...MS.values()].sort((a, b) => a.id - b.id), R = taken(quiet(threats(L, D, P(), mean), t)), set = [], used = new Set(), cur = new Map(); LAST = [];
+    const t = now(); for (const [k, m] of MS) if (t - m.t > KEEP) MS.delete(k); if (MS.size > cap) for (const k of [...MS.keys()].sort((a, b) => a - b).slice(0, MS.size - cap)) MS.delete(k); const L = [...MS.values()].sort((a, b) => a.id - b.id), R = taken(quiet(threats(L, D, P(), mean), t)), set = [], used = new Set(), cur = new Map(); LAST = [];
     for (const x of R.list) { const id = idAt(x.t, used), text = compose(x, S.hm), tl = Math.max(x.end ? x.end.t : 0, x.to ? x.to.t : 0, ...x.pts.map(p => p.t), x.t); LAST.push({ id, t: x.t, ty: x.ty, n: x.n, text, end: !!x.end }); if (text && t - tl < FRESH) cur.set(id, [tl, text]); }
     learn(R.list);
     const del = []; if (show()) for (const [id, [tl, text]] of cur) if (EM.get(id) !== text) { EM.set(id, text); set.push([id, tl, text]); }
@@ -268,15 +268,22 @@ function create(S) {
       S.log('закритий чат: налаштовано'); next = 0; autoNote = (c ? '' : 'Карта сама вибрала закритий чат. ') + `Наліпки підписано: ${add.length}.` + (show() ? '' : ' Це тихий режим: люди на карті нічого з чату не бачать.');
     } catch (e) { S.log('закритий чат:', why(e)); } finally { autoOn = false; }
   }
-  // четверта наліпка (шахед) стояла глибше, ніж карта тоді читала. Раз на запуск дивимось далі: трійка вже підписаних відкриває печатку, а в ній — і решта
-  let restOn = false;
+  // Раз на запуск читаємо чат на всю глибину, яку він береже (дві доби): перше читання бере лише сто дописів, а наліпка шахеда буває рідше.
+  // Впізнаємо її двома шляхами: зі слів одразу після неї (learn) або з печатки, яку відкриває трійка вже підписаних. deep — чим скінчилось, для сторінки стану:
+  // 0 — ще шукаємо, 1 — підписано, 2 — дописів із нею в чаті немає, -1 — прочитати не вдалося (спробуємо ще)
+  let deep = 0, deepOn = false, deepAt = 0;
+  const shah = () => Object.entries(cfg()).some(([k, v]) => k.startsWith('n.') && v && v.k === 'drone');
   async function restOf() {
-    const L = S.seal, c = chat(); if (!L || restOn || !c || !ready || !(st.auto > 0) || st.rest || S.canPut && !S.canPut()) return; restOn = true;
+    const c = chat(), t = now(); if (deepOn || deep > 0 || !c || !ready || t < deepAt || S.canPut && !S.canPut()) return; deepOn = true; deepAt = t + 5 * MIN;
     try {
-      const e = await entity(c.id), q = (await wait(link().client.getMessages(e, { limit: 400 }), 60000)).filter(m => m && m.date && !m.action).map(slim).filter(x => x.key), r = await unseal(L, q, S.hm, { only: k => !!mean(k), ...(S.rest === undefined ? {} : { rest: S.rest }) });
-      if (!r || !chat() || chat().id !== c.id) return; const add = r.slice(3).filter(([k, v]) => !mean(k) && MEAN[v.k] && !(st.pic[k] && st.pic[k].g)); if (r.length > 3) { st.rest = 1; S.save(); }
-      if (add.length) { for (const [k] of add) (st.pic[k] ||= { t: now() }).g = 1; S.put(add.map(([k, v]) => ['n.' + k, v]), 'Наліпку шахеда із закритого чату занесено'); S.log('закритий чат: решту наліпок підписано'); }
-    } catch (x) { S.log('закритий чат:', why(x)); }
+      const e = await entity(c.id), M = []; for (let i = 0, off = 0; i < 20; i++) { const a = await wait(link().client.getMessages(e, { limit: 100, offsetId: off })); if (!a.length) break; M.push(...a); const z = a[a.length - 1]; if (z.id === off || z.date * 1000 < t - KEEP) break; off = z.id; if (S.rest !== 0) await new Promise(ok => setTimeout(ok, 1000)); }
+      if (!chat() || chat().id !== c.id) return; cap = 2000; try { for (const m of M) take(m); recount(); } finally { cap = 600; } await new Promise(ok => setTimeout(ok, 50));
+      const L = S.seal; if (L && st.auto > 0 && !st.rest && !shah()) {
+        const q = M.filter(m => m && m.date && !m.action).map(slim).filter(x => x.key), r = await unseal(L, q, S.hm, { only: k => !!mean(k), ...(S.rest === undefined ? {} : { rest: S.rest }) }); if (!chat() || chat().id !== c.id) return;
+        const add = (r || []).slice(3).filter(([k, v]) => !mean(k) && MEAN[v.k] && !(st.pic[k] && st.pic[k].g)); if (add.length) { st.rest = 1; for (const [k] of add) (st.pic[k] ||= { t: now() }).g = 1; S.save(); S.put(add.map(([k, v]) => ['n.' + k, v]), 'Наліпку шахеда із закритого чату занесено'); S.log('закритий чат: решту наліпок підписано'); }
+      }
+      deep = shah() ? 1 : 2;
+    } catch (x) { deep = -1; S.log('закритий чат, давніші дописи:', why(x)); } finally { deepOn = false; }
   }
   // новий чи виправлений допис приходить одразу, не чекаючи звірки
   function on(m) { const c = chat(); if (!c || !m || !m.peerId) return false; const p = m.peerId, id = p.channelId != null ? 'c' + p.channelId : p.chatId != null ? 'g' + p.chatId : ''; if (id !== c.id) return false; if (take(m)) recount(); return true; }
@@ -293,7 +300,7 @@ function create(S) {
     state() { const c = chat(), e = c && ents.get(c.id), cnt = sum(st, 's'); return { chat: c ? { n: e ? String(e.title || '').slice(0, 80) : '', kind: c.kind, at: c.at } : null, show: show(), at, bad, MEAN, vill: c ? P().villages().map(r => r.short).sort((a, b) => bare(a).localeCompare(bare(b), 'uk')) : [],
       pics: Object.entries(st.pic).map(([k, x]) => ({ k, n: cnt[k] || 0, t: x.t, e: x.e || '', img: x.img || '', m: mean(k) })).sort((a, b) => !!a.m - !!b.m || b.n - a.n), own: Object.entries(cfg()).filter(([k, v]) => k.startsWith('m.') && v).map(([k, v]) => ({ k, l: v.l })), last: LAST.slice(-12).reverse(), pl: top(sum(st, 'p')).map(([n, c1]) => ({ n, c: c1 })), un: unknown(st, S.norm), th: sum(st, 't'), from: st.from }; },
     // для сторінки стану: чи працює читання, без жодної ознаки самого чату
-    mini: () => ({ on: !!chat(), lab: Object.keys(cfg()).filter(k => k.startsWith('n.') && cfg()[k]).length, ok: !!chat() && !bad && !!at && now() - at < 5 * MIN, auto: st.auto || 0, show: show() }),
+    mini: () => ({ on: !!chat(), lab: Object.keys(cfg()).filter(k => k.startsWith('n.') && cfg()[k]).length, ok: !!chat() && !bad && !!at && now() - at < 5 * MIN, auto: st.auto || 0, show: show(), deep }),
     async pick(id) { let e; try { e = await entity(String(id || '')); } catch (x) { throw err(why(x)); } clear(); st = own(); S.save(); const old = Object.keys(cfg()).filter(k => k !== 'chat').map(k => [k, null]); const r = S.put([...old, ['chat', { id: idOf(e), kind: kindOf(e), at: now() }]], 'Закритий чат вибрано: тихе читання'); setTimeout(() => sync().catch(() => { }), 10); return r; },
     drop() { if (!chat()) throw err('Чат не вибрано'); const r = S.put(Object.keys(cfg()).map(k => [k, null]), 'Закритий чат прибрано'); clear(); st = own(); S.save(); return r; },
     setShow(v) { if (!chat()) throw err('Спершу виберіть чат'); if (v && !Object.values(cfg()).some(x => x && x.p)) throw err('Спершу підпишіть наліпки: за ними карта знає, про які села чат'); return S.put([['show', v ? 1 : null]], v ? 'Цілі із закритого чату: показувати на карті' : 'Цілі із закритого чату: не показувати'); },

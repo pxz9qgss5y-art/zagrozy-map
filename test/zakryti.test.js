@@ -136,7 +136,7 @@ function auto({ key = '07:07|08:08|09:09', chats, msgs, cfg = {}, can = true, re
   const G = chats.map((c, i) => ({ className: 'Channel', id: '90' + i, title: TITLE + i, megagroup: true, date: c / 1000 })), P = msgs.map(([t, x], i) => ({ id: 500 + i, date: Math.floor(t / 1000), message: typeof x === 'string' ? x : '', media: typeof x === 'number' ? doc(x) : undefined, peerId: { channelId: '900' } }));
   X.z = Z.create({ pokaz, seal: seal(key, LAB), canPut: () => X.can, rest: 0, now: () => T1, cfg: () => X.cfg, rows: () => base.MIS.list, norm: base.norm, makeRe: base.makeRe, typeOf: base.typeOf, countOf: base.countOf, km: base.km, hm: HM, save() { }, log: x => X.sent.push('журнал ' + x), emit() { X.emit = 1; }, send: async x => { X.sent.push(x); },
     put: L => { X.puts++; for (const [k, v] of L) if (v === null) delete X.cfg[k]; else X.cfg[k] = v; setTimeout(() => X.z.changed(), 0); return {}; },
-    tg: () => ({ ok: true, lib: { Api: { messages: { GetDialogs }, InputPeerEmpty: Empty }, helpers: { returnBigInt: x => x } }, client: { invoke: async () => ({ className: 'messages.Dialogs', dialogs: [], chats: G, messages: [], users: [] }), getMessages: async (e, o) => { X.asked.push(e.id); return P.slice().sort((a, b) => b.date - a.date).slice(0, o.limit); }, downloadMedia: async () => Buffer.from('RIFF') } }) });
+    tg: () => ({ ok: true, lib: { Api: { messages: { GetDialogs }, InputPeerEmpty: Empty }, helpers: { returnBigInt: x => x } }, client: { invoke: async () => ({ className: 'messages.Dialogs', dialogs: [], chats: G, messages: [], users: [] }), getMessages: async (e, o) => { X.asked.push(e.id); return P.filter(m => !o.offsetId || m.id < o.offsetId).sort((a, b) => b.date - a.date).slice(0, o.limit); }, downloadMedia: async () => Buffer.from('RIFF') } }) });
   X.z.load(rec); X.run = async () => { for (let i = 0; i < 60 && !X.z.mini().auto; i++) { await X.z.sync(); await new Promise(ok => setTimeout(ok, 60)); } await X.z.sync(); await new Promise(ok => setTimeout(ok, 30)); return X; }; return X;
 }
 const DAY1 = 86400e3, GOOD = [[at(7, 7), 1], [at(7, 9), 'Біля ферми'], [at(8, 8), 2], [at(8, 30), 7], [at(9, 9), 3]];
@@ -159,10 +159,16 @@ test('четверту наліпку підписує, якщо її допис
   let X = await auto({ chats: [T1 - DAY1], msgs: [...GOOD, [at(6, 6, 23), 5]] }).run(); assert.deepStrictEqual(X.cfg['n.' + keyOf(5)], { k: 'drone' }); assert.strictEqual(X.z.mini().lab, 4);
   X = await auto({ chats: [T1 - DAY1], msgs: [...GOOD, [at(6, 6, 23), 5], [at(6, 6), 6]] }).run(); assert.strictEqual(X.z.mini().lab, 3, 'дві різні наліпки о тій самій хвилині: не вгадуємо');
 });
-test('наліпка шахеда глибше за сто дописів: карта дивиться далі й підписує її раз', async () => {
-  const fill = Array.from({ length: 130 }, (_, i) => [at(6, 6) + i * 20000, 'Дякую']), W = { chats: [T1 - DAY1], msgs: [[at(6, 6, 23), 5], ...fill, ...GOOD] }, go = async X => { for (let i = 0; i < 40 && !X.cfg['n.' + keyOf(5)]; i++) { await X.z.sync(); await new Promise(ok => setTimeout(ok, 60)); } return X; };
-  const X = await (await auto(W)).run(); await go(X); assert.deepStrictEqual(X.cfg['n.' + keyOf(5)], { k: 'drone' }); assert.strictEqual(X.z.mini().lab, 4);
+test('наліпка шахеда глибоко в чаті: карта читає обидві доби й підписує її раз — з печатки або зі слів після неї', async () => {
+  const fill = (n, s = 20000) => Array.from({ length: n }, (_, i) => [at(6, 8) + i * s, 'Дякую']), go = async X => { for (let i = 0; i < 60 && !X.z.mini().deep; i++) { await X.z.sync(); await new Promise(ok => setTimeout(ok, 60)); } await new Promise(ok => setTimeout(ok, 30)); return X; };
+  const W = { chats: [T1 - DAY1], msgs: [[at(6, 6, 23), 5], ...fill(260, 10000), ...GOOD] }, X = await go(await (await auto(W)).run()); assert.deepStrictEqual(X.cfg['n.' + keyOf(5)], { k: 'drone' }); assert.strictEqual(X.z.mini().lab, 4); assert.strictEqual(X.z.mini().deep, 1);
   delete X.cfg['n.' + keyOf(5)]; const Y = await go(await auto({ ...W, cfg: X.cfg, rec: JSON.parse(JSON.stringify(X.z.record())) })); assert.ok(!Y.cfg['n.' + keyOf(5)], 'власник зняв підпис — після перезапуску карта його не вертає');
+  // час у печатці інший, але одразу після наліпки написали, що це шахед. Старі дописи цілей не вертають
+  const V = await go(await (await auto({ ...W, pokaz: true, msgs: [[at(5, 5, 23), 5], [at(5, 6, 23), 'Реактивний повз Капулівку'], ...fill(260, 10000), ...GOOD] })).run()); assert.deepStrictEqual(V.cfg['n.' + keyOf(5)], { k: 'drone' }); assert.ok(!V.emit);
+  const N = await go(await (await auto({ chats: [T1 - DAY1], msgs: GOOD })).run()); assert.strictEqual(N.z.mini().deep, 2, 'наліпки шахеда в чаті немає — так і кажемо'); assert.strictEqual(N.z.mini().lab, 3);
+});
+test('печатку відкриває і день, у якому пів сотні наліпок: сусідні трійки перевіряє першими', async () => {
+  const L = seal('09:09|10:10|11:11', [['fpv', A], ['end', ''], ['fpv', B]]), q = Array.from({ length: 50 }, (_, i) => ({ key: 'abca'[i % 4], t: at(12, 0) + i * 9 * MIN })).concat([['a', 7, 5], ['b', 8, 5], ['a', 9, 9], ['b', 10, 10], ['c', 11, 11]].map(([key, h, m]) => ({ key, t: at(h, m) }))); const r = await Z.unseal(L, q, HM, { rest: 0, most: 60 }); assert.deepStrictEqual(r.map(x => x[0]), ['a', 'b', 'c']);
 });
 test('наліпки з різних днів теж збираються, а підписане власником лишається', async () => {
   const X = await auto({ chats: [T1 - DAY1], msgs: [[at(9, 9, 23), 3], [at(7, 7), 1], [at(8, 8), 2]], cfg: { chat: { id: 'c900', kind: 'група', at: 1 }, ['n.' + keyOf(2)]: { k: 'no' } } }).run(); assert.deepStrictEqual(X.cfg['n.' + keyOf(2)], { k: 'no' }); assert.deepStrictEqual(X.cfg['n.' + keyOf(3)], { k: 'fpv', p: B }); assert.strictEqual(X.z.mini().lab, 3);
