@@ -12,7 +12,7 @@ test('кожне місце таблиці: рядок каналу стає р�
   assert.deepStrictEqual(T.MIS.bad, []); assert.ok(T.MIS.list.length > 500);
   const bad = [];
   for (const r of T.MIS.list) {
-    if (/^напрямок - м\. /.test(r.short)) continue;   // транзит у бік міста: окреме правило
+    if (/^напрямок - м\. /.test(r.short) || r.inner) continue;   // транзит у бік міста й частини сіл за межами громад: окремі правила
     const p = last(parse(['16:41 ' + r.short, '16:40 ' + r.reg]));
     if (!p || km(p, r) > 0.02 && !(T.MIS.list.some(q => q !== r && q.key === r.key && q.reg === r.reg && km(p, q) < 0.02))) bad.push(r.title + ' → ' + (p ? p.label + ' ' + p.lat + ', ' + p.lon : 'немає'));
   }
@@ -59,4 +59,10 @@ test('мережа курсу: місце з новим підписом вон�
 test('рядок таблиці з помилкою не йде на карту, а потрапляє до списку помилок', () => {
   const r = M.read('ID,Title,Short title,Location type,Location code,Lat,Lng\n1,"Нікополь, А",А,area,nikopol,34.4,47.5\n2,"Нікополь, Б",Б,area,nikopol,,\n3,"Нікополь, В",В,area,nikopol,47.55,34.4\n4,Нікополь,Нікополь,region,nikopol,47.5,34.4\n');
   assert.deepStrictEqual(r.list.map(x => x.label), ['В, Нікополь']); assert.strictEqual(r.bad.length, 2);
+});
+test('частини Нововоронцовки: точка є, але «Центр» чи «Лікарня» звичайного каналу туди не потрапляє', () => {
+  const L = T.MIS.list.filter(r => r.inner), v = T.MIS.list.find(r => r.label === 'Нововоронцовка'); assert.strictEqual(L.length, 10);
+  for (const r of L) { assert.ok(r.label.endsWith(', Нововоронцовка'), r.label); assert.ok(km(r, v) < 2.2, r.label + ' далеко від селища'); assert.ok(!(T.MIS.find(r.short, '', null) || []).some(x => x.r.inner), r.short); assert.strictEqual(T.MIS.find(r.label, '', null)[0].r, r);
+    const p = last(parse(['16:41 ' + r.short, '16:40 Нікополь'])); assert.ok(!p || km(p, v) > 10, r.short); }
+  assert.strictEqual(last(parse(['16:41 Лікарня', '16:40 Покровська СТГ'])).label, 'Лікарня, Покровське'); assert.strictEqual(T.MIS.one(T.MIS.find('Лікарня', '', null)[0].r.key).label, 'Лікарня, Покровське');
 });

@@ -148,7 +148,7 @@ html.app #ttl::after{content:' · Vulkan';font-size:11px;font-weight:600;color:#
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
-<title>Нікопольщина — загрози</title>
+<title>FPV-радар · карта загроз</title>
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" onerror="this.onerror=null;this.href='https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css'">
 <style>
 :root{
@@ -305,7 +305,7 @@ body.tv #sheet,body.tv .tb,body.tv #chips,body.tv #banner,body.tv #alr,body.tv #
 .leaflet-tooltip{background:var(--p2);color:var(--tx);border:1px solid var(--line2);border-radius:10px;font-size:12.5px;box-shadow:0 6px 20px rgba(0,0,0,.4);padding:5px 9px}
 .leaflet-tooltip::before{display:none}
 .hl{background:none!important;border:0!important;box-shadow:none!important;color:rgba(255,255,255,.34)!important;font-size:10px!important;font-weight:700;letter-spacing:.8px;
- text-transform:uppercase;text-shadow:0 1px 3px #000,0 0 8px #000;white-space:nowrap;transition:color .5s}
+ text-transform:uppercase;text-shadow:0 1px 3px #000,0 0 8px #000;white-space:nowrap;transition:color .5s;margin-top:18px}   /* під назвою міста, а не поверх неї */
 .hl.hot{color:#ff8a9c!important;text-shadow:0 0 10px rgba(255,61,90,.8),0 1px 3px #000}
 
 /* ---------- Верхня панель ---------- */
@@ -717,6 +717,28 @@ body.night{--night:1}
 .mk.calm .ic svg,.mk.calm .lift,.mk.calm .swm{animation:none!important}
 /* картки поза екраном браузер не розкладає — список зі сотнею цілей не гальмує */
 .card{content-visibility:auto;contain-intrinsic-size:auto 76px}
+/* ---------- Чіткість на комп'ютері ---------- */
+/* Панель на широкому екрані не їздить, тож окремий шар відеокарти їй не потрібен: з ним за масштабу Windows 125% і 150% браузер кладе її не точка в точку, і літери розмиті */
+@media(min-width:900px){#sheet{will-change:auto}}
+/* підпис ставимо посередині відступами, а не зсувом: зсув на пів точки розмивав і рамку, і літери */
+.lab{left:-92px;right:-92px;transform:none;width:max-content;margin:0 auto}
+/* Звичайний монітор (щільність 1–1,4): точок мало, тож кожна має бути чіткою. Панелі — суцільні, без розмитого скла (на суцільному тлі Windows вмикає ClearType), дрібні сірі
+   підписи — більші й світліші, лінії значків — точка в точку, без світіння довкола. На телефонах і екранах 1,5× і густіших усе як було */
+@media(min-width:900px) and (max-resolution:1.49dppx){
+ :root{--p1:#0d1019;--p2:#171b28;--mu:#aeb4c9;--mu2:#8a91a8;--line:rgba(255,255,255,.13);--line2:rgba(255,255,255,.2)}
+ .glass,#sheet,#tabbar,#banner,#qc,#northBtn,#toast{-webkit-backdrop-filter:none;backdrop-filter:none}
+ /* обрізання по заокругленому краю теж вимикає ClearType, тож край панелі обрізаємо інакше, а карткам обрізати нічого (коли цілей багато, картки поза екраном і далі не розкладаються) */
+ #sheet{overflow:visible}#views{clip-path:inset(0 round 27px)}.card{overflow:visible}#list:not(.calm) .card{content-visibility:visible}
+ #sheet .view{background:#0c0f18;isolation:isolate}html:not(.rz) #sheet .scroll,#lvl:not(.l1)~#sheet .scroll{background:#0c0f18}html.rz #sheet::before{z-index:1}   /* різдвяний сніг у спокої падає за списком, як і було */
+ #hud .cap{clip-path:inset(-30px -60px)}#hud .cap .tx{background:#0d1019;padding:0 3px;margin:0 -3px}
+ #sheet{background:#0c0f18}#tabbar{background:#0c0f16}#qc,#northBtn,#pm,.pkb,#alr,#msgT,#folPill,#bigEta,#offArr{background:#10131c}#banner{background:#782039}#banner.info{background:#1c3468}
+ .ib.on{background:#262b50}#predBtn.on{background:#3b2f55}#lvl.l3{background:linear-gradient(90deg,#ec3a56,#cf2547)}
+ .cap small{font-size:12.5px}.cm,.sc small,.pp{font-size:13px}.st,.vid{font-size:11px}.sec{font-size:12px}#lvl .lt{font-size:12.5px}.chip .cn{font-size:12px}#tabbar>button:not(.on):not(#tbC){color:#c3cad9}
+ .ib svg.i,.back svg.i{width:24px;height:24px}.chip .cc svg{width:16px;height:16px}
+ .badge svg{width:26px;height:26px;filter:none}.big .n.hot{text-shadow:none}.card::before{box-shadow:none}
+ #chips .chip{box-shadow:0 1px 3px rgba(0,0,0,.5)}
+ .lab{font-size:12px;background:#0b0e15}.mk .numb{font-size:11px;line-height:14px;height:17px}
+ .hl{font-size:11px!important;color:rgba(255,255,255,.72)!important;text-shadow:0 0 2px #000,0 1px 2px #000}.hl.hot{color:#ff9aaa!important}}
 /* підпис джерел карти згорнутий у «i»; розгортається натисканням */
 .maplibregl-ctrl-attrib.maplibregl-compact-show:not(.u) .maplibregl-ctrl-attrib-inner{display:none}
 .maplibregl-ctrl-attrib.maplibregl-compact-show:not(.u){padding:0!important;min-height:24px}
@@ -729,11 +751,11 @@ body.night{--night:1}
  const l=document.createElement('link');l.rel='stylesheet';l.href='rizdvo.css';document.head.append(l);h.classList.add('rz');
  const t=setInterval(()=>{if(Date.now()<K)return;h.classList.remove('rz');l.remove();clearInterval(t)},60000)})();
 </script></head><body><div id="nightV"></div>
-<div id="splash"><div class="sp"><div class="radar"><i></i><i></i></div><b id="spT">Нікопольщина</b><small>Карта загроз · наживо</small></div></div>
+<div id="splash"><div class="sp"><div class="radar"><i></i><i></i></div><b id="spT">FPV-радар</b><small>Карта загроз · наживо</small></div></div>
 <div id="map"></div><div id="vign"></div><div id="flash"></div>
 
 <div id="hud">
- <div class="cap glass"><span id="live" class="dotl"></span><span class="tx"><b id="ttl">Нікопольщина</b><small><span id="clk" class="num">--:--</span> · <span id="stat">підключення…</span></small></span></div>
+ <div class="cap glass"><span id="live" class="dotl"></span><span class="tx"><b id="ttl">FPV-радар</b><small><span id="clk" class="num">--:--</span> · <span id="stat">підключення…</span></small></span></div>
  <button class="ib glass" id="predBtn" aria-label="Прогноз руху"><svg class="i" viewBox="0 0 24 24"><path d="M3 20l6-6"/><path d="M9 14l3-8 3 8"/><path d="M12 6V3"/><path d="M15 14l6-6"/><circle cx="12" cy="14" r="1.6" fill="currentColor"/></svg></button>
  <button class="ib glass" id="fitBtn" aria-label="Показати всі активні"><svg class="i" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
  <button class="ib glass" id="meBtn" aria-label="Моє місце"><svg class="i" viewBox="0 0 24 24"><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/></svg></button>
@@ -804,12 +826,12 @@ body.night{--night:1}
  const TN={fpv:'FPV',drone:'Шахед',molniya:'Молнія',lancet:'Ланцет',orlan:'Орлан',zala:'ZALA',supercam:'Supercam',mavic:'Мавік/скиди',uav:'БпЛА',recon:'Розвідник',missile:'Ракета',kab:'КАБ',arty:'Артобстріл',other:'Загроза'};
  const tz=(()=>{try{new Intl.DateTimeFormat('en',{timeZone:'Europe/Kyiv'});return 'Europe/Kyiv'}catch{return 'Europe/Kiev'}})();
  const hmk=t=>{try{return new Date(t).toLocaleTimeString('uk-UA',{hour:'2-digit',minute:'2-digit',timeZone:tz})}catch{return new Date(t).toTimeString().slice(0,5)}};
- async function draw(){if(window.__mapOK){const b=document.getElementById('nomap');if(b)b.remove();clearInterval(iv);return}let box=document.getElementById('nomap');if(!box){box=document.createElement('div');box.id='nomap';box.style.cssText='position:fixed;inset:0;z-index:99999;background:#0b0f17;color:#e8ecf3;font:16px system-ui,sans-serif;padding:18px;overflow:auto';box.innerHTML='<h2 style="margin:0 0 6px">Нікопольщина — загрози</h2><p style="color:#ffb020">Карта не завантажилась. Отримую список загроз…</p>';document.body.appendChild(box)}
+ async function draw(){if(window.__mapOK){const b=document.getElementById('nomap');if(b)b.remove();clearInterval(iv);return}let box=document.getElementById('nomap');if(!box){box=document.createElement('div');box.id='nomap';box.style.cssText='position:fixed;inset:0;z-index:99999;background:#0b0f17;color:#e8ecf3;font:16px system-ui,sans-serif;padding:18px;overflow:auto';box.innerHTML='<h2 style="margin:0 0 6px">FPV-радар · карта загроз</h2><p style="color:#ffb020">Карта не завантажилась. Отримую список загроз…</p>';document.body.appendChild(box)}
   const get=u=>Promise.race([fetch(u,{cache:'no-store'}).then(r=>r.ok?r.json():null),new Promise(r=>setTimeout(()=>r(null),12000))]).catch(()=>null);
   const [ev,st]=await Promise.all([get('api/events'),get('api/status?k')]);
   const healthy=st&&st.health&&st.health.ok&&st.channels&&st.channels.length;   /* сервер щойно прокинувся або канали не читаються — це не «спокійно» */
   const act=Array.isArray(ev)&&healthy?ev.filter(e=>e.status!=='ended'):Array.isArray(ev)&&ev.some(e=>e.status!=='ended')?ev.filter(e=>e.status!=='ended'):null;
-  box.innerHTML='<h2 style="margin:0 0 6px">Нікопольщина — загрози</h2><p style="color:#ffb020;margin:0 0 14px">Карта на цьому пристрої не завантажилась (немає зв’язку з сервером карти або телефон не підтримує WebGL). Нижче — список загроз без карти.</p>'+
+  box.innerHTML='<h2 style="margin:0 0 6px">FPV-радар · карта загроз</h2><p style="color:#ffb020;margin:0 0 14px">Карта на цьому пристрої не завантажилась (немає зв’язку з сервером карти або телефон не підтримує WebGL). Нижче — список загроз без карти.</p>'+
    (act==null?'<p style="font-size:20px;color:#ffb020"><b>НЕМАЄ ДАНИХ</b><br><small>Це не означає, що загроз немає. Під час тривоги — в укриття.</small></p>':
     !act.length?'<p style="font-size:20px;color:#3ddc84"><b>Активних загроз немає</b><br><small>оновлено о '+hmk(Date.now())+'</small></p>':
     '<p style="font-size:20px;color:#ff3d5a"><b>Активних загроз: '+act.length+'</b></p>'+act.map(e=>{const l=e.pts&&e.pts[e.pts.length-1];return '<div style="padding:10px;margin:6px 0;border-radius:10px;background:#161b26"><b>'+esc(TN[e.type]||'Загроза')+(e.num!=null?' #'+e.num:'')+'</b> · '+hmk(e.t)+'<br>'+esc(l?l.label:'місце не вказано')+'</div>'}).join(''))+
@@ -843,7 +865,8 @@ function dashOf(d){if(!d)return null;const a=String(d).trim().split(/[\s,]+/).ma
 function bucket(kind,dash,pane){const key=kind+'|'+(dash||'')+'|'+(pane||'');let b=B.get(key);if(b)return b;
  b={key,kind,dash:dashOf(dash),pane,feats:new Map(),dirty:true,id:'lgl'+B.size};B.set(key,b);addBucket(b);return b}
 function beforeFor(b){if(!M)return;const ids=[...B.values()].filter(x=>x!==b&&M.getLayer(x.id));
- if(b.pane==='front'){const st=M.getStyle();const sym=st&&st.layers.find(l=>l.type==='symbol');const ov=ids.find(x=>x.pane!=='front');return ov?ov.id:(sym?sym.id:undefined)}
+ if(b.pane==='front'){const st=M.getStyle();const sym=st&&st.layers.find(l=>l.type==='symbol');const ov=ids.find(x=>x.pane!=='front');
+  if(ov&&sym&&st)return st.layers.find(l=>l.id===ov.id||l.id===sym.id).id;return ov?ov.id:(sym?sym.id:undefined)}   // нижчий із двох: лінія фронту — і під цілями, і під назвами міст
  const up=ids.find(x=>x.pane!=='front'&&ORDER[x.kind]>ORDER[b.kind]);return up?up.id:undefined}
 function arrowImg(){if(!M||(M.hasImage&&M.hasImage('lgl-arw')))return;try{const n=32,cv=document.createElement('canvas');cv.width=cv.height=n;const g=cv.getContext('2d');g.fillStyle='#fff';g.beginPath();g.moveTo(n/2,3);g.lineTo(n-7,n-6);g.lineTo(7,n-6);g.closePath();g.fill();
  M.addImage('lgl-arw',g.getImageData(0,0,n,n),{sdf:true,pixelRatio:2})}catch(e){}}
@@ -928,11 +951,34 @@ function vecHit(pt){if(!VHIT.size||!M||!M.queryRenderedFeatures)return null;cons
 function vecTip(v,ms){if(!v.tt)return;if(vtip)vtip._detach();const p=LLa(v.ll);vtip=new Mk(p,{icon:{html:'',iconSize:[0,0]},interactive:false});vtip.bindTooltip(v.tt.c,{...v.tt.opts,permanent:true});vtip._attach();clearTimeout(vtipT);vtipT=setTimeout(()=>{if(vtip){vtip._detach();vtip=null}},ms)}
 function vecHits(){M.on('click',e=>{const v=vecHit(e.point);if(!v)return;e._lglHit=true;vecTip(v,2600);if(v.click)v.click({latlng:{lat:e.lngLat.lat,lng:e.lngLat.lng},originalEvent:e.originalEvent})});
  let mt=0;M.on('mousemove',e=>{const n=Date.now();if(n-mt<80)return;mt=n;const v=vecHit(e.point);try{M.getCanvas().style.cursor=v&&v.click?'pointer':''}catch{}if(v&&v.tt)vecTip(v,1500)})}
+// ---------- чіткість ----------
+// Скільки точок малюємо на одну точку сторінки. До 2× — рівно стільки, скільки має екран. На екранах густіших за 2× (айфон — 3×) пласку карту
+// теж малюємо в повній щільності, а в 3D, в економному режимі й там, де телефон не встигає за рухом карти, лишаємо 2×, як було
+let SLOW=false;try{SLOW=sessionStorage.getItem('tm_slow')==='1'}catch{}
+const LSV=k=>{try{return JSON.parse(localStorage.getItem('tm_'+k))}catch{return null}};
+function crispPR(){const d=devicePixelRatio||1;return d<=2?d:SLOW||LSV('eco')||LSV('d3')?2:Math.min(d,3)}
+function prSync(){if(!M||!M.getPixelRatio)return;const r=crispPR();if(Math.abs(M.getPixelRatio()-r)<.01)return;M.setPixelRatio(r);try{M.redraw()}catch{}}
+// Масштаб екрана чи сторінки змінили (Windows 125%, Ctrl і «+», інший монітор) — перемальовуємо в новій щільності. Раніше лишалась та, з якою карту відкрили, і картинка розтягувалась
+function prWatch(){try{matchMedia('(resolution:'+(devicePixelRatio||1)+'dppx)').addEventListener('change',()=>{prSync();W&&W._fire('density');prWatch()},{once:true})}catch{}}
+// Полотно — точка в точку з екраном: за масштабу 125% чи 150% сторінка має не цілу кількість точок, полотно трохи розтягувалось, і посеред екрана все ставало м'яким
+function pixelFit(){const f=M._resizeCanvas;if(typeof f!=='function')return;M._resizeCanvas=function(w,h,r){f.call(this,w,h,r);const c=this._canvas;c.style.width=c.width/r+'px';c.style.height=c.height/r+'px'};
+ const e=M.getContainer(),r=M.getPixelRatio();if(e.clientWidth*r%1||e.clientHeight*r%1)M.resize()}
+// Знімок, менший за свою плитку, рушій бере з удвічі грубішої копії й знову розтягує. Просимо точнішу копію (зсув рівня -.7) і злегка підкреслюємо краї (SHP), як це роблять переглядачі фото.
+// Спершу пробуємо, чи відеокарта таку програму приймає; ні — лишається звична програма рушія. Рушій закріплено версією в адресі; у новій версії рядки можуть бути інші, тоді просто нічого не міняється
+const SHP='.35';
+function rasterSharp(t){if(!/u_spin_weights/.test(t))return t;let n=0,F='texture2D';
+ const q=t.replace(/(vec4\s+color([01])\s*=\s*)(texture(?:2D)?)\(\s*u_image\2\s*,\s*v_pos\2\s*\)\s*;/g,(m,a,i,f)=>{n++;F=f;return a+(i==='0'?'u_fade_t<1.':'u_fade_t>0.')+'?rsh(u_image'+i+',v_pos'+i+'):vec4(0.);'});
+ return n===2&&/void\s+main\s*\(/.test(q)?q.replace(/void\s+main\s*\(/,m=>`vec4 rsh(sampler2D s,vec2 p){vec4 c=${F}(s,p,-.7);vec2 d=vec2(.00390625,0.);vec3 b=(${F}(s,p+d,-.7)+${F}(s,p-d,-.7)+${F}(s,p+d.yx,-.7)+${F}(s,p-d.yx,-.7)).rgb*.25;c.rgb=clamp(c.rgb+(c.rgb-b)*${SHP},0.,c.a);return c;}\n`+m):t}
+function sharpGL(){if(LSV('eco'))return;try{const g=M.painter.context.gl,f=g.shaderSource;if(typeof f!=='function')return;
+ g.shaderSource=function(s,t){const q=rasterSharp(t);if(q!==t){f.call(g,s,q);g.compileShader(s);if(g.getShaderParameter(s,g.COMPILE_STATUS))return;console.warn('знімок без підкреслення країв')}return f.call(g,s,t)}}catch{}}
+// Телефон не встигає (половина кадрів під час руху довша за 30 мс) — до кінця цього відкриття малюємо в 2×
+function speedWatch(){let a=[],t=0;M.on('render',()=>{if(SLOW||M.getPixelRatio()<=2||!M.isMoving()){t=0;return}const n=performance.now();if(t&&n-t<400)a.push(n-t);t=n;
+  if(a.length>=50){a.sort((x,y)=>x-y);if(a[25]>30){SLOW=true;try{sessionStorage.setItem('tm_slow','1')}catch{}setTimeout(prSync,0)}a=[]}})}
 function wrap(id,opts){
  let fellBack=false;
- // айфон має щільність 3× — малюємо карту в 2× (на око та сама чіткість, а роботи відеокарті вдвічі менше)
  try{if(ML.Marker&&ML.Marker.prototype._updateOpacity)ML.Marker.prototype._updateOpacity=function(){}}catch{}   // у 3D кожен значок щокадру питав відеокарту «чи не за горою я» — для рівнинної Нікопольщини не потрібно, а гальмувало
- M=new ML.Map({container:id,style:VEC,center:[34.396,47.567],zoom:12-ZO,attributionControl:{compact:true},maxPitch:70,dragRotate:true,touchPitch:true,pitchWithRotate:true,fadeDuration:150,pixelRatio:Math.min(devicePixelRatio||1,2)});
+ M=new ML.Map({container:id,style:VEC,center:[34.396,47.567],zoom:12-ZO,attributionControl:{compact:true},maxPitch:70,dragRotate:true,touchPitch:true,pitchWithRotate:true,fadeDuration:150,pixelRatio:crispPR()});
+ pixelFit();sharpGL();speedWatch();prWatch();
  window.__ml=M;window.__mapOK=1;if(window.APPhook)window.APPhook(M);
  const onStyle=()=>{styleOk=true;for(const b of B.values()){b.dirty=true}for(const b of B.values())addBucket(b);W._fire('style');kick()};
  M.on('style.load',onStyle);
@@ -960,7 +1006,7 @@ function wrap(id,opts){
     for(const n of ['touchend','touchcancel'])cv.addEventListener(n,()=>{clearTimeout(tm);setTimeout(()=>{W._lp=false},400)},{passive:true})}   // відпускання пальця після довгого натискання — не окремий дотик
    else if(['zoomend','moveend','movestart','zoomstart','move','zoom','rotate','pitch','load'].includes(ev))M.on(ev,()=>fn({}));
    return W},
-  off(){return W},invalidateSize(){M.resize();return W}};
+  off(){return W},invalidateSize(){M.resize();return W},prSync};
  return W}
 window.L={
  map:wrap,latLng:(a,b)=>b!=null?{lat:+a,lng:+b}:LLa(a),
@@ -1044,8 +1090,8 @@ const I={chev:'<svg class="i chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/><
  pred:'<svg class="i" viewBox="0 0 24 24" style="width:14px;height:14px"><path d="M3 20l6-6"/><path d="M9 14l3-8 3 8"/><path d="M15 14l6-6"/></svg>'};
 
 const P={on:ls.get('on',{}),age:ls.get('age',60),ended:ls.get('ended',true),sound:ls.get('sound',false),vib:ls.get('vib',true),
- pred:ls.get('pred',false),est:ls.get('est',true),d3:ls.get('d3',false),comets:ls.get('comets',true),voice:ls.get('voice',false),hidden:ls.get('hidden',{}),pins:ls.get('pins',{}),hromF:ls.get('hromF',[]),chF:ls.get('chF',[]),fsets:ls.get('fsets',[]),views:ls.get('views',[]),sort:ls.get('sort','new'),group:ls.get('group',false),hc:ls.get('hc',false),bigui:ls.get('bigui',false),eco:ls.get('eco',false),elder:ls.get('elder',false),labSize:ls.get('labSize','m'),shel:ls.get('shel',false),ukr:ls.get('ukr',false),grid:ls.get('grid',false),iso:ls.get('iso',false),nearOnly:ls.get('nearOnly',false),conf2:ls.get('conf2',false),radF:ls.get('radF',0),preset:ls.get('preset',null),hpulse:ls.get('hpulse',true),heat:ls.get('heat',false),corr:ls.get('corr',false),radar:ls.get('radar',false),tv:false,heatH:ls.get('heatH',24),labels:ls.get('labels',true),style:ls.get('style',null)||'auto',unc:ls.get('unc',true),places:ls.get('places',[]),pushAll:ls.get('pushAll',false),pushPred:ls.get('pushPred',true),quietOn:ls.get('quietOn',false),qFrom:ls.get('qFrom',23),qTo:ls.get('qTo',7),night:ls.get('night','off'),front:ls.get('front',true),alarm:ls.get('alarm',false),tab:'now'};
-const save=()=>{for(const k of ['on','age','ended','sound','vib','pred','labels','style','unc','places','pushAll','pushPred','front','est','d3','comets','voice','hpulse','heat','corr','radar','hidden','pins','hromF','chF','fsets','views','sort','group','hc','bigui','eco','elder','labSize','shel','ukr','grid','iso','nearOnly','conf2','radF','preset','quietOn','qFrom','qTo','night','alarm'])ls.set(k,P[k])};
+ pred:ls.get('pred',false),est:ls.get('est',true),d3:ls.get('d3',false),comets:ls.get('comets',true),voice:ls.get('voice',false),hidden:ls.get('hidden',{}),pins:ls.get('pins',{}),hromF:ls.get('hromF',[]),pushH:ls.get('pushH',[]),chF:ls.get('chF',[]),fsets:ls.get('fsets',[]),views:ls.get('views',[]),sort:ls.get('sort','new'),group:ls.get('group',false),hc:ls.get('hc',false),bigui:ls.get('bigui',false),eco:ls.get('eco',false),elder:ls.get('elder',false),labSize:ls.get('labSize','m'),shel:ls.get('shel',false),ukr:ls.get('ukr',false),grid:ls.get('grid',false),iso:ls.get('iso',false),nearOnly:ls.get('nearOnly',false),conf2:ls.get('conf2',false),radF:ls.get('radF',0),preset:ls.get('preset',null),hpulse:ls.get('hpulse',true),heat:ls.get('heat',false),corr:ls.get('corr',false),radar:ls.get('radar',false),tv:false,heatH:ls.get('heatH',24),labels:ls.get('labels',true),style:ls.get('style',null)||'auto',unc:ls.get('unc',true),places:ls.get('places',[]),pushAll:ls.get('pushAll',false),pushPred:ls.get('pushPred',true),quietOn:ls.get('quietOn',false),qFrom:ls.get('qFrom',23),qTo:ls.get('qTo',7),night:ls.get('night','off'),front:ls.get('front',true),alarm:ls.get('alarm',false),tab:'now'};
+const save=()=>{for(const k of ['on','age','ended','sound','vib','pred','labels','style','unc','places','pushAll','pushPred','front','est','d3','comets','voice','hpulse','heat','corr','radar','hidden','pins','hromF','pushH','chF','fsets','views','sort','group','hc','bigui','eco','elder','labSize','shel','ukr','grid','iso','nearOnly','conf2','radF','preset','quietOn','qFrom','qTo','night','alarm'])ls.set(k,P[k])};
 let REPLAY=false,RT=0;
 let data=[],cfg={},AREAS={},PLACES=[],me=null,meMk=null,watch=null,ac=null,lastOk=0,seen=null,listSeen=null,sel=null,view='list';
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1881,7 +1927,7 @@ function openDetail(id,refresh){
   ${e.toward&&!e.toward.adm?`<div class="sec">Напрямок руху (за каналом)</div><div class="note" style="padding:4px 6px">→ <b>${esc(e.toward.label)}</b> · ${hm(e.toward.t)}${e.toward.transit?'<br><span style="color:var(--mu2)">Транзит — летить за межі району. Це напрямок, а не місце дрона.</span>':'<br><span style="color:var(--mu2)">Куди летить — не місце дрона. На карті тонкий пунктир.</span>'}</div>`:''}
   ${e._off?`<div class="note" style="padding:4px 6px">Поруч ще ${e._lane.n-1} ${plural(e._lane.n-1,'загроза','загрози','загроз')} — на карті значки розведено до ${e._off.m} м, щоб не злипались.</div>`:''}
   <div class="sec">Стан цілі</div><div class="kv">${(()=>{const st=stateOf(e),v=speedOf(e),src0=(e.srcs||[e.src])[0];
-   return [['Стан',st.t],v?['Швидкість',spdTxt(e,v)]:null,['Достовірність',relOf(e)],src0?['Веде канал','@'+src0]:null,
+   return [['Стан',st.t],v?['Швидкість',spdTxt(e,v)]:null,['Достовірність',relOf(e)],src0?['Веде канал',((e.links||[e.link])[0]?'@':'')+src0]:null,
     !ended&&e.exp?['Зникне',hm(e.exp)+', якщо канал не напише нового']:null].filter(Boolean).map(r=>`<small>${r[0]}</small><b>${esc(r[1])}</b>`).join('')})()}</div>
   ${pbox}
   ${e.nopos?`<div class="sec">Що написав канал</div><div class="note">${(e.lines||[]).map(esc).join('<br>')||'Місце не вказано.'}</div>`:
@@ -1906,8 +1952,8 @@ function fit(e){if(!e.pts.length)return;const pr=P.pred?predict(e):null,of=e._of
 
 // ===================== Налаштування =====================
 function bindSw(root){root.querySelectorAll('.sw').forEach(b=>b.onclick=()=>{const k=b.dataset.k;P[k]=!P[k];b.classList.toggle('on',P[k]);save();
-  if(k==='sound'){if(P.sound){unlockAudio();beep(1)}sndLockUI()}if(k==='pred')predUI();if(k==='pushAll'||k==='pushPred'||k==='quietOn')pushSync();if(k==='quietOn'&&view==='set')drawSettings();if(k==='front')drawFront();if(k==='alarm')alrOn();if(k==='d3')set3d();if(k==='voice'&&P.voice)say('Озвучку увімкнено');
-  if(k==='heat'||k==='corr'){deckStatic();if(view==='set')drawSettings();else drawLayers()}if(k==='tv')tvApply();if(['hc','bigui','eco','elder'].includes(k))uiClasses();if(k==='grid')drawGrid();if(k==='iso')drawIso();if(k==='shel'){shelCacheK='';shelLayer()}if(k==='ukr')ukrOn();P.preset=null;save();drawAll(true);tabUI()})}
+  if(k==='sound'){if(P.sound){unlockAudio();beep(1)}sndLockUI()}if(k==='pred')predUI();if(k==='pushAll'||k==='pushPred'||k==='quietOn')pushSync();if((k==='quietOn'||k==='pushAll')&&view==='set')drawSettings();if(k==='front')drawFront();if(k==='alarm')alrOn();if(k==='d3')set3d();if(k==='voice'&&P.voice)say('Озвучку увімкнено');
+  if(k==='heat'||k==='corr'){deckStatic();if(view==='set')drawSettings();else drawLayers()}if(k==='tv')tvApply();if(['hc','bigui','eco','elder'].includes(k))uiClasses();if(k==='eco')crispSync();if(k==='grid')drawGrid();if(k==='iso')drawIso();if(k==='shel'){shelCacheK='';shelLayer()}if(k==='ukr')ukrOn();P.preset=null;save();drawAll(true);tabUI()})}
 // ===================== Шари і фільтри (вкладка «Шари») =====================
 const PRESETS={min:{n:'Мінімум',v:{pred:false,heat:false,corr:false,comets:true,hpulse:true,unc:false,labels:true,est:true}},
  ana:{n:'Аналітика',v:{pred:true,heat:true,corr:true,comets:true,hpulse:true,unc:true,labels:true,est:true}},
@@ -1985,6 +2031,7 @@ function drawSettings(){
   <div class="pst" id="pushSt">Перевіряю…</div>
   <button class="addb" id="pushOn">🔔 Увімкнути сповіщення</button>
   ${tg('pushAll','Про всі нові загрози в районі','інакше — лише біля моїх місць','#ff3d5a',ic('<path d="M12 4a7 7 0 0 1 7 7v5l2 3H3l2-3v-5a7 7 0 0 1 7-7z"/>'))}
+  ${pushHBox()}
   ${tg('pushPred','Коли рухається в бік моїх місць','за прогнозом руху','#7d5cff',ic('<path d="M3 20l6-6"/><path d="M9 14l3-8 3 8"/><path d="M15 14l6-6"/>'),'pv')}
   ${tg('quietOn','Тихі години','вночі — лише «дуже близько» до моїх місць','#8a7dff',ic('<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/>'))}
   ${P.quietOn?`<div class="qh2">з <select id="qF">${hrsOpt(P.qFrom)}</select> до <select id="qT">${hrsOpt(P.qTo)}</select></div>`:''}
@@ -2006,6 +2053,7 @@ function drawSettings(){
  bindSw($('#set'));
  $('#addMe').onclick=()=>{if(me)addPlace(me.lat,me.lon,'Дім');else{tip('Спершу натисніть кнопку «Моє місце» вгорі або виберіть місце на карті');}};
  $('#pickMe').onclick=pickPlace;
+ $('#set').querySelectorAll('[data-ph]').forEach(b=>b.onclick=()=>{const k=b.dataset.ph,i=P.pushH.indexOf(k);if(i>=0)P.pushH.splice(i,1);else P.pushH.push(k);MUTH.clear();save();pushSync();drawSettings()});
  $('#set').querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{P.places.splice(+b.dataset.del,1);save();pushSync();drawPlaces();drawLevel();drawSettings()});
  $('#set').querySelectorAll('[data-pk]').forEach(sg=>sg.querySelectorAll('button').forEach(b=>b.onclick=()=>{P.places[+sg.dataset.pk].r=+b.dataset.r;save();pushSync();drawLevel();
   sg.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b))}));
@@ -2027,9 +2075,21 @@ const standalone=()=>navigator.standalone||matchMedia('(display-mode: standalone
 const pushOK=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
 const u8=s=>{const b=atob(s.replace(/-/g,'+').replace(/_/g,'/')+'==='.slice((s.length+3)%4));return Uint8Array.from(b,c=>c.charCodeAt(0))};
 const swReady=()=>Promise.race([navigator.serviceWorker.ready,new Promise((_,no)=>setTimeout(()=>no(new Error('фонова частина сторінки не запустилась (приватний режим?)')),10000))]);
+// Громади, про нові загрози в яких сповіщати: шторка телефона, напис угорі, звук. Порожньо — про всі. Окремо від фільтра карти (P.hromF)
+const pushHKeys=()=>P.pushH.filter(k=>!Object.keys(AREAS).length||AREAS[k]);
+const inPushH=e=>{const h=pushHKeys();if(!h.length||!e.pts||!e.pts.length)return true;const k=hromE(e);return !!k&&h.includes(k)};
+const hromShort=k=>{const cut=x=>(areaLabel[x]||x).replace(/ (МТГ|СТГ)$/,''),n=cut(k);return Object.keys(AREAS).filter(x=>cut(x)===n).length>1?(areaLabel[k]||k):n};   // дві «Покровські»: лишаємо МТГ і СТГ
+// Карта всередині додатка: громади він знає з версії Android 2.4 і Windows 1.1. Старішому кнопок не показуємо — вони б нічого не робили
+const appHrom=()=>{const A=window.ZagrozyApp;try{return !A?null:!!(A.hrom||A.info&&JSON.parse(A.info()).hrom)}catch{return false}};   // null — не додаток
+window.APPhrom=()=>pushHKeys();   // додаток читає звідси вибір громад
+window.APPset=(n=15)=>{if(!Object.keys(AREAS).length&&n>0){setTimeout(()=>APPset(n-1),300);return}try{drawSettings();if(view!=='set')go('set');setSheet('full');tabUI();setTimeout(()=>{const g=$('#pushSt');if(g)g.scrollIntoView({block:'start'})},450)}catch{}};   // «Громади» в налаштуваннях додатка ведуть сюди
+function pushHBox(){const a=appHrom();if(a===false||!Object.keys(AREAS).length)return '';const h=pushHKeys(),w=a&&window.ZagrozyApp.windows?'програма':'додаток';
+ const t=a?(h.length?`Громади: ${w} сповіщає про всі загрози у вибраних, про інші мовчить.`:`Громади: не вибрано, тож діють налаштування: ${w==='додаток'?'радіус навколо вас або вся карта':'ваші місця або вся карта'}. Торкніться своєї, щоб ${w} ${w==='додаток'?'сповіщав':'сповіщала'} про загрози в ній.`)+' Біля ваших місць попередимо завжди.'
+  :`Громади: ${h.length?'сповіщаємо про нові загрози лише у вибраних':'зараз сповіщаємо про нові загрози в усіх. Торкніться своєї, щоб лишити тільки її'}. Біля ваших місць попередимо завжди.${P.pushAll?'':' Поки «Про всі нові загрози» вимкнено, вибір діє лише на напис і звук, коли карта відкрита.'}`;
+ return `<div class="pst">${t}</div><div class="fchips" id="pushH" style="padding:4px 12px 10px">${Object.keys(AREAS).map(k=>`<button data-ph="${esc(k)}" aria-pressed="${h.includes(k)}" class="${h.includes(k)?'on':''}">${esc(hromShort(k))}</button>`).join('')}</div>`}
 async function curSub(){try{const r=await swReady();return await r.pushManager.getSubscription()}catch{return null}}
 async function pushUI(){const st=$('#pushSt'),on=$('#pushOn'),te=$('#pushTest');if(!st)return;
- if(window.ZagrozyApp&&document.documentElement.classList.contains('app')){st.className='pst ok';st.textContent='Сповіщення надсилає сам додаток — навіть коли він згорнутий. Радіус і гучний сигнал — у налаштуваннях додатка.';on.textContent='⚙ Налаштування додатка';on.onclick=()=>{try{ZagrozyApp.settings()}catch{}};if(te)te.style.display='none';return}
+ if(window.ZagrozyApp){st.className='pst ok';st.textContent='Сповіщення надсилає сам додаток — навіть коли він згорнутий. Радіус і гучний сигнал — у налаштуваннях додатка.';on.textContent='⚙ Налаштування додатка';on.onclick=()=>{try{ZagrozyApp.settings()}catch{}};if(te)te.style.display='none';for(const k of ['pushAll','pushPred']){const b=$('#set [data-k="'+k+'"]'),r=b&&b.closest('.row');if(r)r.style.display='none'}return}   // ці два перемикачі — про сповіщення браузера, додаток їх не читає
  if(!pushOK()){st.className='pst bad';st.innerHTML=IOS&&!standalone()?'На айфоні сповіщення працюють, лише якщо відкрити карту з початкового екрана: <b>Поділитися → На початковий екран</b>, потім відкрийте іконку «Загрози» і зайдіть сюди знову.':'Цей браузер не підтримує сповіщення.';on.style.display='none';return}
  const s=await curSub();
  if(s&&Notification.permission==='granted'){   // підписка на старий ключ сервера: раніше писало «✓ увімкнено», а сповіщення не приходили
@@ -2037,7 +2097,7 @@ async function pushUI(){const st=$('#pushSt'),on=$('#pushOn'),te=$('#pushTest');
    if(k&&a){const b=new Uint8Array(a),c=u8(k);okKey=b.length===c.length&&b.every((x,i)=>x===c[i])}
    if(okKey){const kn=(await(await fetch('api/push/check',{method:'POST',body:JSON.stringify({sub:s.toJSON()}),signal:TO(8000)})).json()).known;if(kn===false)okKey=false}}catch{}
   if(!okKey){st.className='pst bad';st.textContent='Сповіщення не надходять: підписка застаріла. Натисніть, щоб увімкнути знову.';on.textContent='🔔 Увімкнути знову';te.style.display='none';on.onclick=async()=>{try{await s.unsubscribe()}catch{}pushEnable()};return}}
- if(s&&Notification.permission==='granted'){st.className='pst ok';st.textContent='✓ Сповіщення увімкнено'+(P.places.length?' · місць: '+P.places.length:'')+(P.pushAll?' · усі нові загрози':'');on.textContent='Вимкнути сповіщення';te.style.display='';
+ if(s&&Notification.permission==='granted'){st.className='pst ok';st.textContent='✓ Сповіщення увімкнено'+(P.places.length?' · місць: '+P.places.length:'')+(P.pushAll?(pushHKeys().length?' · нові загрози в громадах: '+pushHKeys().length:' · усі нові загрози'):'');on.textContent='Вимкнути сповіщення';te.style.display='';
   on.onclick=async()=>{try{await fetch('api/push/unsub',{method:'POST',body:JSON.stringify({sub:s.toJSON()})});await s.unsubscribe()}catch{}pushUI()}}
  else{st.className='pst';st.textContent=Notification.permission==='denied'?'Сповіщення заборонені в налаштуваннях телефона (Налаштування → Сповіщення → Загрози).':(P.places.length||P.pushAll?'':'Додайте свої місця вище або увімкніть «Про всі нові загрози». ')+'Сповіщення прийдуть, навіть коли карта закрита.';
   on.textContent='🔔 Увімкнути сповіщення';te.style.display='none';on.onclick=pushEnable}
@@ -2060,7 +2120,7 @@ async function pushCard(){const c=$('#pushCard');if(!c)return;let h='';
  c.innerHTML=h?`<div class="pcard">${h}<button class="pcX" aria-label="Сховати">✕</button></div>`:'';
  const on=c.querySelector('.pcOn');if(on)on.onclick=pushEnable;const x=c.querySelector('.pcX');if(x)x.onclick=()=>{ls.set('pcHide',true);c.innerHTML=''}}
 async function pushSync(s){try{s=s||await curSub();if(!s)return;
- await fetch('api/push/sub',{signal:TO(15000),method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({sub:s.toJSON(),prefs:{all:P.pushAll,pred:P.pushPred,places:P.places,types:P.on,quiet:{on:!!P.quietOn,from:P.qFrom,to:P.qTo}}})})}catch{}}
+ await fetch('api/push/sub',{signal:TO(15000),method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({sub:s.toJSON(),prefs:{all:P.pushAll,pred:P.pushPred,places:P.places,hrom:P.pushH,types:P.on,quiet:{on:!!P.quietOn,from:P.qFrom,to:P.qTo}}})})}catch{}}
 
 // ===================== Фільтри =====================
 function chips(){
@@ -2115,14 +2175,17 @@ function unlockAudio(){try{ac=ac||new(window.AudioContext||window.webkitAudioCon
 ['pointerdown','touchend','click','keydown'].forEach(t=>addEventListener(t,function u(){unlockAudio();if(sndOK())['pointerdown','touchend','click','keydown'].forEach(x=>removeEventListener(x,u,true))},true));
 setTimeout(sndLockUI,1500);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ac&&ac.state!=='running')try{ac.resume()}catch{}if(!document.hidden)setTimeout(sndLockUI,500)});
+const MUTH=new Set();   // цілі, про які мовчали, бо вони не у вибраних громадах: залетить у вибрану — сповістимо
 function alerts(src,live){src=src||data;
  const cur=new Map(src.filter(e=>e.status!=='ended').map(e=>{const l=e.pts[e.pts.length-1];return[e.id,l?l.t+'|'+l.label:'']}));   // останнє місце, а не кількість точок: точка-громада поступається місцю, і точок стільки ж
  let al=null;   // за раз — одне сповіщення, і найперше те, що біля людини чи її місць (раніше далека нова ціль могла його заступити)
  if(seen)for(const e of src){if(e.status==='ended'||P.on[e.type]===false)continue;
-  const prevN=seen.get(e.id),last=e.pts[e.pts.length-1],isNew=prevN==null,moved=prevN!=null&&!!last&&cur.get(e.id)!==prevN&&last.t>=(parseInt(prevN)||0);
+  const prevN=seen.get(e.id),last=e.pts[e.pts.length-1],isNew=prevN==null||MUTH.has(e.id)&&inPushH(e),moved=prevN!=null&&!!last&&cur.get(e.id)!==prevN&&last.t>=(parseInt(prevN)||0);
   const close=!!last&&((me&&(km(me,last)<=3||km(me,nearOf(last))<=3))||P.places.some(pl=>km(pl,last)<=(pl.r||3)||km(pl,nearOf(last))<=(pl.r||3)));
+  if(!close&&!inPushH(e)&&!dangerOf(e))continue;   // не вибрана громада; те, що поруч або летить до людини, показуємо завжди
   if((isNew||(moved&&close))&&(!al||close&&!al.close))al={e,isNew,close}}
  if(al){const{e,isNew,close}=al;try{askHide()}catch{}if(close)closeFb();toast(e,(isNew?'Нова загроза':'Рух')+(live?' · наживо':''));if(P.sound)beep(close?3:1);if(P.vib)try{navigator.vibrate&&navigator.vibrate(close?[300,120,300,120,300]:[220,110,220])}catch{}}
+ MUTH.clear();if(pushHKeys().length)for(const e of src)if(e.status!=='ended'&&!inPushH(e)&&!dangerOf(e))MUTH.add(e.id);
  seen=cur;
 }
 
@@ -2273,7 +2336,7 @@ async function status(){status.at=Date.now();   // згорнута сторін
   if(s.version){if(!status.v0)status.v0=s.version;else if(s.version!==status.v0&&!status.upd){status.upd=1;
    const go_=()=>{try{sessionStorage.setItem('tm_updated',s.version)}catch{}location.reload()};
    document.addEventListener('visibilitychange',()=>{if(!document.hidden)go_()});
-   setTimeout(function chk(){const busy=view==='det'||view==='set'||document.querySelector('#fb.show,.mdl.show')||document.activeElement&&/INPUT|TEXTAREA/.test(document.activeElement.tagName);if(P.sound&&!document.hidden){msgT('Є нова версія карти — вона завантажиться, коли ви згорнете й знову відкриєте сторінку');return}if(!busy)go_();else setTimeout(chk,15000)},4000)}}
+   setTimeout(function chk(){const busy=view==='det'||view==='set'||document.querySelector('#fb.show,.mdl.show')||document.activeElement&&/INPUT|TEXTAREA/.test(document.activeElement.tagName);if(P.sound&&!document.hidden){msgT('Є нова версія карти — вона завантажиться, коли ви згорнете й знову відкриєте сторінку');return}if(!busy)go_();else setTimeout(chk,15000)},4000+Math.random()*26000)}}   // не всі одразу: сотня сторінок, які перезавантажуються в ту саму мить, щойно запущений сервер не встигає обслужити
   try{if(s.pravky!==undefined&&window.PRver)PRver(s.pravky)}catch{}
   stOk=Date.now();const ok=s.health&&s.health.ok;live.className='dotl '+(ok?'ok':'bad');
   if(!REPLAY)$('#stat').textContent=(!s.channels.length?'канали не вказані':ok?s.online?s.online+' онлайн':'наживо · '+s.channels.length+' '+plural(s.channels.length,'канал','канали','каналів'):'⚠ не всі канали');window.__st=s;
@@ -2296,21 +2359,31 @@ setInterval(()=>{onlOld();if(document.hidden||!es)return;if(es.readyState===2||D
 const ML_=()=>window.__ml;
 const RAS={vis:{tiles:[location.origin+'/vt/{z}/{x}/{y}.png'],scheme:'tms',a:'Карта © Visicom'},osm:{tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],a:'© OpenStreetMap'},
  sat:{tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?blankTile=false'],a:'Зображення: Powered by Esri © Esri, Vantor, Earthstar Geographics, GIS User Community'}};   // blankTile=false: де найближчого знімка немає, Esri каже «немає», і карта показує попередній рівень, а не сіру плитку «Map data not yet available»
-// Супутник у 3D на екранах 2× і 3×: плитка 256 точок розтягувалась на 360–720 точок екрана — знімок був розмитий. Беремо на рівень детальніший; на пласкій карті, в економному режимі й на слабкому зв'язку — як раніше (менше даних телефона)
-const satSize=()=>{const c=navigator.connection||{};return P.d3&&(devicePixelRatio||1)>=1.5&&!P.eco&&!c.saveData&&!/2g|3g/.test(c.effectiveType||'')?128:256};
+// Деталізація знімка: плитка 256 точок має лягати на екран не більше ніж точка в точку, інакше знімок розтягується й розмитий. Екран 1× — плитка на 181 точку сторінки, густіший — на 128
+// (сервер Esri той самий, даних більше у 2–4 рази). Економний режим і слабкий зв'язок — як раніше, 256. У застосунку Android малює рідна карта — там детальніше лише в 3D
+const satSize=()=>{const c=navigator.connection||{},d=devicePixelRatio||1;if(P.eco||c.saveData||/2g|3g/.test(c.effectiveType||'')||window.APPhook&&!P.d3)return 256;return d>=1.5?128:181};
 function satSync(m){const s=m.getSource('base-sat');if(s&&s.tileSize!==satSize()){m.removeLayer('base-sat');m.removeSource('base-sat');setTiles()}}   // увімкнули чи вимкнули 3D — знімок перебираємо з потрібною деталізацією
-function baseBefore(m){const L_=m.getStyle().layers;const o=L_.find(l=>/^(alr|heatL|corrL|ukr|lgl)/.test(l.id));   // підкладка — під усіма шарами, хоч коли їх увімкнено
- if(o)return o.id;const s=L_.find(l=>l.type==='symbol');return s?s.id:undefined}
-function darkenVec(m){for(const l of m.getStyle().layers){const id=l.id;if(/^(lgl|base-|hill|alr|ukr)/.test(id))continue;const set=(k,v)=>{try{m.setPaintProperty(id,k,v)}catch{}};
+function baseBefore(m){const L_=m.getStyle().layers;const o=L_.find(l=>/^(alr|heatL|corrL|ukr|lgl)/.test(l.id)||l.type==='symbol');   // підкладка — під усіма шарами, хоч коли їх увімкнено, і під назвами міст (супутник іноді ставав над ними, і назв не було)
+ return o?o.id:undefined}
+// Кольори векторної підкладки. dark — темна карта; sat — під супутником видно лише назви: білі з темним обідком, щоб читались на строкатому знімку;
+// light — власні світлі кольори стилю. Світла підкладка раніше була готовими картинками OpenStreetMap: на густих екранах вони розмиті завжди, а ця малюється в точках екрана
+const VP0=new Map();let vecMode='';
+function paintVec(m,mode){if(vecMode===mode)return;vecMode=mode;for(const l of m.getStyle().layers){const id=l.id;if(/^(lgl|base-|hill|alr|ukr)/.test(id)||/^(heat|corr)/.test(id))continue;
+ const set=(k,v)=>{try{const q=id+'|'+k;if(!VP0.has(q))VP0.set(q,[id,k,m.getPaintProperty(id,k)]);if(mode!=='light')m.setPaintProperty(id,k,v)}catch{}};
  if(l.type==='background')set('background-color','#0b0f17');
  else if(l.type==='fill'){if(/water/.test(id))set('fill-color','#0c1a28');else if(/building/.test(id))set('fill-color','#1a202b');else{set('fill-color','#121721');set('fill-opacity',.6)}}
  else if(l.type==='fill-extrusion'){set('fill-extrusion-color','#1b2130');set('fill-extrusion-opacity',.7)}
  else if(l.type==='line'){if(/water|river|stream|canal/.test(id))set('line-color','#12314a');else if(/boundary|admin/.test(id))set('line-color','#3a4458');else if(/rail/.test(id))set('line-color','#2a303c');else set('line-color',/motorway|trunk|primary/.test(id)?'#39414f':'#252b37')}
- else if(l.type==='symbol'){set('text-color','#9aa4b8');set('text-halo-color','#0b0f17');set('text-halo-width',1.2);set('icon-opacity',.5)}}}
+ else if(l.type==='symbol'){const S=mode==='sat';set('text-color',S?'#ffffff':'#9aa4b8');set('text-halo-color',S?'rgba(6,9,15,.92)':'#0b0f17');set('text-halo-width',S?1.6:1.2);set('icon-opacity',.5)}}
+ if(mode==='light')for(const[id,k,v]of VP0.values())try{m.setPaintProperty(id,k,v)}catch{}}
+// екран став іншої щільності, увімкнули чи вимкнули економний режим — і полотно, і знімок перебираємо під нього
+function crispSync(){const m=ML_();if(!m||!m.getStyle())return;try{map.prSync()}catch{}try{satSync(m)}catch{}}
+map.on('density',crispSync);
 let curBase='';
 function setTiles(){const m=ML_();if(!m||!m.getStyle())return;
  let st=P.style==='auto'||P.style==='dark'?'vec':P.style;if((st==='vdark'||st==='visicom')&&!hasV)st='vec';if(st==='vec'&&map.vecFailed)st='osmdark';
- const want={vdark:['vis',1],visicom:['vis',0],sat:['sat',0],light:['osm',0],osmdark:['osm',1]}[st]||null;
+ const want={vdark:['vis',1],visicom:['vis',0],sat:['sat',0],light:map.vecFailed?['osm',0]:null,osmdark:['osm',1]}[st]||null;
+ if(!map.vecFailed)paintVec(m,st==='light'||st==='sat'?st:'dark');
  if(!curBase&&st==='vec'||curBase!==st){}
  curBase=st;
  for(const k of Object.keys(RAS)){const id='base-'+k,on=!!want&&want[0]===k;
@@ -2321,7 +2394,7 @@ function setTiles(){const m=ML_();if(!m||!m.getStyle())return;
     if(on){const d=want[1];m.setPaintProperty(id,'raster-brightness-min',d?.8:0);m.setPaintProperty(id,'raster-brightness-max',d?.07:1);m.setPaintProperty(id,'raster-saturation',d?-.55:k==='sat'?-.15:0);m.setPaintProperty(id,'raster-hue-rotate',d?190:0);m.setPaintProperty(id,'raster-contrast',d?.08:0)}}}catch(e){console.warn(e)}}
  // підписи векторної підкладки: на растрі Visicom/OSM свої підписи — ховаємо, щоб не двоїлось
  for(const l of m.getStyle().layers){if(l.type!=='symbol'||/^(lgl|ukr)/.test(l.id))continue;try{m.setLayoutProperty(l.id,'visibility',want&&k_hidesLabels(want[0])||/poi/.test(l.id)?'none':'visible')}catch{}}
- try{if(m.getLayer('hill'))m.setLayoutProperty('hill','visibility',want&&want[0]==='sat'?'none':'visible')}catch{}
+ try{if(m.getLayer('hill'))m.setLayoutProperty('hill','visibility',st==='light'||want&&want[0]==='sat'?'none':'visible')}catch{}
  // під растровою підкладкою векторні дороги, будинки й вода все одно малювались (і були не видні) — ховаємо їх, відеокарта малює лише растр
  for(const l of m.getStyle().layers){if(l.type==='symbol'||l.type==='raster'||l.type==='hillshade'||l.type==='background'||/^(lgl|heatL|corrL|hill|alr|ukr)/.test(l.id))continue;if(l.source&&/^(base-|dem|heatS|corrS)/.test(l.source))continue;
   try{m.setLayoutProperty(l.id,'visibility',want?'none':'visible')}catch{}}}
@@ -2339,7 +2412,7 @@ try{maplibregl.addProtocol('rlf',rlfGet)}catch{}
 // висота землі під точкою — «комети» deck.gl малюються на рельєфі, а не під ним (у 3D вони з'їжджали зі своїх маршрутів)
 function landZ(m,p){try{return P.d3&&m.getTerrain()?m.queryTerrainElevation(p)+m.transform.elevation||0:0}catch{return 0}}
 let rlfT=0;
-function set3d(anim=true){const m=ML_();if(!m)return;try{satSync(m)}catch{}try{if(P.d3){if(!m.getSource('demT')){m.addSource('demT',{type:'raster-dem',tiles:['rlf://{z}/{x}/{y}'],tileSize:256,encoding:'terrarium',maxzoom:11,attribution:'Рельєф: Copernicus DEM © DLR, Airbus, EU, ESA · Terrain Tiles (AWS)'});   // окреме джерело для 3D (як радять у MapLibre)
+function set3d(anim=true){const m=ML_();if(!m)return;try{satSync(m)}catch{}try{map.prSync()}catch{}try{if(P.d3){if(!m.getSource('demT')){m.addSource('demT',{type:'raster-dem',tiles:['rlf://{z}/{x}/{y}'],tileSize:256,encoding:'terrarium',maxzoom:11,attribution:'Рельєф: Copernicus DEM © DLR, Airbus, EU, ESA · Terrain Tiles (AWS)'});   // окреме джерело для 3D (як радять у MapLibre)
    if(!m._rlf){m._rlf=1;m.on('sourcedata',e=>{if(e.sourceId==='demT'&&e.tile&&COMETS.length){clearTimeout(rlfT);rlfT=setTimeout(()=>{COMETS=cometData()},300)}})}}
   m.setTerrain({source:'demT',exaggeration:1});m.easeTo({pitch:Math.max(m.getPitch(),50),duration:anim?900:0})}else{m.setTerrain(null);m.easeTo({pitch:0,duration:anim?700:0})}
   if(COMETS.length)COMETS=cometData()}catch{}}
@@ -2347,7 +2420,7 @@ document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest
 const attrFold=()=>{try{for(const a of document.querySelectorAll('.maplibregl-ctrl-attrib')){a.classList.remove('maplibregl-compact-show');a.removeAttribute('open')}}catch{}};
 map.on('style',()=>{const m=ML_();attrFold();m.once('idle',attrFold);setTimeout(attrFold,4000);   // підписи джерел — згорнуті в «i», а не блоком посеред карти
  try{for(const l of m.getStyle().layers){if(l.type!=='symbol'||/^(lgl|ukr)/.test(l.id))continue;const tf=JSON.stringify(m.getLayoutProperty(l.id,'text-field')||'');if(/name/.test(tf)&&!/housenumber|ref/.test(tf))m.setLayoutProperty(l.id,'text-field',['coalesce',['get','name:uk'],['get','name']])}}catch{}   // назви лише українською (було «Nikopol / Нікополь»)
- try{m.setSky&&m.setSky({'sky-color':'#0a1120','horizon-color':'#1a2333','fog-color':'#0b0f17','fog-ground-blend':.55,'horizon-fog-blend':.75,'sky-horizon-blend':.6,'atmosphere-blend':.6})}catch{}if(!map.vecFailed)darkenVec(m);addHill();setTiles();if(P.d3)set3d(false);drawFront();drawAll(true)});
+ try{m.setSky&&m.setSky({'sky-color':'#0a1120','horizon-color':'#1a2333','fog-color':'#0b0f17','fog-ground-blend':.55,'horizon-fog-blend':.75,'sky-horizon-blend':.6,'atmosphere-blend':.6})}catch{}vecMode='';VP0.clear();addHill();setTiles();if(P.d3)set3d(false);drawFront();drawAll(true)});
 // поворот карти: значки й стрілки повертаються відносно карти, а не екрана
 map.on('rotate',()=>{const m=ML_();document.documentElement.style.setProperty('--mb',m.getBearing().toFixed(1)+'deg');northUI()});
 map.on('pitch',northUI);
@@ -2823,7 +2896,7 @@ async function snapMap(){const M_=window.__ml;if(!M_){msgT('Карта ще не
   g.fillStyle='#c9cfdb';g.font=`600 ${10.5*k}px system-ui,sans-serif`;g.fillText(sub,x+23*k,ly+8*k)}
  const now=new Date(),ts=now.toLocaleString('uk-UA',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit',timeZone:TZ});
  g.fillStyle='rgba(5,6,10,.82)';g.fillRect(0,0,W,44*k);g.fillStyle='#fff';g.font=`800 ${16*k}px system-ui,sans-serif`;g.textBaseline='middle';
- g.fillText('Карта загроз · '+(typeof cfg!=='undefined'&&cfg&&cfg.title||'Нікопольщина'),14*k,22*k);g.textAlign='right';g.fillStyle='#ff6b7d';g.fillText(act.length?act.length+' '+plural(act.length,'загроза','загрози','загроз'):'тихо',W-14*k,22*k);
+ g.fillText('Карта загроз · '+(typeof cfg!=='undefined'&&cfg&&cfg.title||'FPV-радар'),14*k,22*k);g.textAlign='right';g.fillStyle='#ff6b7d';g.fillText(act.length?act.length+' '+plural(act.length,'загроза','загрози','загроз'):'тихо',W-14*k,22*k);
  g.textAlign='left';g.fillStyle='rgba(5,6,10,.82)';g.fillRect(0,H-30*k,W,30*k);g.fillStyle='#c9cfdb';g.font=`600 ${11.5*k}px system-ui,sans-serif`;
  g.fillText(ts+' · '+location.host+' · орієнтовно, не для точного наведення',12*k,H-15*k);
  const blob=await new Promise(r=>c.toBlob(r,'image/png'));if(!blob){msgT('Не вдалося зробити знімок');return}
@@ -2865,7 +2938,7 @@ $('#fitBtn').onclick=fitActive;
 setInterval(()=>{try{elderUI();shelLayer()}catch{}},5000);
 setTimeout(()=>{try{uiClasses();openHromLink();drawIso();drawGrid();whatsNew()}catch(e){console.warn(e)}},2500);
 // ===================== Старт =====================
-fetch('api/config').then(r=>r.json()).then(c=>{cfg=c;hasV=!!c.visicom;setTiles();if(c.title){$('#ttl').textContent=c.title;$('#spT').textContent=c.title;document.title=c.title+' — загрози'}
+fetch('api/config').then(r=>r.json()).then(c=>{cfg=c;hasV=!!c.visicom;setTiles();if(c.title){$('#ttl').textContent=c.title;$('#spT').textContent=c.title;document.title=c.title+' · карта загроз'}
  if(c.tiles){customTiles=c.tiles;setTiles()}if(c.center)map.setView(c.center,c.zoom||12,{animate:false})}).catch(()=>{});
 const areaLabel={};
 function loadAreas(){fetch('api/areas').then(r=>r.json()).then(a=>{

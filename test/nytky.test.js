@@ -79,7 +79,7 @@ test('сторінка: ціль упізнається за сталим клю
 });
 
 test('сторінка: «Нова загроза» — раз на ціль, рух поруч — щоразу, і ближнє сповіщення важливіше за далеку нову ціль', () => {
-  const out = [], f = new Function('out', 'km', 'me', `let seen=new Map(),data=[];const P={on:{},places:[],sound:true},askHide=()=>{},closeFb=()=>{},nearOf=p=>p&&p.c?p.c:p,toast=(e,t)=>out.push(t+' '+e.id),beep=n=>out.push(n);${grab('alerts')};return alerts;`)(out, km, { lat: 47.57, lon: 34.4 });
+  const out = [], f = new Function('out', 'km', 'me', `let seen=new Map(),data=[];const P={on:{},places:[],sound:true},askHide=()=>{},closeFb=()=>{},nearOf=p=>p&&p.c?p.c:p,toast=(e,t)=>out.push(t+' '+e.id),beep=n=>out.push(n),MUTH=new Set(),pushHKeys=()=>[],inPushH=()=>true,dangerOf=()=>null;${grab('alerts')};return alerts;`)(out, km, { lat: 47.57, lon: 34.4 });
   const e = (id, ...pts) => ({ id, type: 'fpv', status: 'active', pts: pts.map(([t, label, lat, lon]) => ({ t, label, lat, lon })) }), far = [1, 'Іллінка', 47.7, 34.7], far2 = [2, 'Городище', 47.72, 34.72], near = [3, 'Стара частина', 47.571, 34.401], take = () => out.splice(0);
   f([e('a', far)]); assert.deepStrictEqual(take(), ['Нова загроза a', 1]);
   f([e('a', far, far2)]); assert.deepStrictEqual(take(), []);
