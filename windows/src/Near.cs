@@ -38,14 +38,23 @@ namespace Zagrozy
     {
         public const int AREA = 1, CLOSE = 2, VERY = 3;      // у районі · у радіусі · дуже близько (до 2 км)
 
+        /// <summary>
+        /// Чи сповіщати про загрозу, хоч би як далеко вона була. Вибрано громади — лише про загрози в них;
+        /// сервер не сказав, де загроза (hrom == null), — сповіщаємо: зайве сповіщення краще за пропущене. Те саме правило в Near.java.
+        /// </summary>
+        /// <param name="hrom">громада, де загроза зараз; "" — поза громадами карти</param>
+        public static bool Wide(int radius, bool area, ICollection<string> chosen, string hrom)
+        {
+            return chosen.Count == 0 ? radius == 0 || area : hrom == null || chosen.Contains(hrom);
+        }
+
         /// <param name="me">{широта, довгота} або null, якщо геолокації немає</param>
-        /// <param name="radius">радіус навколо комп'ютера в км; 0 — уся Нікопольщина</param>
-        /// <param name="area">сповіщати про весь район, хоч би який радіус</param>
+        /// <param name="radius">радіус навколо комп'ютера в км</param>
+        /// <param name="all">сповіщати, хоч би як далеко (див. Wide)</param>
         /// <param name="pts">останні точки загрози; порожньо — місце не назване</param>
         /// <returns>null, якщо сповіщати не треба</returns>
-        public static Hit Decide(double[] me, IList<Place> places, int radius, bool area, double[][] pts)
+        public static Hit Decide(double[] me, IList<Place> places, int radius, bool all, double[][] pts)
         {
-            bool all = radius == 0 || area;
             Hit best = null;
             if (me != null) best = Better(best, One(null, Dist(me[0], me[1], pts), radius * 1000.0, all));
             foreach (Place p in places) best = Better(best, One(p.Name, Dist(p.Lat, p.Lon, pts), p.Km * 1000, all));

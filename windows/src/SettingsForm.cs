@@ -74,7 +74,7 @@ namespace Zagrozy
         readonly List<Control> stack = new List<Control>();
         readonly Switch on = new Switch(), all = new Switch(), loud = new Switch(), geo = new Switch(), auto = new Switch();
         readonly Segments radius = new Segments(Prefs.Radii, x => x + " км");
-        readonly Row rState, rGeo, rPlaces, rQuiet;
+        readonly Row rState, rGeo, rPlaces, rQuiet, rHrom, rAll;
         readonly Btn allow = new Btn { Text = "Налаштування Windows" };
         bool laying;
 
@@ -94,14 +94,16 @@ namespace Zagrozy
             rState = new Row("Стан", "", null);
             rPlaces = new Row("Мої місця", "", map);
             rQuiet = new Row("Тихі години", "", null);
+            var pick = new Btn { Text = "Вибрати", Font = Ui.F(9.5) }; pick.Click += (s, e) => { Close(); app.ShowHroms(); };
+            rHrom = new Row("Громади", "", pick);
             rGeo = new Row("Біля цього комп'ютера", "", geo, radius);
 
             Head("Сповіщення");
             Card(rState,
                 new Row("Сповіщати про загрози", "навіть коли вікно карти закрите: значок лишається біля годинника", on),
-                new Row("Про всі загрози на Нікопольщині", "інакше лише біля ваших місць; поки місць немає, сповіщає про всі", all),
+                rAll = new Row("Про всі загрози на Нікопольщині", "", all),
                 new Row("Гучний сигнал, коли загроза дуже близько", "до 2 км: червоне вікно поверх усіх програм і сирена", loud),
-                rPlaces, rQuiet, rGeo,
+                rHrom, rPlaces, rQuiet, rGeo,
                 new Row("Перевірка", "покаже звичайне сповіщення й червоне вікно зі звуком", test));
             Head("Програма");
             Card(new Row("Запускати разом із Windows", "без вікна, одразу біля годинника", auto),
@@ -128,6 +130,9 @@ namespace Zagrozy
             rState.Hint = app.StatusLine();
             List<Place> pl = p.Places;
             rPlaces.Hint = pl.Count == 0 ? "ще немає. Натисніть на карті правою кнопкою й оберіть «＋ Моє місце»" : string.Join(" · ", pl.Select(x => x.Name + ", " + x.Km.ToString("0.#", System.Globalization.CultureInfo.GetCultureInfo("uk-UA")) + " км")) + ". Радіус міняється на карті: «Ще», «Мої місця»";
+            rHrom.Hint = p.Hroms.Count == 0 ? "не вибрано. Виберіть свою, і програма сповіщатиме про загрози в ній" : string.Join(", ", p.Hroms) + ". Про загрози в інших мовчить, біля ваших місць попередить завжди";
+            all.Enabled = p.Hroms.Count == 0; if (!all.Enabled) all.On = false;
+            rAll.Hint = all.Enabled ? "інакше лише біля ваших місць; поки місць немає, сповіщає про всі" : "зараз діє вибір громад, він нижче";
             rQuiet.Hint = p.Quiet ? "з " + p.QuietFrom + ":00 до " + p.QuietTo + ":00 лише «дуже близько» до ваших місць. Вимкнути можна на карті: «Ще», «Сповіщення»" : "";
             rGeo.Hint = app.LocState;
             bool d = app.LocDenied; if (d != body.Controls.Contains(allow)) { if (d) { body.Controls.Add(allow); } else body.Controls.Remove(allow); if (IsHandleCreated) Lay(); }

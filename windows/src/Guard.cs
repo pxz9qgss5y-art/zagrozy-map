@@ -9,6 +9,7 @@ namespace Zagrozy
     public sealed class Threat
     {
         public string Id = "", Type = "", Label;
+        public string Hrom;                                     // громада, де загроза зараз: "" — поза громадами карти, null — сервер не сказав
         public bool Ended; public int Count = 1; public int? Num; public double T;
         public double[][] Pts = new double[0][];
 
@@ -20,7 +21,7 @@ namespace Zagrozy
             {
                 string id = Json.Text(o, "id");
                 if (id == "") continue;
-                var t = new Threat { Id = id, Ended = Json.Text(o, "status") == "ended", Type = Json.Text(o, "type"), Count = (int)Math.Max(1, Math.Min(999, Json.Num(o, "count", 1))), T = Json.Num(o, "t", 0) };
+                var t = new Threat { Id = id, Ended = Json.Text(o, "status") == "ended", Type = Json.Text(o, "type"), Count = (int)Math.Max(1, Math.Min(999, Json.Num(o, "count", 1))), T = Json.Num(o, "t", 0), Hrom = Json.Text(o, "h", null) };
                 double num = Json.Num(o, "num", double.NaN);
                 if (!double.IsNaN(num)) t.Num = (int)num;
                 if (Json.Get(o, "pts") is List<object> p)
@@ -55,6 +56,7 @@ namespace Zagrozy
             public double[] Me;                                 // місце комп'ютера, якщо дозволено й достатньо точне
             public bool WaitingLoc;                             // Windows ще визначає місце
             public List<Place> Places = new List<Place>();
+            public List<string> Hroms = new List<string>();     // громади, вибрані на карті; порожньо — не вибрано
             public bool Quiet;                                  // зараз «тихі години» з карти: лише «дуже близько»
         }
 
@@ -84,7 +86,7 @@ namespace Zagrozy
             {
                 if (t.Ended) { ended.Add(t.Id); continue; }
                 act.Add(t.Id); seen[t.Id] = now; lost.Remove(t.Id);
-                Hit h = Near.Decide(r.Me, r.Places, r.Radius, area, t.Pts);
+                Hit h = Near.Decide(r.Me, r.Places, r.Radius, Near.Wide(r.Radius, area, r.Hroms, t.Hrom), t.Pts);
                 if (h == null || r.Quiet && h.Level < Near.VERY) continue;
                 int old;
                 if (told.TryGetValue(t.Id, out old) && old >= h.Level) continue;
@@ -135,8 +137,10 @@ namespace Zagrozy
 
         public static string Title(Threat t, Hit h)
         {
-            return TypeName(t.Type) + (t.Count > 1 ? " ×" + t.Count : "") + (h.Level == Near.VERY ? ": дуже близько!" : h.Level == Near.CLOSE ? " поблизу" : " на Нікопольщині");
+            return TypeName(t.Type) + (t.Count > 1 ? " ×" + t.Count : "") + (h.Level == Near.VERY ? ": дуже близько!" : h.Level == Near.CLOSE ? " поблизу" : Where(t.Hrom));
         }
+        /// <summary>Кінець заголовка, коли до своїх місць далеко: назва громади, якщо сервер її сказав.</summary>
+        static string Where(string hrom) { return hrom == null ? " на Нікопольщині" : hrom == "" ? " на карті" : " · " + hrom; }
 
         public static string Text(Threat t, Hit h)
         {

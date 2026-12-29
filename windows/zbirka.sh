@@ -2,7 +2,7 @@
 # Збірка встановлювача: ./zbirka.sh [файл.exe]. Потрібні dotnet 8 і makensis (пакет nsis).
 set -e
 cd "$(dirname "$0")"
-OUT="${1:-$PWD/out/Zagrozy-Windows-1.0.exe}"
+OUT="${1:-$PWD/out/Zagrozy-Windows-1.1.exe}"
 mkdir -p out "$(dirname "$OUT")"
 dotnet build -c Release --nologo -v q
 B="$PWD/bin/Release/net472"

@@ -5,7 +5,7 @@ Unicode true
 !include "WinVer.nsh"
 !include "LogicLib.nsh"
 !ifndef VER
-  !define VER "1.0"
+  !define VER "1.1"
 !endif
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Zagrozy"
 

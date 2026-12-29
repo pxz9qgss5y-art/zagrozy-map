@@ -27,14 +27,14 @@ static class T
 
     static int Main(string[] args)
     {
-        // порівняння з Near.java: рядки «me|місця|радіус|район|точки» зі стандартного входу
+        // порівняння з Near.java: рядки «me|місця|радіус|район|точки|вибрані громади через ;|громада загрози (- — невідома)» зі стандартного входу
         if (args.Length > 0 && args[0] == "near")
         {
             var c = CultureInfo.InvariantCulture; string l; double[] pt(string s) => s.Split(',').Select(x => double.Parse(x, c)).ToArray();
             while ((l = Console.ReadLine()) != null)
             {
                 string[] f = l.Split('|');
-                Hit h = Near.Decide(f[0] == "" ? null : pt(f[0]), f[1].Split(';', StringSplitOptions.RemoveEmptyEntries).Select((s, i) => { var q = pt(s); return new Place("м" + i, q[0], q[1], q[2]); }).ToList(), int.Parse(f[2]), f[3] == "1", f[4].Split(';', StringSplitOptions.RemoveEmptyEntries).Select(pt).ToArray());
+                Hit h = Near.Decide(f[0] == "" ? null : pt(f[0]), f[1].Split(';', StringSplitOptions.RemoveEmptyEntries).Select((s, i) => { var q = pt(s); return new Place("м" + i, q[0], q[1], q[2]); }).ToList(), int.Parse(f[2]), Near.Wide(int.Parse(f[2]), f[3] == "1", f[5].Split(';', StringSplitOptions.RemoveEmptyEntries), f[6] == "-" ? null : f[6]), f[4].Split(';', StringSplitOptions.RemoveEmptyEntries).Select(pt).ToArray());
                 Console.WriteLine(h == null ? "-" : h.Level + " " + h.Dist.ToString("0.000", c) + " " + (h.Place ?? "я"));
             }
             return 0;
@@ -81,6 +81,18 @@ static class T
         Is("порожній перелік", g.Handle(new Threat[0], r, t0.AddSeconds(5)).Gone.Count, 0); Is("повернулась", g.Handle(new[] { Th("x", 47.58, 34.4) }, r, t0.AddSeconds(20)).New.Count, 0); Is("не зникла", g.Sweep(t0.AddMinutes(10)).Count, 0);
         g.Handle(new Threat[0], r, t0.AddMinutes(11)); Is("ще ні", g.Sweep(t0.AddMinutes(13)).Count, 0); Is("прибрано", string.Join(",", g.Sweep(t0.AddMinutes(14.1))), "x"); Is("раз", g.Sweep(t0.AddMinutes(15)).Count, 0);
         g = new Guard(); g.Handle(new[] { Th("x", 47.58, 34.4) }, r, t0); g.Handle(new Threat[0], r, t0.AddSeconds(5)); g.LinkLost(); Is("без зв'язку не відлічуємо", g.Sweep(t0.AddMinutes(30)).Count, 0); Is("три години", g.Sweep(t0.AddHours(3.1)).Count, 1);
+        // громади: вибрані — про все в них, про інші мовчить, біля свого місця попереджає завжди; сервер не сказав громаду — сповіщає
+        Threat H(string id, double lat, string h) { Threat x = Th(id, lat, 34.40); x.Hrom = h; return x; }
+        const string NV = "Нововоронцовська СТГ", NK = "Нікопольська МТГ";
+        g = new Guard(); r = new Guard.Rules { Places = home, Hroms = new List<string> { NV } };
+        st = g.Handle(new[] { H("своя", 47.90, NV), H("чужа", 47.91, NK), H("поза", 47.92, ""), H("невідомо", 47.93, null), H("поруч", 47.60, NK), H("впритул", 47.58, NK) }, r, t0);
+        Is("вибрана громада", string.Join(",", st.New.Select(a => a.Threat.Id + a.Hit.Level)), "своя1,невідомо1,поруч2,впритул3"); Is("громада в заголовку", st.New[0].Title, "FPV-дрон · " + NV); Is("громади немає", st.New[1].Title, "FPV-дрон на Нікопольщині");
+        Is("залетіла у вибрану", string.Join(",", g.Handle(new[] { H("чужа", 47.905, NV) }, r, t0).New.Select(a => a.Threat.Id)), "чужа");
+        g = new Guard(); Is("вибір діє й без своїх місць", string.Join(",", g.Handle(new[] { H("а", 47.9, NV), H("б", 47.9, NK) }, new Guard.Rules { Hroms = new List<string> { NV } }, t0).New.Select(a => a.Threat.Id)), "а");
+        g = new Guard(); Is("вибір вужчий за «про всі»", string.Join(",", g.Handle(new[] { H("а", 47.9, NV), H("б", 47.9, NK) }, new Guard.Rules { All = true, Places = home, Hroms = new List<string> { NV } }, t0).New.Select(a => a.Threat.Id)), "а");
+        g = new Guard(); Is("не вибрано — як раніше", string.Join(",", g.Handle(new[] { H("а", 47.9, NV), H("б", 47.6, NK) }, new Guard.Rules { Places = home }, t0).New.Select(a => a.Threat.Id)), "б");
+        g = new Guard(); Is("тихі години сильніші", g.Handle(new[] { H("а", 47.9, NV) }, new Guard.Rules { Quiet = true, Hroms = new List<string> { NV } }, t0).New.Count, 0);
+        var l2 = Threat.ParseAll("[{\"id\":\"a\",\"h\":\"" + NV + "\",\"pts\":[]},{\"id\":\"b\",\"h\":\"\"},{\"id\":\"c\"},{\"id\":\"d\",\"h\":null}]"); Is("громада з потоку", string.Join("|", l2.Select(x => x.Hrom ?? "null")), NV + "||null|null");
         // тихі години через північ
         Is("23–7 о 2", Guard.InQuiet(23, 7, 2), true); Is("23–7 о 12", Guard.InQuiet(23, 7, 12), false); Is("23–7 о 7", Guard.InQuiet(23, 7, 7), false); Is("1–5 о 3", Guard.InQuiet(1, 5, 3), true); Is("5–5", Guard.InQuiet(5, 5, 5), false);
         // місця зі сторінки

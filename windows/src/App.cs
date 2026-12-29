@@ -75,7 +75,7 @@ namespace Zagrozy
         {
             if (main == null)
             {
-                main = new MainForm(p) { FromPage = o => { if (p.FromPage(o)) { Log.Write("місць на карті: " + p.Places.Count + (p.Quiet ? ", тихі години" : "")); Recheck(); Paint_(); } }, Settings = ShowSettings };
+                main = new MainForm(p) { FromPage = o => { if (p.FromPage(o)) { Log.Write("місць на карті: " + p.Places.Count + ", громад: " + (p.Hroms.Count == 0 ? "не вибрано" : string.Join(", ", p.Hroms)) + (p.Quiet ? ", тихі години" : "")); Recheck(); Paint_(); } }, Settings = ShowSettings };
                 main.FormClosing += Closing;
                 if (!p.Intro) main.Loaded = Intro;
             }
@@ -116,6 +116,7 @@ namespace Zagrozy
             else set.RefreshState();
             set.Activate(); Native.SetForegroundWindow(set.Handle);
         }
+        public void ShowHroms() { ShowMap(null); main.OpenHroms(); }
         public void ReloadMap() { if (main != null && main.Visible) main.ReloadMap(); else ShowMap(null); }
 
         public void Change(Action a)
@@ -143,7 +144,7 @@ namespace Zagrozy
         }
 
         // ---------- стеження ----------
-        Guard.Rules Rules() { return new Guard.Rules { All = p.All, Radius = p.Radius, Me = loc.Me, WaitingLoc = loc.Waiting, Places = p.Places, Quiet = p.QuietNow }; }
+        Guard.Rules Rules() { return new Guard.Rules { All = p.All, Radius = p.Radius, Me = loc.Me, WaitingLoc = loc.Waiting, Places = p.Places, Hroms = p.Hroms, Quiet = p.QuietNow }; }
 
         void Recheck() { if (p.On && last != null) Notify(guard.Handle(last, Rules(), DateTime.UtcNow)); }
 
@@ -229,8 +230,9 @@ namespace Zagrozy
         {
             if (!p.On) return "Стеження зупинено";
             Guard.Rules r = Rules();
-            if (r.All || Guard.Nowhere(r)) return "Стежу: уся Нікопольщина" + (r.All ? "" : " (своїх місць ще немає)");
+            if (r.Hroms.Count == 0 && (r.All || Guard.Nowhere(r))) return "Стежу: уся Нікопольщина" + (r.All ? "" : " (своїх місць ще немає)");
             var a = new List<string>();
+            if (r.Hroms.Count > 0) a.Add(string.Join(", ", r.Hroms.Take(3)) + (r.Hroms.Count > 3 ? " і ще " + (r.Hroms.Count - 3) : ""));
             if (r.Me != null) a.Add(p.Radius + " км від комп'ютера");
             if (r.Places.Count > 0) a.Add("місця: " + string.Join(", ", r.Places.Take(3).Select(x => x.Name)) + (r.Places.Count > 3 ? " і ще " + (r.Places.Count - 3) : ""));
             return a.Count == 0 ? "Визначаю, де комп'ютер…" : "Стежу: " + string.Join(" · ", a) + (r.Quiet ? " · тихі години" : "");

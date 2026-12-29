@@ -47,6 +47,10 @@ const LNK = path.join(AD, 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'К�
 is('є в меню «Пуск»', fs.existsSync(LNK)); is('є в списку програм', !!reg('HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Zagrozy', 'DisplayName'));
 is('із Windows сама не запускається', !reg('HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', 'Zagrozy'));
 
+// межі двох громад, грубо: у перевірці OpenStreetMap вимкнено, а без меж сторінка не показує кнопок громад
+const NV = 'Нововоронцовська СТГ', sq = (a, b, c, d) => [[[a, c], [a, d], [b, d], [b, c], [a, c]]];
+fs.writeFileSync(path.join(ROOT, 'boundaries.json'), JSON.stringify({ at: Date.now(), bb: '', list: [{ n: ['Нововоронцовська селищна громада'], lines: sq(47.40, 47.62, 33.75, 34.05) }, { n: ['Нікопольська міська громада'], lines: sq(47.50, 47.66, 34.20, 34.60) }] }));
+
 // ---- перший запуск на підставному каналі ----
 put('far', 'FPV', ['Держбуд']); up();
 await until(async () => (await fetch(SRV + '/api/events').then(r => r.json())).length, 40000);
@@ -103,6 +107,22 @@ if (home) {
   put('duzhe', 'БпЛА Шахед', ['Знищений'], true); put('blyzko', 'FPV', ['Сигнал зник'], true);
   is('відбій прибрав червоне вікно', !!await until(() => !P('windows').includes('|Карта загроз: дуже близько'))); await wait(600);
   say('центр сповіщень після відбою: ' + centr().replace(/\r?\n/g, ' | '));
+}
+// ---- громади: вибираємо на сторінці карти, сповіщає лише програма ----
+if (home) {
+  if (!P('windows').includes('|' + MAP)) { run('--server', SRV); await until(() => P('windows').includes('|' + MAP)); }
+  c = await until(page, 15000);
+  if (c) {
+    await c.p.evaluate(() => APPset()); await wait(2500);
+    say('громади на сторінці: ' + JSON.stringify(await c.p.evaluate(() => { const g = document.querySelector('#pushH'); return g && [g.previousElementSibling.textContent, [...g.children].map(b => b.textContent)]; })));
+    await c.p.evaluate(() => [...document.querySelectorAll('#pushH [data-ph]')].find(b => /Нововоронц/.test(b.textContent)).click()); await wait(700); shot('06b-hromady-na-karti');
+    is('вибір громади дійшов до програми', !!await until(() => (set().hroms || []).includes(NV)), JSON.stringify(set().hroms)); await c.b.close();
+    const chuzha = uniq.map(x => ({ ...x, d: km(home, x) })).filter(x => x.d > 4 && x.lat > 47.52 && x.lat < 47.64 && x.lon > 34.25 && x.lon < 34.55)[0]; let n0 = jr().length;
+    put('chuzha', 'FPV', [chuzha.t.split(', ').slice(1).join(', ') || chuzha.n]); put('svoia', 'FPV', ['Нововоронцовка']);
+    is('загроза у вибраній громаді', !!await until(() => jr().slice(n0).includes('рівень 1 · FPV-дрон · ' + NV)), (jr().slice(n0).match(/сповіщення .*/) || [''])[0].trim()); await wait(6000);
+    is('про іншу громаду мовчить', (jr().slice(n0).match(/сповіщення .*/g) || []).length === 1, chuzha.t + ' · ' + (jr().slice(n0).match(/сповіщення .*/g) || []).join(' ; '));
+    put('chuzha', 'FPV', ['Сигнал зник'], true); put('svoia', 'FPV', ['Сигнал зник'], true); await wait(1500);
+  }
 }
 // ---- налаштування ----
 run('--server', SRV, '--settings'); is('вікно налаштувань', !!await until(() => P('windows').includes('|' + SET))); await wait(700); shot('07-nalashtuvannia', SET);

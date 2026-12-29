@@ -3,7 +3,7 @@ name: Програма для Windows
 # Знімки й журнал лягають у службове посилання refs/znimky/..., нічого не публікується.
 on:
   push:
-    branches: [windows-app]
+    branches: [windows-app, windows-hromady]
     paths: ['windows/**', '.github/workflows/windows.yml']
   workflow_dispatch:
 permissions:

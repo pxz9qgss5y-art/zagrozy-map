@@ -1,14 +1,14 @@
-// Додається до сторінки карти лише в програмі для Windows: повідомляє програмі «Мої місця» й «Тихі години»
+// Додається до сторінки карти лише в програмі для Windows: повідомляє програмі «Мої місця», «Тихі години» й вибрані громади
 // і в розділі «Сповіщення» веде до налаштувань програми (вебсповіщень у цьому вікні немає, їх надсилає сама програма).
 (() => {
   if (window !== window.top || location.origin !== '%ORIGIN%') return;
   const post = m => { try { chrome.webview.postMessage(m); } catch { } };
-  window.ZagrozyApp = { windows: 1, settings() { post('settings'); } };
+  window.ZagrozyApp = { windows: 1, hrom: 1, settings() { post('settings'); } };
   try { localStorage.setItem('tm_pcHide', 'true'); } catch { }   // картка «Увімкнути сповіщення» — про браузер
   const get = (k, d) => { try { const v = localStorage.getItem('tm_' + k); return v == null ? d : JSON.parse(v); } catch { return d; } };
   let was = '';
   const sync = () => {
-    const m = JSON.stringify({ places: JSON.stringify(get('places', []) || []), quiet: get('quietOn', false) === true, qf: +get('qFrom', 23), qt: +get('qTo', 7) });
+    const m = JSON.stringify({ places: JSON.stringify(get('places', []) || []), quiet: get('quietOn', false) === true, qf: +get('qFrom', 23), qt: +get('qTo', 7), hroms: typeof window.APPhrom === 'function' ? APPhrom() : null });   // null — стара сторінка: вибір лишається, який був
     if (m !== was) { was = m; post(m); }
   };
   addEventListener('DOMContentLoaded', () => {

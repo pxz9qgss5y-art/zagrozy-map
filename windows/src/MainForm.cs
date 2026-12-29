@@ -17,6 +17,7 @@ namespace Zagrozy
         readonly Prefs prefs;
         WebView2 web; bool ready, opening, full; int gen, fails;
         string pending;                                    // яку ціль показати, щойно карта відкриється
+        bool hroms;                                        // відкрити на карті вибір громад для сповіщень
         readonly Panel cover = new Panel { Dock = DockStyle.Fill, BackColor = Ui.Bg };
         readonly Label msg = new Label { ForeColor = Ui.Fg, TextAlign = ContentAlignment.MiddleCenter, BackColor = Ui.Bg };
         readonly Btn act = new Btn { Visible = false, Lit = true };
@@ -70,6 +71,9 @@ namespace Zagrozy
             Wake();
         }
 
+        /// <summary>Показати на карті, де вибирають громади для сповіщень.</summary>
+        public void OpenHroms() { hroms = true; Open(null); }
+
         void Wake()
         {
             park.Stop();
@@ -80,7 +84,10 @@ namespace Zagrozy
 
         async void Target()
         {
-            string id = pending; if (string.IsNullOrEmpty(id)) return; pending = null;
+            string id = pending; bool h = hroms; hroms = false;
+            try { if (h) await web.CoreWebView2.ExecuteScriptAsync("window.APPset&&APPset()"); }
+            catch (Exception e) when (e is InvalidOperationException || e is System.Runtime.InteropServices.COMException) { }
+            if (string.IsNullOrEmpty(id) || web == null) return; pending = null;
             try { await web.CoreWebView2.ExecuteScriptAsync("(id=>{try{openDetail(id)}catch(e){location.href='/?e='+encodeURIComponent(id)}})(" + Json.Quote(id) + ")"); }
             catch (Exception e) when (e is InvalidOperationException || e is System.Runtime.InteropServices.COMException) { }
         }

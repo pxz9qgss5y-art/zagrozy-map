@@ -6,9 +6,9 @@
     <LangVersion>12</LangVersion>
     <RootNamespace>Zagrozy</RootNamespace>
     <AssemblyName>Zagrozy</AssemblyName>
-    <Version>1.0.0</Version>
-    <FileVersion>1.0.0.0</FileVersion>
-    <InformationalVersion>1.0</InformationalVersion>
+    <Version>1.1.0</Version>
+    <FileVersion>1.1.0.0</FileVersion>
+    <InformationalVersion>1.1</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>Карта загроз Нікопольщини</Product>
     <AssemblyTitle>Карта загроз</AssemblyTitle>
