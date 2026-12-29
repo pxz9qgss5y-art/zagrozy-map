@@ -57,10 +57,10 @@ test('підписка: список громад чистимо, а стара 
 });
 
 function page(pushH, o = {}) {
-  const got = [], beeps = [], c = { Date, Math, JSON, Map, Set, Object, String, parseInt, AREAS: Object.fromEntries(HROMS.filter(h => h.lines).map(h => [h.key, h.lines])), areaLabel: {}, P: { on: {}, places: o.places || [], pushH, sound: true }, me: o.me || null, data: [], navigator: {}, document: { documentElement: { classList: { contains: () => !!o.app } } },
+  const got = [], beeps = [], c = { Date, Math, JSON, Map, Set, Object, String, parseInt, AREAS: Object.fromEntries(HROMS.filter(h => h.lines).map(h => [h.key, h.lines])), areaLabel: {}, P: { on: {}, places: o.places || [], pushH, sound: true }, me: o.me || null, data: [], navigator: {}, window: o.app ? { ZagrozyApp: o.app === true ? { info: () => '{"app":1,"radius":5}' } : o.app } : {},
     esc: x => String(x), dangerOf: e => o.danger === e.id ? { you: true } : null, km: (a, b) => Math.hypot((a.lat - b.lat) * 111.2, (a.lon - b.lon) * 75), askHide() { }, closeFb() { }, beep: n => beeps.push(n), toast: (e, t) => got.push(e.id + ' ' + t) };
   for (const h of HROMS) c.areaLabel[h.key] = h.key; if (o.areas) for (const k of o.areas) { c.AREAS[k] = sq(10, 10); c.areaLabel[k] = k; }
-  vm.createContext(c); vm.runInContext('let seen=new Map();' + line(html, /const pushHKeys=.*/) + line(html, /const inPushH=.*/) + line(html, /const hromShort=.*/) + fn(html, 'pushHBox') + fn(html, 'inArea') + line(html, /const nearOf=.*/) + line(html, /const hromOf=.*/) + line(html, /const hromE=.*/) + line(html, /const MUTH=.*/) + fn(html, 'alerts') + ';globalThis.T={alerts,pushHBox,hromShort}', c);
+  vm.createContext(c); vm.runInContext('let seen=new Map();' + line(html, /const pushHKeys=.*/) + line(html, /const inPushH=.*/) + line(html, /const hromShort=.*/) + line(html, /const appHrom=.*/) + line(html, /window\.APPhrom=.*/) + fn(html, 'pushHBox') + fn(html, 'inArea') + line(html, /const nearOf=.*/) + line(html, /const hromOf=.*/) + line(html, /const hromE=.*/) + line(html, /const MUTH=.*/) + fn(html, 'alerts') + ';globalThis.T={alerts,pushHBox,hromShort}', c);
   return { ...c.T, got, beeps, c };
 }
 test('сторінка: напис і звук лише для вибраних громад, а залетіла у вибрану — «Нова загроза»', () => {
@@ -78,4 +78,23 @@ test('налаштування: кнопки громад, вибрана поз
   assert.match(h, /data-ph="Нововоронцовська СТГ" aria-pressed="true" class="on">Нововоронцовська</); assert.match(h, />Покровська МТГ</); assert.match(h, />Покровська СТГ</); assert.match(h, /лише у вибраних/); assert.match(h, /Біля ваших місць попередимо завжди/);
   assert.match(page([]).pushHBox(), /в усіх/); assert.match(h, /вибір діє лише на напис і звук/, 'коли «Про всі нові загрози» вимкнено, на телефон вибір не впливає'); assert.strictEqual(page([NOVO], { app: true }).pushHBox(), '', 'додаток сповіщає сам і цього вибору не знає');
   assert.match(html, /prefs:\{[^}]*hrom:P\.pushH/);
+});
+
+// ---------- Додатки Android (з 2.4) і Windows (з 1.1): громада загрози приходить у потоці, вибір вони беруть зі сторінки ----------
+const POT = require('../potik');
+test('потік для додатків: громада загрози є, поза громадами — порожня, невідома — поля немає', () => {
+  const H = [{ key: NOVO, lines: sq(47.45, 33.87) }, { key: NIK, lines: sq(47.52, 34.35) }], c = { HROMS: H, String, Object }; vm.createContext(c); vm.runInContext(fn(srv, 'pip') + fn(srv, 'hromOfEv') + line(srv, /const hromApp = .*/) + ';globalThis.T=hromApp', c);
+  const A = POT.app({ hrom: c.T }), get = l => JSON.parse(A.set(l)).map(e => 'h' in e ? e.h : null);
+  assert.deepStrictEqual(get([ev('a', IN_NOVO), ev('b', IN_NIK), ev('c', OUT), ev('d', null), ev('e', IN_NIK, { nopos: true })]), [NOVO, NIK, '', null, null]);
+  assert.deepStrictEqual(get([ev('a', IN_NIK)]), [NIK], 'залетіла в іншу громаду — додаток дізнається');
+  H.push({ key: NOLINES, lines: null }); assert.deepStrictEqual(get([ev('c', OUT)]), [null], 'межі ще вантажаться — не кажемо, що ціль поза громадами'); H.length = 0; assert.deepStrictEqual(get([ev('c', IN_NIK)]), [null]);
+  assert.match(srv, /APPS = POT\.app\(\{ hrom: hromApp \}\)/); assert.ok(!('h' in JSON.parse(POT.app().set([ev('a', IN_NOVO)]))[0]));
+});
+test('сторінка в додатку: старому кнопок не показуємо, новому — з поясненням, що саме робить додаток', () => {
+  const info = v => ({ info: () => JSON.stringify(v) });
+  for (const app of [true, info({ app: 1, radius: 5 }), { windows: 1, settings() { } }, { info() { throw new Error('збій'); } }]) assert.strictEqual(page([], { app }).pushHBox(), '');
+  const a = page([], { app: info({ app: 1, hrom: 1 }) }).pushHBox(); assert.match(a, /не вибрано, тож діють налаштування: радіус/); assert.match(a, /щоб додаток сповіщав про/); assert.match(a, /data-ph=/); assert.ok(!/Про всі нові загрози/.test(a));
+  const w = page([NOVO], { app: { windows: 1, hrom: 1 } }).pushHBox(); assert.match(w, /програма сповіщає про всі загрози у вибраних/); assert.match(page([], { app: { windows: 1, hrom: 1 } }).pushHBox(), /щоб програма сповіщала про/);
+  assert.match(page([]).pushHBox(), /зараз сповіщаємо про нові загрози в усіх/);
+  const P1 = page([NOVO, 'Перейменована СТГ'], { app: info({ hrom: 1 }) }); assert.deepStrictEqual([...P1.c.window.APPhrom()], [NOVO], 'назви, якої вже немає, додатку не даємо');
 });

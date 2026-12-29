@@ -2899,6 +2899,8 @@ function hromOfEv(e) {
   if (m) { if (/^Нікополь/.test(m[1]) && has('Нікопольська МТГ')) return 'Нікопольська МТГ'; if (has(m[1])) return m[1]; }
   const q = l.c || l, h = HROMS.find(x => x.lines && pip(q, x.lines)); return h ? h.key : null;
 }
+// Те саме для додатків: «» — місце відоме, та воно поза громадами карти; undefined — невідомо (місце не назване чи межі ще вантажаться)
+const hromApp = e => e.nopos || !e.pts || !e.pts.length ? undefined : hromOfEv(e) || (HROMS.length && HROMS.every(h => h.lines) ? '' : undefined);
 // Чи сповіщати про нову загрозу людину, яка вибрала громади. Сумніваємось — сповіщаємо: нічого не вибрано, ціль без місця
 // або межі вибраної громади ще не завантажились. «Моїх місць» вибір не стосується.
 function inHroms(e, list) {
@@ -3216,7 +3218,7 @@ function events() {
 // Миттєві оновлення: сторінки підписуються на потік (Server-Sent Events) і отримують дані одразу, як вони змінились.
 let evCache = '[]', evVer = 0; const streams = new Set();
 // Кожному — лише потрібне (potik.js): сторінці — зміни, застосунку — його поля, решті — повний список
-const DLT = POT.create(), APPS = POT.app();
+const DLT = POT.create(), APPS = POT.app({ hrom: hromApp });
 // Маршрут, що кидається туди-назад на десятки км (кілька шахедів в одному дописі або просто перелік сіл під загрозою),
 // не можна малювати однією лінією — показуємо точки окремо, без лінії і без прогнозу.
 function brg(a, b) { const R = Math.PI / 180, y = Math.sin((b.lon - a.lon) * R) * Math.cos(b.lat * R),

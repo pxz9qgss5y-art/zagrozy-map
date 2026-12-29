@@ -52,11 +52,12 @@ function create({ now = Date.now, boot = crypto.randomBytes(3).toString('hex') }
 // ---------- Застосунок Android ----------
 // Служба застосунку (усі версії від 2.0) читає в кожної активної цілі id, type, count, num, t і три останні точки (назву — лише в останньої),
 // а завершеній потрібен тільки id: за ним вона прибирає своє сповіщення. Решту полів (маршрут, джерела, курс) вона не відкриває.
+// h — громада, де ціль зараз («» — поза громадами карти): за нею Android 2.4 і Windows 1.1 сповіщають лише про вибрані. Невідомо — поля немає, і додаток сповіщає.
 const r5 = x => typeof x === 'number' ? +x.toFixed(5) : x;
-const appOne = e => { const p = (e.pts || []).slice(-3); return { id: e.id, type: e.type, ...(e.count > 1 ? { count: e.count } : {}), ...(e.num != null ? { num: e.num } : {}), t: e.t,
+const appOne = (e, h) => { const p = (e.pts || []).slice(-3); return { id: e.id, type: e.type, ...(typeof h === 'string' ? { h } : {}), ...(e.count > 1 ? { count: e.count } : {}), ...(e.num != null ? { num: e.num } : {}), t: e.t,
   pts: p.map((q, i) => ({ lat: r5(q.lat), lon: r5(q.lon), ...(i === p.length - 1 ? { label: q.label } : {}) })) }; };
 const ENDED_MS = 60000;   // щойно завершені повторюємо ще хвилину; при новому з'єднанні йдуть усі
-function app({ now = Date.now } = {}) {
+function app({ now = Date.now, hrom = () => undefined } = {}) {
   let sig = '', list = [], ended = new Map();   // ended: id → коли вперше побачили завершеною
   const text = all => { const t = now(); return JSON.stringify(list.concat([...ended].filter(([, at]) => all || t - at < ENDED_MS).map(([id]) => ({ id, status: 'ended' })))); };
   return {
@@ -64,7 +65,7 @@ function app({ now = Date.now } = {}) {
     set(evs) {
       const was = ended; ended = new Map(); let neu = false; const t = now();
       for (const e of evs) if (e.status === 'ended') { if (!was.has(e.id)) neu = true; ended.set(e.id, was.get(e.id) || t); }
-      list = evs.filter(e => e.status !== 'ended' && !e.pot).map(appOne);   // «потенційну загрозу» застосунок назвав би артобстрілом: він знає лише тип, тож її показує сама сторінка
+      list = evs.filter(e => e.status !== 'ended' && !e.pot).map(e => appOne(e, hrom(e)));   // «потенційну загрозу» застосунок назвав би артобстрілом: він знає лише тип, тож її показує сама сторінка
       const s = JSON.stringify(list); if (s === sig && !neu) return null; sig = s; return text(false);
     },
     all: () => text(true),
