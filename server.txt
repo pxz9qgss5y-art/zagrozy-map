@@ -1,0 +1,71 @@
+18:35:43 час: з історії каналу 60161 перельотів
+18:35:43 курс: з історії каналу 38591 перельотів
+18:35:43 карта: http://localhost:8099
+18:35:43 правки власника: немає
+18:35:43 photon мережу вимкнено
+18:35:43 завантажую базу OSM, частина 1 https://overpass-api.de/api/interpreter
+18:35:43 nominatim мережу вимкнено
+18:35:43 overpass https://overpass-api.de/api/interpreter мережу вимкнено
+18:35:43 завантажую базу OSM, частина 1 https://overpass.private.coffee/api/interpreter
+18:35:43 overpass https://overpass.private.coffee/api/interpreter мережу вимкнено
+18:35:43 завантажую базу OSM, частина 1 https://overpass.kumi.systems/api/interpreter
+18:35:43 overpass https://overpass.kumi.systems/api/interpreter мережу вимкнено
+18:35:43 межі громад з кешу: 2
+18:35:43 межі громад https://overpass-api.de/api/interpreter мережу вимкнено
+18:35:43 межі громад https://overpass.private.coffee/api/interpreter мережу вимкнено
+18:35:43 межі громад https://overpass.kumi.systems/api/interpreter мережу вимкнено
+18:35:45 photon мережу вимкнено
+18:35:45 nominatim мережу вимкнено
+18:35:45 журнал невідомих: почато новий (2026-12-16.17)
+18:35:46 photon мережу вимкнено
+18:35:46 nominatim мережу вимкнено
+18:35:46 дод. база geonames мережу вимкнено
+18:35:46 дод. база wikidata мережу вимкнено
+18:35:47 photon мережу вимкнено
+18:35:47 nominatim мережу вимкнено
+18:35:48 photon мережу вимкнено
+18:35:48 nominatim мережу вимкнено
+18:35:48 сповіщення: створено новий ключ
+18:35:48 сповіщення: підписок 0
+18:35:49 photon мережу вимкнено
+18:35:49 nominatim мережу вимкнено
+18:35:51 photon мережу вимкнено
+18:35:51 nominatim мережу вимкнено
+18:35:52 photon мережу вимкнено
+18:35:52 nominatim мережу вимкнено
+18:37:43 завантажую базу OSM, частина 1 https://overpass-api.de/api/interpreter
+18:37:43 overpass https://overpass-api.de/api/interpreter мережу вимкнено
+18:37:43 завантажую базу OSM, частина 1 https://overpass.private.coffee/api/interpreter
+18:37:43 overpass https://overpass.private.coffee/api/interpreter мережу вимкнено
+18:37:43 завантажую базу OSM, частина 1 https://overpass.kumi.systems/api/interpreter
+18:37:43 overpass https://overpass.kumi.systems/api/interpreter мережу вимкнено
+18:37:43 межі громад https://overpass-api.de/api/interpreter мережу вимкнено
+18:37:43 межі громад https://overpass.private.coffee/api/interpreter мережу вимкнено
+18:37:43 межі громад https://overpass.kumi.systems/api/interpreter мережу вимкнено
+18:39:53 час: нова версія · {"n":60161,"fresh":60161,"ev":{"n":8000,"mae":1.73,"maeNow":2.15,"w1":51,"w1Now":39,"early":72,"earlyNow":43},"old":null}
+18:41:44 завантажую базу OSM, частина 1 https://overpass-api.de/api/interpreter
+18:41:44 overpass https://overpass-api.de/api/interpreter мережу вимкнено
+18:41:44 завантажую базу OSM, частина 1 https://overpass.private.coffee/api/interpreter
+18:41:44 overpass https://overpass.private.coffee/api/interpreter мережу вимкнено
+18:41:44 завантажую базу OSM, частина 1 https://overpass.kumi.systems/api/interpreter
+18:41:44 overpass https://overpass.kumi.systems/api/interpreter мережу вимкнено
+18:41:44 межі громад https://overpass-api.de/api/interpreter мережу вимкнено
+18:41:44 межі громад https://overpass.private.coffee/api/interpreter мережу вимкнено
+18:41:44 межі громад https://overpass.kumi.systems/api/interpreter мережу вимкнено
+18:42:57 час: з історії каналу 60161 перельотів
+18:43:04 курс: з історії каналу 38591 перельотів
+18:43:05 карта: http://localhost:8099
+18:43:05 правки власника: немає
+18:43:05 завантажую базу OSM, частина 1 https://overpass-api.de/api/interpreter
+18:43:05 overpass https://overpass-api.de/api/interpreter мережу вимкнено
+18:43:05 завантажую базу OSM, частина 1 https://overpass.private.coffee/api/interpreter
+18:43:05 overpass https://overpass.private.coffee/api/interpreter мережу вимкнено
+18:43:05 завантажую базу OSM, частина 1 https://overpass.kumi.systems/api/interpreter
+18:43:05 overpass https://overpass.kumi.systems/api/interpreter мережу вимкнено
+18:43:05 межі громад з кешу: 2
+18:43:05 межі громад https://overpass-api.de/api/interpreter мережу вимкнено
+18:43:05 межі громад https://overpass.private.coffee/api/interpreter мережу вимкнено
+18:43:05 межі громад https://overpass.kumi.systems/api/interpreter мережу вимкнено
+18:43:08 дод. база geonames мережу вимкнено
+18:43:08 дод. база wikidata мережу вимкнено
+18:43:09 сповіщення: підписок 0
