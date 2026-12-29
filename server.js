@@ -1392,11 +1392,39 @@ const HFILE = path.join(DIR, 'history.json');
 let HIST = {}, hDirty = false, hVer = 0;   // hVer — щось змінилось у журналі дописів (новий, виправлений чи прибраний допис)
 const NYT = require('./nytky');   // який новий допис продовжує який старий
 CACHE_GET[HFILE] = () => HIST;
-CACHE_MERGE[HFILE] = h => { if (h && typeof h === 'object') HIST = { ...h, ...HIST }; };
-(async () => { const h = await readCache(HFILE, 120000); if (h && typeof h === 'object') HIST = { ...h, ...HIST }; })();
+// Збережений журнал + те, що цей запуск уже встиг прочитати. Коли допис побачено вперше і коли його прибрано, лишається зі збереженого: за цим
+// видно, чи новий допис продовжує старий, чи це друга ціль (nytky.js). Раніше після перезапуску всі дописи ставали «щойно побаченими»
+function histMerge(h) {
+  if (!h || typeof h !== 'object') return; const cur = HIST; HIST = { ...h, ...cur };
+  for (const k in cur) { const a = h[k], b = cur[k]; if (!a || a === b) continue; if (a.at && a.text === b.text && !(b.at < a.at)) b.at = a.at; if (a.del && !b.del && !posts.has(k)) b.del = a.del; }
+  hVer++;
+}
+CACHE_MERGE[HFILE] = h => { histMerge(h); histPosts(); logTodo = true; };
+(async () => { histMerge(await readCache(HFILE, 120000)); histPosts(); logTodo = true; })();
+// Сторінка каналу показує останні 20 дописів, а новий сервер знав лише їх: решта цілей зникала з карти, а дві різні на мить ставали однією.
+// Дописи, які попередній сервер бачив і які канал не прибирав, повертаємо на карту одразу
+function histPosts(now = Date.now()) {
+  let n = 0; for (const [post, h] of Object.entries(HIST)) { if (posts.has(post) || !h || !h.t || h.del || h.gone || now - h.t > TTL) continue; const [ch, id] = post.split('/'); if (!CHANNELS.includes(ch)) continue;
+    const at = h.at; if (ingest(ch, +id, h.t, h.orig ?? h.text, 'hist')) { n++; const q = posts.get(post); if (at) { q.seen = q.changed = at; if (HIST[post]) HIST[post].at = at; } } }
+  if (n) bump(); return n;
+}
+// Оновлення карти: новий сервер запускається, поки старий ще працює, і читав збережене до того, як старий це зберіг. Дописи, які канал прибрав за
+// останню годину, губились, нитки рвались, і номери зсувались (27.12, 23:26: бракувало 52 дописів; 28.12, 11:17: ще 10). Тепер, перш ніж приймати
+// відвідувачів, новий сервер бере журнал дописів просто у старого — за адресою самої карти, якою той ще відповідає
+let handOk = false;
+function handTake(list) {
+  const h = {}; let n = 0; for (const x of Array.isArray(list) ? list : []) { if (!x || !/^\w+\/\d+$/.test(x.post) || !(x.t > 0) || typeof x.text !== 'string') continue; const { post, time, ...v } = x; h[post] = v; n++; }
+  if (n) { histMerge(h); handOk = hDirty = true; histPosts(); } return n;
+}
+async function handover(base, get = fetch, ms = 8000) {
+  if (!base) return 0; const t0 = Date.now();
+  try { const r = await get(base + '/api/history?h=72', { signal: AbortSignal.timeout(ms) }); if (!r.ok) throw new Error('HTTP ' + r.status); const n = handTake(await r.json()); log('від попереднього сервера: дописів ' + n + ' за ' + (Date.now() - t0) + ' мс'); return n; }
+  catch (e) { log('попередній сервер не відповів — журнал візьму зі збереженого:', e.message); return 0; }
+}
 const histNote = (post, p) => {
+  const was = HIST[post];
   HIST[post] = { t: p.t, text: p.text, ...(p.orig !== undefined ? { orig: p.orig } : {}), dbg: (p.dbg || []).slice(0, 40), route: (p.tracks || []).map(tr => ({ type: tr.type, end: !!tr.end,
-    pts: tr.pts.map(q => [q.label, q.acc, +q.lat.toFixed(5), +q.lon.toFixed(5)]), doubt: (tr.doubt || []).map(q => q.label) })), at: Date.now() };
+    pts: tr.pts.map(q => [q.label, q.acc, +q.lat.toFixed(5), +q.lon.toFixed(5)]), doubt: (tr.doubt || []).map(q => q.label) })), at: was && was.at && was.text === p.text ? was.at : Date.now() };
   hDirty = true; hVer++;
 };
 const histTouch = () => { hVer++; };
@@ -1531,11 +1559,11 @@ let NUMS = { day: '', n: 0, ids: {} }, EVLOG = {}, DAYSTAT = {}, rDirty = false;
 const DSFILE = path.join(DIR, 'daystat.json');
 CACHE_GET[NFILE] = () => NUMS; CACHE_GET[EVFILE] = () => EVLOG; CACHE_GET[DSFILE] = () => DAYSTAT;
 CACHE_MERGE[NFILE] = a => { if (a && a.ids) NUMS = { ...a, ids: { ...a.ids, ...NUMS.ids }, n: Math.max(a.n || 0, NUMS.n) }; };
-CACHE_MERGE[EVFILE] = b => { if (b && typeof b === 'object') { EVLOG = { ...b, ...EVLOG }; logDedupe(); } };
+CACHE_MERGE[EVFILE] = b => { if (b && typeof b === 'object') { EVLOG = { ...b, ...EVLOG }; logFix(); } };
 CACHE_MERGE[DSFILE] = c => { if (c && typeof c === 'object') for (const [k, v] of Object.entries(c)) if (!DAYSTAT[k]) DAYSTAT[k] = v; };
 (async () => { const a = await readCache(NFILE, 120000); if (a && a.ids) NUMS = { ...a, ids: { ...a.ids, ...NUMS.ids }, n: Math.max(a.n || 0, NUMS.n) };
   const b = await readCache(EVFILE, 120000); if (b && typeof b === 'object') EVLOG = { ...b, ...EVLOG };
-  logDedupe();
+  logFix();
   const c = await readCache(DSFILE, 120000); if (c && typeof c === 'object') for (const [k, v] of Object.entries(c)) if (!DAYSTAT[k]) DAYSTAT[k] = v;
   for (const [id, ty, t] of dPend) if (!(b && b[id])) dayAdd(ty, t);   // після перезапуску не рахуємо вдруге ті, що вже були
   dPend = null;
@@ -1576,7 +1604,8 @@ function logDedupe() {
   for (const e of es) {
     const keys = e.pts.map(p => e.type + '|' + p.label + '|' + Math.round(p.t / 60000));
     // зливаємо лише «копії»: більшість точок меншого запису є в більшому (кілька шахедів однієї групи мають спільну точку, але це різні цілі)
-    const cnt = new Map(); for (const x of keys) { const o = owner.get(x); if (o && EVLOG[o] && o !== e.id) cnt.set(o, (cnt.get(o) || 0) + 1); }
+    // і лише з однієї нитки каналу: дві FPV, що вилетіли одночасно з того самого місця, — не копії
+    const cnt = new Map(), mine = ownerOf(e.id); for (const x of keys) { const o = owner.get(x); if (o && EVLOG[o] && o !== e.id && !(mine && ownerOf(o) && ownerOf(o) !== mine)) cnt.set(o, (cnt.get(o) || 0) + 1); }
     const k = [...cnt.entries()].filter(([o, n]) => n >= Math.max(1, Math.ceil(0.6 * Math.min(keys.length, EVLOG[o].pts.length)))).sort((a, b) => b[1] - a[1]).map(x => x[0])[0];
     if (k) { const a = EVLOG[k]; const seen = new Set(a.pts.map(p => p.label + '|' + p.t));
       a.pts = a.pts.concat(e.pts.filter(p => !seen.has(p.label + '|' + p.t))).sort((x, y) => x.t - y.t).slice(-300);
@@ -1587,6 +1616,50 @@ function logDedupe() {
   for (const [k, e] of Object.entries(EVLOG)) for (const x of e.mem || [k]) ALIAS.set(x, k);
   if (merged) { log('журнал: злито ' + merged + ' дублікатів цілей'); rDirty = true; }
   return merged;
+}
+// Журнал відновлено (після перезапуску): дублікати — разом, а цілі, які раніше злились в один запис або зникли з ним, — кожна своїм записом
+let logTodo = false;
+function logFix(evs) {
+  logTodo = !logReady(); if (logTodo) return 0;   // журнал дописів іще вантажиться: різні цілі від копій не відрізнити
+  logDedupe(); let n = 0; try { n = logHeal(evs); } catch (e) { log('журнал: ремонт', e.message); } return n;
+}
+const ptKey = p => String(p.label).split(' — ')[0] + '|' + Math.round(p.t / 60000);
+function chainPts(c) {   // усі місця, які нитка називала у своїх дописах
+  const m = new Map(); for (const p of c.posts) { const h = HIST[p]; if (h && h.text && !(PR && PR.hiddenPost(p))) for (const tr of parsePost(p, h.t, h.text).tracks) for (const q of tr.pts) { const k = ptKey(q); if (!m.has(k)) m.set(k, { ...q, sub: subOf(tr.id) }); } } return m;
+}
+function chainPre(c, e) {   // те, з чого ціль почалась, коли канал ці рядки згодом прибрав
+  const t0 = e.pts[0].t - 30000, pre = [...chainPts(c).values()].filter(p => p.sub === subOf(e.id) && p.t < t0).sort((a, b) => a.t - b.t); return pre.length && plausible(pre[pre.length - 1], e.pts[0], e.type) ? pre : [];
+}
+// Ціль за самими дописами каналу: останній допис нитки (він містить усі попередні рядки) і останні дописи дзеркал про неї
+function chainEvents(c, th = chainsNow()) {
+  const last = {}; for (const p of c.posts) last[p.split('/')[0]] = p;
+  for (const [p, q] of th.postMap) if (q === c) { const [ch, id] = p.split('/'); if (!last[ch] || +id > +last[ch].split('/')[1]) last[ch] = p; }
+  const list = Object.values(last).filter(p => HIST[p] && HIST[p].text && !(PR && PR.hiddenPost(p))).map(p => { const h = HIST[p]; return { t: h.t, text: h.text, ch: p.split('/')[0], seen: h.t, ...parsePost(p, h.t, h.text) }; });
+  if (!list.length) return []; const own = e => e.srcs.includes(c.ch) ? 1 : 0;   // дзеркало могло відстати на кілька рядків: беремо допис основного каналу
+  const evs = eventsMerge(list, Math.max(...list.map(p => p.t)) + 60000, null).filter(e => !e.nopos && !e.video && e.pts.length).sort((a, b) => own(b) - own(a) || b.pts.length - a.pts.length).filter((e, i, l) => l.findIndex(x => subOf(x.id) === subOf(e.id)) === i);
+  // перші місця, які канал згодом викинув з переліку, — з ранніх дописів цієї ж нитки
+  for (const e of evs) e.pts = chainPre(c, e).concat(e.pts);
+  for (const e of evs) { if (e.type === 'arty') e.scatter = true; else if (e.type === 'drone') e.pts = orderSameMinute(e.pts); if (e.status !== 'ended' && Date.now() - e.t > (MAX_ACTIVE[e.type] || 30) * 60000) e.status = 'ended'; }
+  return evs;
+}
+function logHeal(evs) {
+  const th = chainsNow(); if (!th || !th.list.length) return 0; const by = new Map(), mixed = new Set(), now = Date.now(); let n = 0;
+  for (const [k, r] of Object.entries(EVLOG)) { const c = ownerOf(k, th); if (!c) continue; if (!by.has(c)) by.set(c, []); by.get(c).push(k);
+    const own = (r.mem || [k]).filter(x => { const q = th.postMap.get(postOf(x)); return !q || q === c; }); if (own.length === (r.mem || [k]).length) continue;
+    if ((r.mem || []).some(x => !own.includes(x) && postOf(x).startsWith(th.prim + '/')) && !r.adm) mixed.add(c); r.mem = own.length ? own : [k]; }
+  // два записи однієї нитки — одна ціль: лишається повніший
+  for (const [c, ks] of by) if (ks.length > 1) { const keep = []; for (const k of ks.sort((a, b) => (EVLOG[b].adm || 0) - (EVLOG[a].adm || 0) || EVLOG[b].pts.length - EVLOG[a].pts.length || EVLOG[b].t - EVLOG[a].t)) {
+    const a = EVLOG[keep.find(x => subOf(x) === subOf(k))], r = EVLOG[k]; if (!a || r.adm) { keep.push(k); continue; } a.mem = [...new Set([...(a.mem || [a.id]), ...(r.mem || [k])])].slice(-200); a.srcs = [...new Set([...(a.srcs || []), ...(r.srcs || [])])]; delete EVLOG[k]; n++; } by.set(c, keep); }
+  const live = new Set(); for (const e of evs || []) if (!e.video && !e.nopos) { const c = chainOfEv(th, e); if (c) live.add(c); }   // ці цілі карта зараз напише сама
+  for (const c of th.list) { const ks = by.get(c) || [], lost = !ks.length && c.pt; if (!lost && !mixed.has(c)) continue; if (lost && live.has(c) || now - c.t1 > 72 * 3600e3) continue;
+    if (!lost) { const own = chainPts(c), near = p => own.has(ptKey(p)) || own.has(ptKey({ ...p, t: p.t - 60000 })) || own.has(ptKey({ ...p, t: p.t + 60000 })); if (ks.every(k => EVLOG[k].num === c.num && EVLOG[k].pts.every(near))) continue; }   // чужі дописи були, але маршрут лише свій
+    const list = chainEvents(c, th); if (!list.length) continue;
+    for (const e of list) { const s = subOf(e.id), k = ks.find(x => subOf(x) === s) || [c.posts[0] + '#' + s, e.id].find(x => !EVLOG[x]); if (!k) continue; const old = EVLOG[k];
+      EVLOG[k] = { id: k, type: e.type, status: e.status, t: e.t, srcs: e.srcs, t0: e.pts[0].t, count: Math.max(e.count || 1, old && old.count || 1), num: c.num, scatter: !!e.scatter,
+        mem: [...new Set([...(old && old.mem || []), ...c.posts.map(p => p + '#' + s), ...e.mem])].slice(-200), pts: e.pts.map(logPt).slice(-300), ...(e.status === 'ended' && (e.endK || c.endK) ? { endK: e.endK || c.endK } : {}) }; n++; } }
+  ALIAS.clear(); for (const [k, r] of Object.entries(EVLOG)) for (const x of r.mem || [k]) ALIAS.set(x, k);
+  if (n) { log('журнал: відновлено ' + n + ' цілей, які злились з іншими або загубились'); rDirty = true; }
+  return n;
 }
 const isoDay = t => new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(t);
 const kyivHour = t => +new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', hourCycle: 'h23' }).format(t);
@@ -1600,16 +1673,28 @@ function dayAdd(ty, t) {   // календар активності: скіль�
 const KDC = new Map(), kyivDay = t => { const k = Math.floor(t / 3600e3); let v = KDC.get(k); if (v === undefined) { v = new Date(t).toLocaleDateString('uk-UA', { timeZone: TZ }); if (KDC.size > 5000) KDC.clear(); KDC.set(k, v); } return v; };   // дата за Києвом: зміщення завжди ціле число годин — кеш по годинах (раніше дорогий формат щосекунди для кожної цілі)
 // Одна ціль = один запис, навіть коли канал перепощує оновлений список і «головний» допис цілі змінюється:
 // ALIAS: будь-який допис цілі → її постійний ключ (той, під яким вона вперше потрапила в журнал)
-const ALIAS = new Map();
-function canonOf(e) {
-  const mem = e.mem && e.mem.length ? e.mem : [e.id];
-  const keys = [...new Set(mem.map(x => ALIAS.get(x)).filter(k => k && EVLOG[k]))];
-  let k = keys.length ? keys.sort((a, b) => (EVLOG[a].t0 || EVLOG[a].t) - (EVLOG[b].t0 || EVLOG[b].t))[0] : (ALIAS.get(e.id) || e.id);
+const ALIAS = new Map(), postOf = x => String(x).split('#')[0], subOf = x => String(x).split('#')[1] || '0', chainsNow = () => { try { return threatChains(); } catch { return null; } };
+const chOf = (th, x) => { const m = th.of || (th.of = new Map()); let c = m.get(x); if (c === undefined) m.set(x, c = th.postMap.get(postOf(x)) || null); return c; };   // чия нитка: перевіряємо щосекунди для всіх дописів цілі
+// Чий запис журналу: нитка допису, під яким він записаний, а якщо того вже немає в журналі дописів — найстаршого допису цілі в основному каналі
+function ownerOf(k, th = chainsNow()) {
+  if (!th || !EVLOG[k]) return null; const c = th.postMap.get(postOf(k)); if (c) return c;
+  let b = null, bi = Infinity; for (const x of EVLOG[k].mem || []) { const q = postOf(x), i = +q.split('/')[1]; if (i < bi && q.startsWith(th.prim + '/') && th.postMap.get(q)) { b = th.postMap.get(q); bi = i; } } return b;
+}
+// Дві нитки каналу — дві цілі, тож і записи різні назавжди. На мить карта може прийняти їх за одну (новий сервер ще не бачить усіх дописів; канал
+// щойно написав другу FPV з того самого місця) — раніше журнал такі записи зливав, і одна ціль зникала з повтору (29.12: FPV №47 — у №43)
+function canonOf(e, c, th = chainsNow()) {
+  const all = e.mem && e.mem.length ? e.mem : [e.id]; if (c === undefined) c = th && chainOfEv(th, e);
+  const alien = x => { const q = c && chOf(th, x); return !!q && q !== c; }, mem = all.filter(x => !alien(x));
+  const keys = [...new Set(mem.map(x => ALIAS.get(x)).filter(k => k && EVLOG[k]))].filter(k => { const o = c && ownerOf(k, th); return !o || o === c; });
+  let k = keys.length ? keys.sort((a, b) => (EVLOG[a].t0 || EVLOG[a].t) - (EVLOG[b].t0 || EVLOG[b].t))[0] : null;
+  if (!k && c) k = Object.keys(EVLOG).find(x => subOf(x) === subOf(e.id) && !EVLOG[x].adm && ownerOf(x, th) === c) || null;   // та сама нитка вже має запис
+  if (!k) { const al = ALIAS.get(e.id); k = al && !EVLOG[al] && !alien(al) ? al : [e.id, ...mem].find(x => !EVLOG[x] && !alien(x)) || e.id; }
   for (const o of keys) if (o !== k) {   // дві «окремі» цілі виявились однією — зливаємо записи
-    const a = EVLOG[o]; if (a) { for (const x of a.mem || [o]) ALIAS.set(x, k); delete EVLOG[o]; }
+    const p = ownerOf(o, th), q = ownerOf(k, th); if (p && q && p !== q) continue;
+    const a = EVLOG[o]; if (a) { for (const x of a.mem || [o]) ALIAS.set(x, k); EVLOG[k].mem = [...new Set([...(EVLOG[k].mem || [k]), ...(a.mem || [o])])].slice(-200); delete EVLOG[o]; }
     if (NUMS.ids[o] && !NUMS.ids[k]) NUMS.ids[k] = NUMS.ids[o];
   }
-  for (const x of mem) ALIAS.set(x, k); ALIAS.set(e.id, k);
+  for (const x of mem) ALIAS.set(x, k); if (!alien(e.id)) ALIAS.set(e.id, k);
   return k;
 }
 // нитка цілі — за дописом основного каналу, який стоїть зараз (найновішим), і лише без нього — за попередніми дописами чи дзеркалом
@@ -1617,25 +1702,35 @@ function chainOfEv(th, e) {
   const id = x => String(x).split('#')[0], mem = [...new Set([id(e.id), ...(e.links || []).map(l => String(l || '').replace('https://t.me/', '')), ...(e.mem || []).map(id)])].filter(x => th.postMap.get(x));
   const pr = mem.filter(x => x.startsWith(th.prim + '/')).sort((a, b) => +b.split('/')[1] - +a.split('/')[1]); return th.postMap.get(pr[0] || mem[0]) || null;
 }
+// Журнал цілей пишемо, коли відновлено те, що зберіг попередній сервер (або минуло 3 хв і чекати нема чого): до того не видно, які дописи — з однієї нитки
+const LOG_T0 = Date.now(), cacheWait = f => CACHE_STATE[f] !== 'ok' && (CACHE_STATE[f] === 'unknown' || !!(TG.session && TG.lib));
+const histKnown = (now = Date.now()) => handOk || !cacheWait(HFILE) || now - LOG_T0 > 3 * 60000, logReady = (now = Date.now()) => now - LOG_T0 > 3 * 60000 || histKnown(now) && !cacheWait(EVFILE);
+const logPt = p => ({ lat: +p.lat.toFixed(5), lon: +p.lon.toFixed(5), t: p.t, label: p.label, acc: p.acc, ...(p.aim ? { aim: p.aim } : {}), ...(typeof p.area === 'string' ? { area: p.area } : {}), ...(p.hr ? { hr: p.hr } : {}) });
+const MIXED = new Map();   // запис → відколи на карті дві нитки каналу злиті в одну ціль
 function numberEvents(evs) {
+  const ready = logReady(); if (ready && logTodo) logFix(evs);
   const day = kyivDay(Date.now()); if (NUMS.day !== day) NUMS = { day, n: 0, ids: {}, v: 2 };
-  const first = e => (e.pts && e.pts.length ? e.pts[0].t : e.t);
-  for (const e of evs.slice().sort((a, b) => first(a) - first(b))) { if (e.video) continue; const k = e.nopos ? e.id : canonOf(e); e._k = k;
-    if (!NUMS.ids[k]) { NUMS.ids[k] = ++NUMS.n; rDirty = true; } e.num = NUMS.ids[k];
-    try { const th = threatChains(), c = chainOfEv(th, e); e._c = c;   // номер = номер нитки каналу за добу (одна оголошена загроза — один номер)
-      e.num = c && kyivDay(c.t0) === day ? c.num : null; e.k = c ? c.id + '#' + (String(e.id).split('#')[1] || '0') : k; } catch { }
+  const first = e => (e.pts && e.pts.length ? e.pts[0].t : e.t), th = chainsNow();
+  for (const e of evs.slice().sort((a, b) => first(a) - first(b))) { if (e.video) continue; let c0 = null; try { c0 = th && chainOfEv(th, e); } catch { }
+    const k = e.nopos || !ready ? e.id : canonOf(e, c0, th); e._k = k; if (ready && !NUMS.ids[k]) { NUMS.ids[k] = ++NUMS.n; rDirty = true; } e.num = NUMS.ids[k] ?? null;
+    try { const c = c0; e._c = c; e._o = c;   // номер = номер нитки каналу за добу (одна оголошена загроза — один номер)
+      e.num = c && histKnown() && kyivDay(c.t0) === day ? c.num : null;   // журнал дописів іще не прочитано — краще без номера, ніж із чужим
+      e.k = c ? c.id + '#' + (String(e.id).split('#')[1] || '0') : k; } catch { }
     if (e.numA !== undefined) e.num = e.numA; }   // номер, який поставив власник
   // дві різні цілі ніколи не мають одного номера й одного ключа: номер лишається тій, яку канал веде зараз (її допис — останній у нитці)
   { const by = new Map(), rank = e => (e.status !== 'ended' ? 4 : 0) + (e._c && (e.links || [e.link]).some(l => String(l || '').endsWith('/' + e._c.posts[e._c.posts.length - 1])) ? 2 : 0);
     for (const e of evs) if (e._c && !e.video) { const q = e.k; if (!by.has(q)) by.set(q, []); by.get(q).push(e); }
     for (const g of by.values()) if (g.length > 1) for (const e of g.sort((a, b) => rank(b) - rank(a) || b.t - a.t).slice(1)) { e.k = e._k; if (e.numA === undefined) e.num = null; }
     const seen = new Set(); for (const e of evs) { if (e.k && seen.has(e.k)) e.k = e.id; if (e.k) seen.add(e.k); delete e._c; } }
-  const lim = Date.now() - 72 * 3600e3;
-  for (const e of evs) { const mem = e.mem; delete e.mem; const k = e._k; delete e._k; if (e.video || e.nopos || !e.pts || !e.pts.length) continue;
-    const mine = e.adm && !e.admL, old = EVLOG[k];   // mine — маршрут виправив чи намалював власник: заміняємо, а не доповнюємо
-    EVLOG[k] = { id: k, type: e.type, status: e.status, t: e.t, srcs: [...new Set([...(old && old.srcs || []), ...(e.srcs || [])])], t0: old && old.t0 ? Math.min(old.t0, first(e)) : first(e), count: e.count, num: e.num, scatter: !!e.scatter, ...(mine ? { adm: 1 } : {}),
-      mem: [...new Set([...(old && old.mem || []), ...(mem || [e.id])])].slice(-200),
-      pts: (old && old.pts && !mine && !old.adm ? (pre => pre.length && plausible(pre[pre.length - 1], e.pts[0], e.type) ? pre : [])(old.pts.filter(p => p.t < first(e) - 30000)) : []).concat(e.pts.map(p => ({ lat: +p.lat.toFixed(5), lon: +p.lon.toFixed(5), t: p.t, label: p.label, acc: p.acc, ...(p.aim ? { aim: p.aim } : {}), ...(typeof p.area === 'string' ? { area: p.area } : {}), ...(p.hr ? { hr: p.hr } : {}) }))).slice(-300),
+  const lim = Date.now() - 72 * 3600e3, now = Date.now();
+  for (const e of evs) { const c = e._o; delete e._o; const mem0 = e.mem; delete e.mem; const k = e._k; delete e._k; if (!ready || e.video || e.nopos || !e.pts || !e.pts.length) continue;
+    // дописи інших ниток — не цієї цілі: у записі їх не лишаємо. А поки карта тримає дві нитки разом (секунди), запис не чіпаємо, щоб чужі місця в нього не потрапили
+    const alien = x => { const q = c && th && chOf(th, x); return !!q && q !== c; }, mem = (mem0 || [e.id]).filter(x => !alien(x));
+    if ((mem0 || []).some(x => alien(x) && postOf(x).startsWith(th.prim + '/'))) { if (!MIXED.has(k)) MIXED.set(k, now); if (EVLOG[k] && now - MIXED.get(k) < 3 * 60000) continue; } else MIXED.delete(k);
+    const mine = e.adm && !e.admL, old0 = EVLOG[k], old = old0 && (old0.mem || []).some(alien) ? { ...old0, mem: old0.mem.filter(x => !alien(x)), pts: [] } : old0;   // mine — маршрут виправив чи намалював власник: заміняємо, а не доповнюємо
+    EVLOG[k] = { id: k, type: e.type, status: e.status, t: e.t, srcs: [...new Set([...(old && old.srcs || []), ...(e.srcs || [])])], t0: old && old.t0 ? Math.min(old.t0, first(e)) : first(e), count: e.count, num: e.num == null && c && histKnown() && kyivDay(c.t0) !== day ? c.num : e.num, scatter: !!e.scatter, ...(mine ? { adm: 1 } : {}),
+      mem: [...new Set([...(old && old.mem || []), ...mem])].slice(-200),
+      pts: (old && old.pts && !mine && !old.adm ? (pre => pre.length && plausible(pre[pre.length - 1], e.pts[0], e.type) ? pre : [])(old.pts.filter(p => p.t < first(e) - 30000)) : !old0 && c && !mine ? chainPre(c, e).map(logPt) : []).concat(e.pts.map(logPt)).slice(-300),
       ...(e.endK && e.status === 'ended' ? { endK: e.endK } : {}), ...(e.endP ? { endP: e.endP } : {}) };   // ранні точки, що вже випали з каналів, не губимо
     rDirty = true; }
   for (const k of Object.keys(EVLOG)) if (EVLOG[k].t < lim) { for (const x of EVLOG[k].mem || []) if (ALIAS.get(x) === k) ALIAS.delete(x); delete EVLOG[k]; }
@@ -2952,11 +3047,14 @@ function channelThreads(now = Date.now()) { if (!PEREV) return null; try { const
 // є спільне місце, і жодна з загроз не завершилась раніше, ніж почалась інша. Від кожного каналу — максимум один допис у загрозі.
 const MAX_ACTIVE = { arty: 30, fpv: 20, mavic: 45, molniya: 40, lancet: 40, orlan: 60, zala: 60, supercam: 60, recon: 60, uav: 60, drone: 90, missile: 15, kab: 15, other: 30 }; // хв
 const NTXT = new WeakMap();   // нормалізований текст допису — рахуємо раз, а не щосекунди
-function eventsMerge() {
-  const now = Date.now(), W6 = 6 * 60000;
+function eventsMerge(list = [...posts.values()], now = Date.now(), TH = channelThreads(now)) {
+  const W6 = 6 * 60000;
   // цілі основного каналу: два дописи, що обидва стоять, — дві цілі; їх не зливаємо ніколи, хоч би як були схожі місця й час
-  const TH = channelThreads(now), thr = id => TH ? TH.of.get(String(id).split('#')[0]) : undefined;
-  const ev0 = [...posts.values()].flatMap(p => { let nt = NTXT.get(p); if (nt === undefined) NTXT.set(p, nt = norm(p.text || '')); return p.tracks.map(tr => (tr._txt = nt, tr._seen = p.seen || 0, tr)); }).filter(tr => now - tr.t < TTL);
+  // Дзеркало інколи лишає допис, який основний канал уже прибрав. Чий він, видно з журналу дописів: сам на карті він не «безпритульний» і до чужої
+  // цілі з того самого місця не пристає (29.12: старий допис про FPV №43 пристав до №47)
+  const CH = TH && chainsNow(), ofC = new Map(), chRoot = c => { let r = ofC.get(c); if (r === undefined) { r = c.id; for (const x of c.posts) { const q = TH.of.get(x); if (q) r = q; } ofC.set(c, r); } return r; };
+  const thr = id => { if (!TH) return undefined; const x = String(id).split('#')[0], r = TH.of.get(x); if (r) return r; const c = CH && CH.postMap.get(x); return c ? chRoot(c) : undefined; };
+  const ev0 = list.flatMap(p => { let nt = NTXT.get(p); if (nt === undefined) NTXT.set(p, nt = norm(p.text || '')); return p.tracks.map(tr => (tr._txt = nt, tr._seen = p.seen || 0, tr)); }).filter(tr => now - tr.t < TTL);
   // пам'ять на один виклик: ті самі підписи й хвилини перераховуються тисячі разів при порівнянні дописів
   const mem = f => { const c = new Map(); return x => { let v = c.get(x); if (v === undefined) { v = f(x); c.set(x, v); } return v; }; };
   const hmK = mem(t => new Date(t).toLocaleTimeString('uk-UA', { timeZone: TZ, hour: '2-digit', minute: '2-digit' }));
@@ -3265,7 +3363,7 @@ function prReparse(all) {
   const old = Date.now() - 72 * 3600e3;
   for (const [post, q] of [...posts]) { const raw = q.orig ?? q.text; if (all) q.dirty = true; else if (PR.postText(post, raw, q.t) === q.text) continue; const [ch, id] = post.split('/'); q.dirty = true; ingest(ch, id, q.t, raw, q.via); }
   for (const [post, h] of Object.entries(HIST)) { if (posts.has(post) || h.t < old) continue; const raw = h.orig ?? h.text, text = PR.postText(post, raw, h.t); if (text === h.text) continue; const gone = h.gone;
-    histNote(post, { t: h.t, text, ...(text !== raw ? { orig: raw } : {}), ...(text ? parsePost(post, h.t, text) : { tracks: [], dbg: [] }) }); if (gone) HIST[post].gone = gone; }
+    histNote(post, { t: h.t, text, ...(text !== raw ? { orig: raw } : {}), ...(text ? parsePost(post, h.t, text) : { tracks: [], dbg: [] }) }); if (gone) HIST[post].gone = gone; if (h.del) HIST[post].del = h.del; }
   thMemo.k = '';
 }
 function prLoc() {   // ключі local.json, лінія фронту й водосховище: спершу як у файлі, поверх — правки
@@ -3464,7 +3562,8 @@ const HANDLE = (req, res) => {
   }
   if (p === '/api/replay') {   // події за останні h годин (до 72) — для таймлайну, теплової карти, коридорів і підсумку
     const h = Math.max(1, Math.min(72, +(u.searchParams.get('h')) || 24)), lim = Date.now() - h * 3600e3;
-    return big(Object.values(EVLOG).filter(e => e.t >= lim && !(PR && PR.hiddenRec(e))).sort((a, b) => a.t - b.t).map(endPub));
+    const L = Object.values(EVLOG).length || logReady() ? Object.values(EVLOG) : JSON.parse(evCache).filter(e => !e.video && !e.nopos && e.pts && e.pts.length);   // перші секунди після запуску журнал іще вантажиться: показуємо хоч те, що на карті
+    return big(L.filter(e => e.t >= lim && !(PR && PR.hiddenRec(e))).sort((a, b) => a.t - b.t).map(endPub));
   }
   if (p === '/api/threats') {   // справжні загрози (нитки каналу) за h годин — для підсумку
     const h = Math.max(1, Math.min(72, +(u.searchParams.get('h')) || 24)), lim = Date.now() - h * 3600e3, th = threatChains();
@@ -3605,10 +3704,11 @@ function guard(req, res) {
   }
   return true;
 }
-http.createServer((req, res) => {
+const SRV = http.createServer((req, res) => {
   try { if (!guard(req, res)) return; HANDLE(req, res); }
   catch (e) { log('HTTP', String(req.url).replace(/[\w-]{24,}/g, '…').slice(0, 80), e.message); try { if (!res.headersSent) res.writeHead(500); res.end(); } catch { } }
-}).on('error', e => { log('ПОМИЛКА сервера:', e.message, '— зупиняюсь'); process.exit(1); }).listen(process.env.PORT || 3000, () => log('карта: http://localhost:' + (process.env.PORT || 3000)));
+}).on('error', e => { log('ПОМИЛКА сервера:', e.message, '— зупиняюсь'); process.exit(1); });
+const listen = () => SRV.listen(process.env.PORT || 3000, () => log('карта: http://localhost:' + (process.env.PORT || 3000)));
 // остання лінія захисту: помилка в таймері чи обіцянці пишеться в журнал, а карта працює далі
 let flushing = false;
 process.on('SIGTERM', async () => {   // Render зупиняє/присипляє сервіс — спершу зберегти все знайдене й вивчене
@@ -3625,6 +3725,7 @@ process.on('uncaughtException', e => log('ПОМИЛКА', e && e.stack ? e.stac
 process.on('unhandledRejection', e => log('ПОМИЛКА (async)', e && e.message ? e.message : String(e)));
 
 compile({});
+if (process.env.RENDER && process.env.RENDER_EXTERNAL_URL) handover(process.env.RENDER_EXTERNAL_URL).finally(listen); else listen();   // доки не слухаємо порт, людям відповідає попередній сервер
 setTimeout(() => loadExtra(false).catch(e => log('дод. бази', e.message)), 3000);   // паралельно з OSM
 loadGazetteer(false).catch(e => log(e.message)).then(() => { if (!HROMS.length || HROMS.some(h => !h.centre)) buildHroms(); }).then(() => loadBoundaries(false)).catch(e => log(e.message)).then(() => loadRiver(false)).catch(e => log(e.message));
 if (!CHANNELS.length) log('УВАГА: у channels.json не вказано ім\'я каналу');
