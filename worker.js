@@ -127,11 +127,12 @@ async function patch(key, first, f) {   // зміна звіряється з н
 const conf = async () => await kv.get('mistsia') || FIRST, setConf = f => patch('mistsia', FIRST, f), of = (C, v) => C.L[v] || { m: [], o: [] }, all = (C, v) => [...of(C, v).m, ...of(C, v).o];
 const people = async () => await kv.get('liudy') || { o: null, a: [] }, setPeople = f => patch('liudy', { o: null, a: [] }, f);
 const nick = u => [u.first_name, u.last_name].filter(Boolean).join(' ').replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e\u2066-\u2069]+/g, '').trim().slice(0, 30) + (u.username ? ' @' + u.username : '') || String(u.id);
+const bare = s => s.toLowerCase().replace(/^(?:с|сел|смт|м)\.? +/, '').replace(/[ʼ’`]/g, "'");   // «шолохове» і «с. Шолохове» — те саме
 const okName = s => s.length <= 40 && /^[\p{L}\d«"№]/u.test(s) && !/https?:|t\.me|www\.|@\w/i.test(s);
 
 // ---------- Кнопки на клавіатурі ----------
 const B = { menu: '🏠 Меню', other: '🏘 Інше село', end: '🟢 Кінець', more: '➕ Ще загроза', undo: '⬅️ Крок назад', back: '↩️ Ще летить', again: '🔁 Надіслати ще раз', offAll: '🟢 Відбій усіх', clear: '🟢 Небо чисте', yes: '✅ Так', no: '↩️ Назад',
-  set: '⚙️ Налаштування', lists: '🗺 Місця та орієнтири', where: '📢 Куди писати', who: '👥 Доступ', addM: '➕ Місця', addO: '➕ Орієнтири', del: '➖ Прибрати зі списку', addV: '➕ Додати село', delV: '➖ Прибрати село', pickC: '📢 Вибрати канал', pickG: '💬 Вибрати групу', unlink: '✂️ ', inv: '➕ Запросити людину', give: '👑 Передати бота' };
+  set: '⚙️ Налаштування', lists: '🗺 Місця та орієнтири', where: '📢 Куди писати', who: '👥 Доступ', addM: '➕ Місця', addO: '➕ Орієнтири', addN: '➕ Села', del: '➖ Прибрати зі списку', addV: '➕ Додати село', delV: '➖ Прибрати село', pickC: '📢 Вибрати канал', pickG: '💬 Вибрати групу', unlink: '✂️ ', inv: '➕ Запросити людину', give: '👑 Передати бота' };
 const LM = '🔹 ', TRASH = '🗑 ', rows = (a, n) => a.reduce((r, x, i) => (i % n ? r[r.length - 1].push(x) : r.push([x]), r), []), wide = a => a.some(x => x.length > 14) ? 2 : 3, tLabel = x => x[2] + ' ' + x[1], active = t => !t.e && t.L.length;
 const vills = C => [...rows(C.V.slice(0, 4), 2), ...rows(C.V.slice(4), 3)], ask = (text, q, S = {}) => ({ text, S: { ...S, q }, k: [[B.yes, B.no]] });
 async function menu(c, ch, note) {
@@ -141,20 +142,20 @@ async function menu(c, ch, note) {
     k: [...rows(A.slice(-14).map(t => (age(t) >= 20 ? '⏳' : '✏️') + tag(t).slice(2)), A.length > 5 ? 2 : 1), ...vills(await conf()), AREA, [A.length ? B.offAll : B.clear, B.set]] };
 }
 const village = v => ({ S: { v }, ph: 'Що летить?', text: `${town(v)}: що летить?\n\nДопис вийде одразу, щойно натиснете. Місця додасте далі.`, k: [...rows(TYPES.map(tLabel), 2), [B.menu]] });   // село вибрано
-const placeRows = (C, v) => { if (AREA.includes(v)) return vills(C); const l = of(C, v); return [...rows(l.m, wide(l.m)), ...rows(l.o.map(s => LM + s), 2)]; };   // уся громада: далі саме село
-const empty = (C, v) => AREA.includes(v) || all(C, v).length ? '' : '\n\nУ цього села ще немає місць. Напишіть назву, і вона стане кнопкою, або додайте список у налаштуваннях.';
+const placeRows = (C, v) => { if (v === AREA[0]) return vills(C); if (v === AREA[1]) return rows(of(C, v).m, 2); const l = of(C, v); return [...rows(l.m, wide(l.m)), ...rows(l.o.map(s => LM + s), 2)]; };   // уся громада: далі саме село; суміжні: їхні села, які люди вписали
+const empty = (C, v) => v === AREA[1] ? '\n\nСела ще немає в кнопках? Напишіть назву: вона одразу вийде в дописі й стане кнопкою.' : v === AREA[0] || all(C, v).length ? '' : '\n\nУ цього села ще немає місць. Напишіть назву, і вона стане кнопкою, або додайте список у налаштуваннях.';
 async function card(c, ch, i, v, { note, bad } = {}) {
   const T = (await read(c)).T, t = T.find(x => x.i === i && x.L.length); if (!t) return null; const L = lag(c, t), miss = bad || L.length > 0, C = await conf(); v ||= t.L[t.L.length - 1][2] || AREA[1];
   const head = [note, miss ? '⚠️ Цього допису ще немає. ' + (bad || L.map(q => q.title ? `«${q.title}»` : '').filter(Boolean).join(', ')) : '', ch || miss ? post(t).replace(/<\/?b>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').split('\n').slice(0, 5).join('\n') : ''].filter(Boolean), again = miss ? [[B.again]] : [];
   const rest = T.filter(x => active(x) && x.i !== i).slice(-8), side = rows(rest.map(tag), rest.length > 3 ? 2 : 1);   // інші активні загрози: перейти одним натисканням
   if (t.e) return { S: { i, v }, text: [...head, `Загрозу ${i} завершено.${rest.length ? ' Інші ще активні, кнопки нижче.' : ''}`].join('\n\n'), k: [...again, ...side, [B.back, B.menu]] };
-  return { S: { i, v }, ph: 'Торкніться місця', text: [...head, `Ведете загрозу ${i}: ${name(t)}. Куди далі?${empty(C, v)}`, rest.length ? `Ще активних: ${rest.length}. Щоб перейти, торкніться кнопки з олівцем.` : ''].filter(Boolean).join('\n\n'), k: [...again, ...side, ...placeRows(C, v), [B.other, B.end], [B.more, B.undo], [B.menu]] };
+  return { S: { i, v }, ph: v === AREA[1] ? 'Назва села або кнопка' : 'Торкніться місця', text: [...head, `Ведете загрозу ${i}: ${name(t)}. Куди далі?${empty(C, v)}`, rest.length ? `Ще активних: ${rest.length}. Щоб перейти, торкніться кнопки з олівцем.` : ''].filter(Boolean).join('\n\n'), k: [...again, ...side, ...placeRows(C, v), [B.other, B.end], [B.more, B.undo], [B.menu]] };
 }
 
 // ---------- Налаштування ----------
 const settings = (own, note) => ({ S: {}, text: [note, 'Налаштування. Що змінити?'].filter(Boolean).join('\n\n'), k: [[B.lists], [B.where], ...(own ? [[B.who]] : []), [B.menu]] });
-const listsHome = (C, note) => ({ S: { q: 'L' }, ph: 'Виберіть село', text: [note, 'Списки якого села змінити?'].filter(Boolean).join('\n\n'), k: [...vills(C), [B.addV, B.delV], [B.set, B.menu]] });
-const listsOf = (C, v, note) => { const l = of(C, v), s = a => a.length ? a.join(', ') : 'ще немає'; return { S: { q: 'L', v }, text: [note, v, `Місця: ${s(l.m)}`, `Орієнтири: ${s(l.o)}`].filter(Boolean).join('\n\n'), k: [[B.addM, B.addO], ...(all(C, v).length ? [[B.del]] : []), [B.lists, B.menu]] }; };
+const listsHome = (C, note) => ({ S: { q: 'L' }, ph: 'Виберіть село', text: [note, 'Списки якого села змінити?'].filter(Boolean).join('\n\n'), k: [...vills(C), [AREA[1]], [B.addV, B.delV], [B.set, B.menu]] });
+const listsOf = (C, v, note) => { const l = of(C, v), s = a => a.length ? a.join(', ') : 'ще немає'; return { S: { q: 'L', v }, text: [note, v, ...(v === AREA[1] ? [`Села: ${s(l.m)}`] : [`Місця: ${s(l.m)}`, `Орієнтири: ${s(l.o)}`])].filter(Boolean).join('\n\n'), k: [v === AREA[1] ? [B.addN] : [B.addM, B.addO], ...(all(C, v).length ? [[B.del]] : []), [B.lists, B.menu]] }; };
 async function access(uid, note) { const P = await people(); return { S: { q: 'P' }, text: [note, 'Ботом керують:', [`👑 ${P.o.n} (власник)`, ...P.a.map((u, i) => `${i + 1}. ${u.n}`)].join('\n'), 'Запрошені можуть писати дописи, вести списки й під\'єднувати канали та групи. Доступ даєте й забираєте лише ви.'].filter(Boolean).join('\n\n'), k: [[B.inv], ...P.a.map((u, i) => [`🚫 ${i + 1}. ${u.n}`]), ...(P.a.length ? [[B.give]] : []), [B.set, B.menu]] }; }
 async function invite(uid) {   // одноразове посилання: хто першим його відкриє, той і отримає доступ
   const code = [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join(''); await kv.set('zapr:' + code, 1, { ttl: DAY }); const me = await call('getMe', {});
@@ -211,8 +212,9 @@ async function act(uid, own, ch, c, S, x, raw, keep) {
   if (x === B.addV) return { S: { q: 'Av' }, ph: 'Назва села', text: 'Напишіть назву села. Можна кілька через кому.', k: [[B.no]] };
   if (x === B.delV) return { S: { q: 'Dv' }, text: 'Яке село прибрати? Його списки теж зникнуть.', k: [...rows(C.V.map(s => TRASH + s), 2), [B.no]] };
   if (S.q === 'Dv' && x.startsWith(TRASH) && C.V.includes(x.slice(3))) return ask(`Прибрати ${x.slice(3)} з усіма місцями й орієнтирами?`, 'Dy', { w: x.slice(3) });
-  if (S.q === 'L' && isV) return listsOf(C, x);
+  if (S.q === 'L' && (isV || x === AREA[1])) return listsOf(C, x);
   if (S.v && /^(?:L|D|Am|Ao)$/.test(S.q)) {
+    if (x === B.addN && S.v === AREA[1]) return { S: { q: 'Am', v: S.v }, ph: 'Одна або кілька назв', text: 'Напишіть назви сіл суміжних громад, одну або кілька, через кому чи кожну з нового рядка.', k: [[B.no]] };
     if (x === B.addM || x === B.addO) return { S: { q: x === B.addM ? 'Am' : 'Ao', v: S.v }, ph: 'Одна або кілька назв', text: `${S.v}: напишіть ${x === B.addM ? 'назви місць' : 'орієнтири'}, одну або кілька, через кому чи кожну з нового рядка.`, k: [[B.no]] };
     if (x === B.del) return { S: { q: 'D', v: S.v }, text: `${S.v}: що прибрати?`, k: [...rows(all(C, S.v).map(s => TRASH + s), 2), [B.no]] };
     if (S.q === 'D' && x.startsWith(TRASH)) { const w = x.slice(3); return listsOf(await setConf(s => { const l = s.L[S.v]; if (!l) return false; l.m = l.m.filter(a => a !== w); l.o = l.o.filter(a => a !== w); }), S.v, `Прибрано: ${w}.`); }
@@ -235,12 +237,13 @@ async function act(uid, own, ch, c, S, x, raw, keep) {
     if (x === B.end) return { S: { i: S.i, v: S.v, q: 'E' }, ph: 'Чим закінчилось?', text: name(t) + '\n\nЧим закінчилось?', k: [...rows((['arty', 'pot'].includes(t.ty) ? ENDS.slice(0, 1) : ENDS).map(s => '🟢 ' + s), 2), [B.no]] };
     if (ENDS.includes(x.slice(3))) return put(await edit(c, S.i, q => { if (q.e) return false; q.e = [Date.now(), x.slice(3)]; }), S.v);
   }
-  if (S.v && S.i) { const w = x.startsWith(LM) ? x.slice(LM.length) : x; if (all(C, S.v).includes(w)) return go(w); }
+  if (S.v && S.i) { const w = x.startsWith(LM) ? x.slice(LM.length) : x; const has = all(C, S.v).find(a => a === w) || all(C, S.v).find(a => bare(a) === bare(w)); if (has) return go(has); }
   if (x === B.other && S.i) return { S: { i: S.i, q: 'E' }, ph: 'Виберіть село', text: 'Куди перелетіло? Назва села вийде новим рядком.', k: [...vills(C), AREA, [B.no, B.menu]] };
   if (isV || AREA.includes(x)) return S.i ? go('', x) : village(x);
   const ty = TYPES.find(y => tLabel(y) === x); if (ty) return S.i ? await card(c, ch, S.i, S.v) || gone() : S.v ? put(await start(c, uid, ty[0], S.v), S.v) : menu(c, ch, 'Спершу виберіть село.');   // друге поспіль натискання зайвої загрози не робить
-  if (!S.v || AREA.includes(S.v) || !S.i) return menu(c, ch, 'Виберіть кнопку внизу.');
+  if (!S.v || S.v === AREA[0] || !S.i) return menu(c, ch, 'Виберіть кнопку внизу.');
   if (!okName(x)) return { S, text: 'Назва місця: один рядок, до 40 знаків, без посилань.', k: [...placeRows(C, S.v), [B.other, B.menu]] };
+  if (S.v === AREA[1]) { await addTo(S.v, 'm', [x]); return go(x); }   // село суміжної громади: написали раз, далі це кнопка
   return ask(`«${x}» у списку ${S.v} немає. Додати до місць і написати в допис?`, 'W', { i: S.i, v: S.v, w: x });
 }
 
