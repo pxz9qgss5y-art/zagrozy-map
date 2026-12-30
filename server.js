@@ -1620,7 +1620,9 @@ function logStitch() {
     a.t = Math.max(a.t, f.t); a.t0 = Math.min(a.t0 || a.pts[0].t, a.pts[0].t); a.srcs = [...new Set([...(a.srcs || []), ...(f.srcs || [])])];
     delete EVLOG[k]; n++;
   }
-  if (n) { log('журнал: повернуто в маршрути ' + n + ' уривків'); rDirty = true; }
+  // шахеди, записані як «перелік місць» до 30.12: у повторі за 72 год вони теж мають лінію
+  let m = 0; for (const r of Object.values(EVLOG)) if (r && r.scatter && r.type === 'drone' && Array.isArray(r.pts) && r.pts.length > 2 && !isList(r)) { r.scatter = false; m++; }
+  if (n) log('журнал: повернуто в маршрути ' + n + ' уривків'); if (m) log('журнал: лінію повернуто шахедам: ' + m); if (n || m) rDirty = true;
   return n;
 }
 function logDedupe() {
@@ -3287,6 +3289,25 @@ function routeByMinute(pts) {
   for (let i = 1; i < z.length; i++) { const d = km(z[i - 1], z[i]); if (d > 2 && d / ((z[i].t - z[i - 1].t) / 3600e3 + 0.5 / 60) > 450) return false; }
   return true;
 }
+// Шахед часто кружляє: повертається над ті самі села, розвертається, іде назад. Канал веде його однією ниткою, і в кожного місця свій час, тож це
+// справжній політ, хай і з петлями. 30.12 обидва шахеди вечора (№172 і №174) через розвороти стали «переліком місць»: на карті лишились самі точки, без
+// лінії, курсу й попередження «до вас»; так само ще чотири за три доби. Переліком лишається те, де порядок місць невідомий (розворот усередині однієї
+// хвилини) або де таких шматків, які не пролетіти, кілька: кожен четвертий відрізок швидше за 900 км/год навіть із запасом на хвилинну точність
+function loops(pts) {
+  const p = pts.filter(q => !['громада', 'місто', 'водосховище'].includes(q.acc)); let min = 1, bad = 0, legs = 0, pb = null, pi = 0;
+  for (let i = 1; i < pts.length; i++) { if (Math.abs(pts[i].t - pts[i - 1].t) >= 30000) min++; }
+  if (min < 3) return false;
+  for (let i = 1; i < p.length; i++) { const d = km(p[i - 1], p[i]); if (d < 4) continue; legs++;
+    if (d / ((Math.max(0, p[i].t - p[i - 1].t) + 60000) / 3600e3) > 900) bad++;
+    const b = brg(p[i - 1], p[i]); if (pb != null && Math.abs(((b - pb + 540) % 360) - 180) > 130 && Math.abs(p[i].t - p[pi].t) < 30000) return false; pb = b; pi = i - 1; }
+  return bad < 2 || bad * 4 < legs;
+}
+// чи це перелік місць, а не маршрут: тоді на карті лише точки, без лінії й курсу
+function isList(e) {
+  const p = e.pts || []; if (p.length < 3) return false; const z = zigzag(p);
+  if (!(z >= 2 || z >= 1 && (e.count > 1 || ['drone', 'missile', 'kab'].includes(e.type)))) return false;
+  return !(e.type === 'drone' && (routeByMinute(p) || !(e.count > 1) && loops(p)));
+}
 function zigzag(pts) {
   const p = pts.filter(x => !['громада', 'водосховище', 'місто'].includes(x.acc));
   let rev = 0, prev = null;
@@ -3322,7 +3343,7 @@ function refreshEvents() {
     if (e.type === 'arty') { e.scatter = true; continue; }
     if (mine(e)) continue;
     if (e.type === 'drone' && !e.video) e.pts = orderSameMinute(e.pts);   // кілька сіл в одну хвилину — у порядку польоту, а не як у дописі
-    if (!e.video && e.pts.length >= 3) { const z = zigzag(e.pts); if ((z >= 2 || (z >= 1 && (e.count > 1 || ['drone', 'missile', 'kab'].includes(e.type)))) && !(e.type === 'drone' && routeByMinute(e.pts))) e.scatter = true; }
+    if (!e.video && isList(e)) e.scatter = true;
   }
   try { learnFrom(evs.filter(e => !mine(e))); } catch (e) { log('навчання', e.message); }
   for (const e of evs) if (e.status !== 'ended' && e.pts.length) { const nx = nextFrom(e.pts[e.pts.length - 1].nm); if (nx.length) e.next = nx; }
