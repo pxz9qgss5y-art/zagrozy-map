@@ -1,28 +1,38 @@
 // Складено з bot/tgcloud/lib/bot.js командою node bot/cloudflare/build.js, руками не правити.
 // Те, що в Telegram дає модуль 'sdk', тут зроблено на Cloudflare: виклики Telegram, пам'ять у базі D1 (прив'язка DB), токен у секреті BOT_TOKEN.
-let E, READY = false;
+import { AsyncLocalStorage } from 'node:async_hooks';
+let E, READY = false; const REQ = new AsyncLocalStorage();   // у кожного натискання своя пам'ять: спільне читаємо з бази один раз, одним запитом
+
 const api = new Proxy({}, {
-  get: (_, m) => async (p = {}) => {
-    for (let i = 0; ; i++) {
-      let r, j; try { r = await fetch(`https://api.telegram.org/bot${E.BOT_TOKEN}/${m}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(p), signal: AbortSignal.timeout(15000) }); j = await r.json(); }
-      catch { throw new Error('немає зв\'язку з Telegram'); }   // власний текст: у справжньому могла б бути адреса з токеном
-      if (j.ok) return j.result;
-      const w = j.parameters && j.parameters.retry_after; if (w && w <= 5 && !i) { await new Promise(f => setTimeout(f, w * 1000)); continue; }   // Telegram просить зачекати
-      throw Object.assign(new Error(j.description || 'помилка ' + r.status), { code: j.error_code || r.status, description: j.description });
-    }
-  }
+  get: (_, m) => (p = {}) => { const w = REQ.getStore(), r = tg(m, p); if (m !== 'deleteMessages' || !w) return r; w.later(r.catch(() => 0)); return Promise.resolve(true); }   // прибирання розмови людину не затримує
 });
+async function tg(m, p) {
+  for (let i = 0; ; i++) {
+    let r, j; try { r = await fetch(`https://api.telegram.org/bot${E.BOT_TOKEN}/${m}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(p), signal: AbortSignal.timeout(15000) }); j = await r.json(); }
+    catch { throw new Error('немає зв\'язку з Telegram'); }   // власний текст: у справжньому могла б бути адреса з токеном
+    if (j.ok) return j.result;
+    const w = j.parameters && j.parameters.retry_after; if (w && w <= 5 && !i) { await new Promise(f => setTimeout(f, w * 1000)); continue; }   // Telegram просить зачекати
+    throw Object.assign(new Error(j.description || 'помилка ' + r.status), { code: j.error_code || r.status, description: j.description });
+  }
+}
 const q = (s, ...a) => E.DB.prepare(s).bind(...a), LIVE = '(x IS NULL OR x>?)', till = o => o && o.ttl ? Date.now() + o.ttl * 1000 : null;
+const note = (k, v) => { const w = REQ.getStore(); if (w) w.m.set(k, v); };
+// Усе, що потрібно одному натисканню, одним запитом: люди, канал, списки, екран людини й загрози
+async function prime(m, uid) {
+  const ks = ['liudy', 'kanal', 'mistsia', 'ses:' + uid, 'msg:' + uid];
+  const r = await q(`SELECT k,v FROM m WHERE (k IN (?,?,?,?,?) OR k>='stan:' AND k<'stan;') AND ${LIVE}`, ...ks, Date.now()).all(), D = new Map(r.results.map(x => [x.k, x.v]));
+  for (const k of new Set([...ks, ...D.keys()])) if (!m.has(k)) m.set(k, D.get(k) || 'null');
+}
 const box = pre => ({
-  async get(k) { const r = await q(`SELECT v FROM m WHERE k=? AND ${LIVE}`, pre + k, Date.now()).first(); return r ? JSON.parse(r.v) : null; },
-  async set(k, v, o) { await q('INSERT INTO m(k,v,x) VALUES(?,?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v,x=excluded.x', pre + k, JSON.stringify(v), till(o)).run(); return true; },
-  async add(k, v, o) { const r = await q('INSERT INTO m(k,v,x) VALUES(?,?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v,x=excluded.x WHERE m.x IS NOT NULL AND m.x<=?', pre + k, JSON.stringify(v), till(o), Date.now()).run(); return r.meta.changes > 0; },
+  async get(k, o) { const w = REQ.getStore(); if (w && !(o && o.fresh)) { await w.ready; if (w.m.has(pre + k)) return JSON.parse(w.m.get(pre + k)); } const r = await q(`SELECT v FROM m WHERE k=? AND ${LIVE}`, pre + k, Date.now()).first(); note(pre + k, r ? r.v : 'null'); return r ? JSON.parse(r.v) : null; },
+  async set(k, v, o) { note(pre + k, JSON.stringify(v)); await q('INSERT INTO m(k,v,x) VALUES(?,?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v,x=excluded.x', pre + k, JSON.stringify(v), till(o)).run(); return true; },
+  async add(k, v, o) { const r = await q('INSERT INTO m(k,v,x) VALUES(?,?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v,x=excluded.x WHERE m.x IS NOT NULL AND m.x<=?', pre + k, JSON.stringify(v), till(o), Date.now()).run(), ok = r.meta.changes > 0; if (ok) note(pre + k, JSON.stringify(v)); return ok; },
   async keys(p) { const r = await E.DB.prepare('SELECT k FROM m WHERE k>=? AND k<? LIMIT 50').bind(pre + p, pre + p + '\uffff').all(); return r.results.map(x => x.k.slice(pre.length)); },
-  async delete(k) { const r = await q('DELETE FROM m WHERE k=?', pre + k).run(); return r.meta.changes > 0; },
+  async delete(k) { note(pre + k, 'null'); const r = await q('DELETE FROM m WHERE k=?', pre + k).run(); return r.meta.changes > 0; },
   // запис проходить, лише якщо в базі досі те, що ми читали: так двоє адмінів не затруть одне одного
   async compareAndSwap(k, was, v) {
     const ok = was === null ? await this.add(k, v) : (await q('UPDATE m SET v=? WHERE k=? AND v=?', JSON.stringify(v), pre + k, JSON.stringify(was)).run()).meta.changes > 0;
-    return ok ? { ok, value: v } : { ok, value: await this.get(k) };
+    if (ok) note(pre + k, JSON.stringify(v)); return ok ? { ok, value: v } : { ok, value: await this.get(k, { fresh: true }) };
   }
 });
 const kv = box(''), cache = box('~');
@@ -153,7 +163,7 @@ async function moved(from, to) { const ch = await channel(); if (!ch || String(c
 // ---------- Що натиснули. S — на якому екрані людина: v село, ty тип нової загрози, i загроза, q запитання або розділ налаштувань ----------
 async function act(uid, own, ch, c, S, x, raw, keep) {
   const gone = () => menu(c, ch, 'Цієї загрози вже немає.'), C = await conf(), isV = C.V.includes(x);
-  const put = async (r, v, quiet) => { const i = r.out ? r.out.i : S.i; if (!r.out) return await card(c, ch, i, v, { note: 'Нічого не змінилось.' }) || gone(); await keep({ i, v }); const bad = r.out.twin ? '' : await publish(c, i, quiet); return await card(c, ch, i, v, { bad }) || menu(c, ch, 'Допис прибрано.'); };
+  const put = async (r, v, quiet) => { const i = r.out ? r.out.i : S.i; if (!r.out) return await card(c, ch, i, v, { note: 'Нічого не змінилось.' }) || gone(); const [, bad] = await Promise.all([keep({ i, v }), r.out.twin ? '' : publish(c, i, quiet)]); return await card(c, ch, i, v, { bad }) || menu(c, ch, 'Допис прибрано.'); };
   const go = async s => S.i ? put(await step(c, S.i, s, S.v), S.v) : put(await start(c, uid, S.ty, s, S.v), S.v);
   if (x === B.menu) return menu(c, ch); if (x === B.set) return settings(own);
 
@@ -215,10 +225,13 @@ async function act(uid, own, ch, c, S, x, raw, keep) {
 
 // ---------- Вхід ----------
 const once = async u => { try { return !u || await kv.add('upd:' + u.update_id, 1, { ttl: 900 }); } catch { return true; } };   // той самий запит удруге не виконуємо
-// Нова відповідь несе клавіатуру; щойно вона вийшла, стираємо натиснуте й попередню відповідь, щоб у розмові лишались самі дописи
+// Нова відповідь несе клавіатуру. Те, що на екрані, не стираємо: Telegram на телефоні малює для цього важку анімацію, і все смикається.
+// Прибираємо гуртом лише давнє, що вже поїхало вгору. Найновішу відповідь не чіпаємо ніколи: разом із нею зникли б і кнопки.
+const KEEP = 24, HEAP = 50;
 async function show(uid, r, mine) {
   const m = await call('sendMessage', { chat_id: uid, text: r.text.slice(0, 4000), reply_markup: r.k.length ? { keyboard: r.k.map(l => l.map(b => typeof b === 'string' ? { text: b } : b)), resize_keyboard: true, is_persistent: true, input_field_placeholder: r.ph || 'Торкніться кнопки' } : { remove_keyboard: true } });
-  const old = await kv.get('msg:' + uid); await kv.set('msg:' + uid, m.message_id, { ttl: 2 * DAY }); for (const id of [mine, old]) if (id && id !== m.message_id) await api.deleteMessage({ chat_id: uid, message_id: id }).catch(() => 0);
+  const ids = [...new Set([await kv.get('msg:' + uid) || [], mine || [], m.message_id].flat())].sort((a, b) => a - b), old = ids.length > HEAP ? ids.splice(0, ids.length - KEEP) : [];
+  await kv.set('msg:' + uid, ids, { ttl: 2 * DAY }); if (old.length) await api.deleteMessages({ chat_id: uid, message_ids: old.slice(-100) }).catch(() => 0);
 }
 // Хто це: власник, запрошений чи чужий. Власником стає перший, хто відкрив щойно поставленого бота; якщо ним уже пробували писати, то лише хтось із тих людей
 async function role(u, code) {
@@ -231,7 +244,7 @@ async function turn(u, x, raw, mine, shared, code) {
   const uid = u.id, [who, hi] = await role(u, code); if (!who) return show(uid, { text: 'Цим ботом керують лише ті, кому власник дав доступ.', k: [] }, mine);
   const ch = await channel(), c = ch ? ch.id : String(uid), keep = S => kv.set('ses:' + uid, JSON.parse(JSON.stringify(S)), { ttl: DAY }), S = await kv.get('ses:' + uid) || {};
   let r; try { r = hi ? await menu(c, ch, hi) : shared ? ch ? whereTo(ch) : await offer(uid, shared.chat_id) : await act(uid, who === 'o', ch, c, { q: '', ...S }, x || B.menu, raw, keep); } catch (e) { console.error('кнопка', e); r = { S: {}, text: '⚠️ Не вийшло. Відкрийте меню й перевірте, чи є допис.', k: [[B.menu]] }; }
-  await keep(r.S); await show(uid, r, mine);
+  await Promise.all([keep(r.S), show(uid, r, mine)]);
 }
 async function onButton(q, ctx) {   // кнопки під старими повідомленнями більше не діють
   const m = q.message; if (!m || !m.chat || m.chat.type !== 'private' || !await once(ctx && ctx.update)) return;
@@ -250,20 +263,22 @@ const hookKey = async () => [...new Uint8Array(await crypto.subtle.digest('SHA-2
 const table = async () => { if (READY) return; await E.DB.prepare('CREATE TABLE IF NOT EXISTS m(k TEXT PRIMARY KEY, v TEXT NOT NULL, x INTEGER) WITHOUT ROWID').run(); READY = true; };
 const page = (t, status = 200) => new Response(t, { status, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
 async function hook(url) {   // відкрили адресу бота в браузері: з'єднати його з Telegram, якщо ще не з'єднано
-  const u = url.origin + '/tg', w = await api.getWebhookInfo(); if (w.url === u) return page('Бот працює.' + (w.pending_update_count ? ' У черзі: ' + w.pending_update_count + '.' : ''));
-  const p = { url: u, secret_token: await hookKey(), allowed_updates: ['message', 'callback_query'], max_connections: 10, drop_pending_updates: true };
+  const u = url.origin + '/tg', w = await api.getWebhookInfo(); if (w.url === u && w.max_connections === 1) return page('Бот працює.' + (w.pending_update_count ? ' У черзі: ' + w.pending_update_count + '.' : ''));
+  const p = { url: u, secret_token: await hookKey(), allowed_updates: ['message', 'callback_query'], max_connections: 1, drop_pending_updates: w.url !== u };   // натискання йдуть по одному й по черзі, тож швидкі дотики не переплутуються
   try { await api.setWebhook(p); } catch (e) {   // щойно створену адресу Telegram може ще не знаходити: тоді підказуємо йому IP самі
     if (!/resolve host/i.test(why(e))) throw e;
     const r = await (await fetch('https://cloudflare-dns.com/dns-query?type=A&name=' + url.hostname, { headers: { accept: 'application/dns-json' }, signal: AbortSignal.timeout(8000) })).json(), a = (r.Answer || []).find(x => x.type === 1); if (!a) throw e;
     await api.setWebhook({ ...p, ip_address: a.data });
   }
+  if (w.url === u) return page('Бот працює.');
   return page('Бота з\'єднано з Telegram. Напишіть йому /start.');
 }
-async function handle(up) {
-  try {
-    await table(); const ctx = { update: up }; if (up.callback_query) await onButton(up.callback_query, ctx); else if (up.message) await onMessage(up.message, ctx);
+async function handle(up, later) {
+  const m = new Map(), from = (up.callback_query || up.message || {}).from;
+  await REQ.run({ m, later, ready: from && prime(m, from.id).catch(e => /no such table/i.test(why(e)) ? (READY = false, table()) : console.error('пам\'ять', why(e))) }, async () => { try {
+    const ctx = { update: up }; if (up.callback_query) await onButton(up.callback_query, ctx); else if (up.message) await onMessage(up.message, ctx);
     if (up.update_id % 50 === 0) await q('DELETE FROM m WHERE x<=?', Date.now()).run();   // прибрати прострочене
-  } catch (e) { console.error('запит', why(e)); }
+  } catch (e) { console.error('запит', why(e)); } });
 }
 export default {
   async fetch(req, env, ctx) {
@@ -271,7 +286,7 @@ export default {
     if (!env.DB) return page('Не під\'єднано базу: потрібна прив\'язка D1 з назвою DB.', 500); if (!env.BOT_TOKEN) return page('Не вписано токен: потрібен секрет BOT_TOKEN.', 500);
     if (req.method === 'POST' && url.pathname === '/tg') {
       if (req.headers.get('x-telegram-bot-api-secret-token') !== await hookKey()) return page('Ні.', 403);
-      let up; try { up = await req.json(); } catch { return page('Ні.', 400); } const p = handle(up); ctx.waitUntil(p); await p; return page('ok');
+      let up; try { up = await req.json(); } catch { return page('Ні.', 400); } const p = handle(up, x => ctx.waitUntil(x)); ctx.waitUntil(p); await p; return page('ok');
     }
     if (req.method !== 'GET' || url.pathname !== '/') return page('Ні.', 404);
     try { await table(); return await hook(url); } catch (e) { return page('Не вийшло з\'єднати: ' + (e.code === 401 || e.code === 404 ? 'Telegram не прийняв токен, перевірте його.' : why(e)), 500); }

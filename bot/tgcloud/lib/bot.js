@@ -125,7 +125,7 @@ async function moved(from, to) { const ch = await channel(); if (!ch || String(c
 // ---------- Що натиснули. S — на якому екрані людина: v село, ty тип нової загрози, i загроза, q запитання або розділ налаштувань ----------
 async function act(uid, own, ch, c, S, x, raw, keep) {
   const gone = () => menu(c, ch, 'Цієї загрози вже немає.'), C = await conf(), isV = C.V.includes(x);
-  const put = async (r, v, quiet) => { const i = r.out ? r.out.i : S.i; if (!r.out) return await card(c, ch, i, v, { note: 'Нічого не змінилось.' }) || gone(); await keep({ i, v }); const bad = r.out.twin ? '' : await publish(c, i, quiet); return await card(c, ch, i, v, { bad }) || menu(c, ch, 'Допис прибрано.'); };
+  const put = async (r, v, quiet) => { const i = r.out ? r.out.i : S.i; if (!r.out) return await card(c, ch, i, v, { note: 'Нічого не змінилось.' }) || gone(); const [, bad] = await Promise.all([keep({ i, v }), r.out.twin ? '' : publish(c, i, quiet)]); return await card(c, ch, i, v, { bad }) || menu(c, ch, 'Допис прибрано.'); };
   const go = async s => S.i ? put(await step(c, S.i, s, S.v), S.v) : put(await start(c, uid, S.ty, s, S.v), S.v);
   if (x === B.menu) return menu(c, ch); if (x === B.set) return settings(own);
 
@@ -187,10 +187,13 @@ async function act(uid, own, ch, c, S, x, raw, keep) {
 
 // ---------- Вхід ----------
 const once = async u => { try { return !u || await kv.add('upd:' + u.update_id, 1, { ttl: 900 }); } catch { return true; } };   // той самий запит удруге не виконуємо
-// Нова відповідь несе клавіатуру; щойно вона вийшла, стираємо натиснуте й попередню відповідь, щоб у розмові лишались самі дописи
+// Нова відповідь несе клавіатуру. Те, що на екрані, не стираємо: Telegram на телефоні малює для цього важку анімацію, і все смикається.
+// Прибираємо гуртом лише давнє, що вже поїхало вгору. Найновішу відповідь не чіпаємо ніколи: разом із нею зникли б і кнопки.
+const KEEP = 24, HEAP = 50;
 async function show(uid, r, mine) {
   const m = await call('sendMessage', { chat_id: uid, text: r.text.slice(0, 4000), reply_markup: r.k.length ? { keyboard: r.k.map(l => l.map(b => typeof b === 'string' ? { text: b } : b)), resize_keyboard: true, is_persistent: true, input_field_placeholder: r.ph || 'Торкніться кнопки' } : { remove_keyboard: true } });
-  const old = await kv.get('msg:' + uid); await kv.set('msg:' + uid, m.message_id, { ttl: 2 * DAY }); for (const id of [mine, old]) if (id && id !== m.message_id) await api.deleteMessage({ chat_id: uid, message_id: id }).catch(() => 0);
+  const ids = [...new Set([await kv.get('msg:' + uid) || [], mine || [], m.message_id].flat())].sort((a, b) => a - b), old = ids.length > HEAP ? ids.splice(0, ids.length - KEEP) : [];
+  await kv.set('msg:' + uid, ids, { ttl: 2 * DAY }); if (old.length) await api.deleteMessages({ chat_id: uid, message_ids: old.slice(-100) }).catch(() => 0);
 }
 // Хто це: власник, запрошений чи чужий. Власником стає перший, хто відкрив щойно поставленого бота; якщо ним уже пробували писати, то лише хтось із тих людей
 async function role(u, code) {
@@ -203,7 +206,7 @@ async function turn(u, x, raw, mine, shared, code) {
   const uid = u.id, [who, hi] = await role(u, code); if (!who) return show(uid, { text: 'Цим ботом керують лише ті, кому власник дав доступ.', k: [] }, mine);
   const ch = await channel(), c = ch ? ch.id : String(uid), keep = S => kv.set('ses:' + uid, JSON.parse(JSON.stringify(S)), { ttl: DAY }), S = await kv.get('ses:' + uid) || {};
   let r; try { r = hi ? await menu(c, ch, hi) : shared ? ch ? whereTo(ch) : await offer(uid, shared.chat_id) : await act(uid, who === 'o', ch, c, { q: '', ...S }, x || B.menu, raw, keep); } catch (e) { console.error('кнопка', e); r = { S: {}, text: '⚠️ Не вийшло. Відкрийте меню й перевірте, чи є допис.', k: [[B.menu]] }; }
-  await keep(r.S); await show(uid, r, mine);
+  await Promise.all([keep(r.S), show(uid, r, mine)]);
 }
 export async function onButton(q, ctx) {   // кнопки під старими повідомленнями більше не діють
   const m = q.message; if (!m || !m.chat || m.chat.type !== 'private' || !await once(ctx && ctx.update)) return;

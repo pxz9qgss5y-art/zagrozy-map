@@ -20,6 +20,7 @@ test.beforeEach(async () => {
     if (m === 'sendMessage') { if (p.reply_markup && p.reply_markup.keyboard) for (const b of p.reply_markup.keyboard.flat()) assert.ok(b.text && b.text.length <= 64, b.text); X.msgs.set(++X.id, { c: p.chat_id, text: p.text, k: p.reply_markup }); return { message_id: X.id }; }
     if (m === 'editMessageText') { const q = X.msgs.get(p.message_id); if (!q) throw fail(400, 'message to edit not found'); if (q.text === p.text) throw fail(400, 'Bad Request: message is not modified'); q.text = p.text; return true; }
     if (m === 'deleteMessage') { if (!X.msgs.delete(p.message_id)) throw fail(400, 'message to delete not found'); return true; }
+    if (m === 'deleteMessages') { assert.ok(p.message_ids.length && p.message_ids.length <= 100); p.message_ids.forEach(i => X.msgs.delete(i)); return true; }
     if (m === 'answerCallbackQuery') return true; throw new Error('невідомий метод ' + m);
   };
   globalThis.__sdk = { api, kv: X.kv.run }; M ||= { b: (await imp('handlers/callback_query.js')).default, m: (await imp('handlers/message.js')).default };
@@ -38,8 +39,10 @@ test('село, загроза, місце: у дописі назва села 
   X.go(1); await X.tap(1, '🟢 Кінець', '🟢 Сигнал зник'); assert.deepStrictEqual(X.posts(), ['🟢 Загроза FPV, Осокорівка\n◻️ 16:47 Сигнал зник\n◻️ 16:46 усе село\n◻️ 16:45 Нововоронцовка, Вокзал\n◻️ 16:44 Нововоронцовка, Центр']); assert.strictEqual(X.calls.filter(q => q[1].chat_id === KAN && /send|delete/.test(q[0])).map(q => q[0][0]).join(''), 'ssdsdsd');
   await X.tap(1, '🏠 Меню', 'Суміжні громади', '🔴 Шахеди', '📍 Суміжні громади'); assert.ok(X.posts().includes('🔴 Загроза шахедів, Суміжні громади\n🔺 16:47 суміжні громади'));
 });
-test('у розмові лишаються самі дописи й одна відповідь з клавіатурою; у кожного села свої кнопки', async () => {
-  await X.say(1, '/start'); assert.match(X.dm(1).text, /Ви власник/); assert.match((await X.say(1, '/start')).text, /Це проба/); await X.tap(1, NV, FPV); assert.ok(X.keys(1).includes('Пташник')); await X.tap(1, 'Центр', 'Хімія'); assert.strictEqual(X.msgs.size, 2); assert.strictEqual(X.posts(1).length, 1); assert.ok(X.dm(1).k.is_persistent && X.dm(1).k.resize_keyboard); await X.tap(1, '🏠 Меню', OS, FPV); assert.ok(!X.keys(1).includes('Центр')); assert.match(X.dm(1).text, /ще немає місць/); assert.ok([...X.msgs.values()].every(q => String(q.c) === '1'));
+test('те, що на екрані, бот не стирає, давнє прибирає гуртом; у кожного села свої кнопки', async () => {
+  await X.say(1, '/start'); assert.match(X.dm(1).text, /Ви власник/); assert.match((await X.say(1, '/start')).text, /Це проба/); await X.tap(1, NV, FPV); assert.ok(X.keys(1).includes('Пташник')); await X.tap(1, 'Центр', 'Хімія'); assert.strictEqual(X.posts(1).length, 1); assert.strictEqual(X.calls.filter(q => /^delete/.test(q[0])).length, 1, 'лише старий допис'); assert.ok(X.dm(1).k.is_persistent && X.dm(1).k.resize_keyboard); await X.tap(1, '🏠 Меню', OS, FPV); assert.ok(!X.keys(1).includes('Центр')); assert.match(X.dm(1).text, /ще немає місць/); assert.ok([...X.msgs.values()].every(q => String(q.c) === '1'));
+  for (let i = 0; i < 40; i++) { await X.say(1, i % 2 ? '🏠 Меню' : NV); const top = [...X.msgs.keys()].pop(); assert.ok(X.msgs.get(top).k, 'остання відповідь з кнопками ціла'); } const big = X.calls.filter(q => q[0] === 'deleteMessages'); assert.ok(big.length >= 1 && big.length <= 4, String(big.length)); assert.ok(X.msgs.size < 60); assert.ok(big.every(q => q[1].message_ids.length >= 20));
+  X.kv.D.set('msg:1', '105'); await X.say(1, NV); assert.ok(JSON.parse(X.kv.D.get('msg:1')).includes(105), 'запис попередньої версії читається');
 });
 test('списки в налаштуваннях: місця й орієнтири кожного села, свої села; кілька назв за раз', async () => {
   await X.crew(); await X.say(2, '/start'); await X.tap(2, '⚙️ Налаштування', '🗺 Місця та орієнтири', OS, '➕ Місця'); await X.say(2, 'Балка, Берег\nСтепова,Балка'); assert.match(X.dm(2).text, /Додано: 3\.[^]*Місця: Балка, Берег, Степова/); await X.tap(2, '➕ Орієнтири'); await X.say(2, 'Школа; https://x.y'); assert.match(X.dm(2).text, /Додано: 1\. Не взяв: https[^]*Орієнтири: Школа/);
