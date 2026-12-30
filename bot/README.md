@@ -17,4 +17,6 @@
 
 Поки канал не під'єднано, це проба: дописи бачить лише той, хто натискає. «Під'єднати канал» → вибрати → підтвердити.
 
+Встановлення одним посиланням: гілка `bot-cloudflare` = `cloudflare/deploy/` + `cloudflare/worker.js`; `https://deploy.workers.cloudflare.com/?url=https://github.com/pxz9qgss5y-art/zagrozy-map/tree/bot-cloudflare`.
+
 Перевірки: `node --test test/bot-u-telegram.test.js test/bot-na-cloudflare.test.js`.
