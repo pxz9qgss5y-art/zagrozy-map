@@ -188,7 +188,7 @@ async function act(uid, own, ch, c, S, x, raw, keep) {
   if (x === B.menu) return menu(c, ch); if (x === B.set) return settings(own);
 
   // запитання «так чи ні»
-  if (x === B.no) return S.q === 'E' || S.q === 'W' ? await card(c, ch, S.i, S.v) || gone() : /^(?:Am|Ao|D)$/.test(S.q) ? listsOf(C, S.v) : /^(?:Av|Dv|Dy)$/.test(S.q) ? listsHome(C) : /^(?:T|Ty|Py)$/.test(S.q) && own ? access(uid) : /^K/.test(S.q) ? whereTo(ch) : menu(c, ch);
+  if (x === B.no) return S.q === 'N' ? await card(c, ch, S.r) || gone() : S.q === 'E' || S.q === 'W' ? await card(c, ch, S.i, S.v) || gone() : /^(?:Am|Ao|D)$/.test(S.q) ? listsOf(C, S.v) : /^(?:Av|Dv|Dy)$/.test(S.q) ? listsHome(C) : /^(?:T|Ty|Py)$/.test(S.q) && own ? access(uid) : /^K/.test(S.q) ? whereTo(ch) : menu(c, ch);
   if (x === B.yes) {
     if (S.q === 'W' && S.v && S.w && S.i) { await addTo(S.v, 'm', [S.w]); return go(S.w); }
     if (S.q === 'C') { const r = await change(c, s => s.T.filter(active).map(t => { t.e = [Date.now(), ENDS[0]]; t.v++; return t.i; })); let bad = ''; for (const n of r.out) bad = await publish(c, n) || bad; return menu(c, ch, bad ? '⚠️ Не всі дописи вийшли, відкрийте меню ще раз.' : r.out.length ? 'Відбій для всіх загроз.' : ''); }
@@ -228,7 +228,7 @@ async function act(uid, own, ch, c, S, x, raw, keep) {
   const m = /^(?:✏️|⏳) (\d+)\. /u.exec(x); if (m) return await card(c, ch, +m[1]) || gone();
   if (S.i && ([B.again, B.undo, B.back, B.more].includes(x) || x.startsWith('🟢 '))) {
     const t = (await read(c)).T.find(t => t.i === S.i && t.L.length); if (!t) return gone();
-    if (x === B.more) return village(S.v || t.L[t.L.length - 1][2] || AREA[1]);
+    if (x === B.more) return { S: { q: 'N', r: S.i }, ph: 'Виберіть село', text: 'Нова загроза. Яке село?', k: [...vills(C), AREA, [B.no, B.menu]] };   // нова загроза починається зі свого села, а не з попереднього
     if (x === B.again) { const bad = await publish(c, S.i); return await card(c, ch, S.i, S.v, { bad }) || gone(); }
     if (x === B.undo || x === B.back) return put(await edit(c, S.i, t => { if (!!t.e !== (x === B.back)) return false; if (t.e) t.e = null; else t.L.pop(); }), '', true);
     if (t.e) return card(c, ch, S.i, S.v, { note: 'Цю загрозу вже завершено.' });
