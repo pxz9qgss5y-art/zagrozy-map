@@ -16,6 +16,7 @@ const box = pre => ({
   async get(k) { const r = await q(`SELECT v FROM m WHERE k=? AND ${LIVE}`, pre + k, Date.now()).first(); return r ? JSON.parse(r.v) : null; },
   async set(k, v, o) { await q('INSERT INTO m(k,v,x) VALUES(?,?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v,x=excluded.x', pre + k, JSON.stringify(v), till(o)).run(); return true; },
   async add(k, v, o) { const r = await q('INSERT INTO m(k,v,x) VALUES(?,?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v,x=excluded.x WHERE m.x IS NOT NULL AND m.x<=?', pre + k, JSON.stringify(v), till(o), Date.now()).run(); return r.meta.changes > 0; },
+  async keys(p) { const r = await E.DB.prepare('SELECT k FROM m WHERE k>=? AND k<? LIMIT 50').bind(pre + p, pre + p + '\uffff').all(); return r.results.map(x => x.k.slice(pre.length)); },
   async delete(k) { const r = await q('DELETE FROM m WHERE k=?', pre + k).run(); return r.meta.changes > 0; },
   // запис проходить, лише якщо в базі досі те, що ми читали: так двоє адмінів не затруть одне одного
   async compareAndSwap(k, was, v) {
