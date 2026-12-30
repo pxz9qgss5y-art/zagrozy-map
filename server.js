@@ -1291,7 +1291,9 @@ function parsePost(post, postT, text) {
     if (ty) cur.count = Math.max(cur.count || 1, countOf(nb, body));   // «14:00 10-15 шахедів…» — кількість і в рядку з часом
       const tgtTxt = body.replace(/^\s*(транзит(ом)?|напрям(ок|ку)|в напрямку|у напрямку|курс(ом)?|в бік|у бік|в сторону|у сторону|рухається|летить|прямує)\s*(?:(?:в|у)\s+(?:бік|напрямку|сторону)|(?:на|до|в|у)(?=\s))?\s*[-–—:]?\s*/i, '').trim();   // «Напрямок Вокзал»: перша літера назви — не прийменник
       const LT = tgtTxt ? locate(tgtTxt, true, tm ? ctxAt(li) : ctx, hint) : { locs: [] };
-      const g = ch === ZCH && ZAKR && ZAKR.at(tgtTxt) || LT.locs[0];   // закритий чат: назва — підпис рядка таблиці
+      // «в напрямку м. Кривий Ріг», «напрямок - м. Запоріжжя» — велике місто за межами району, а не схожа назва поруч (29.12, 22:31: карта прочитала
+      // Кривий Ріг як «Цех №2 Криворізької ТЕС» у Зеленодольську: підпис був хибний, а без слова «транзит» туди летів би й значок)
+      const g = ch === ZCH && ZAKR && ZAKR.at(tgtTxt) || (farHead(tgtTxt) ? null : LT.locs[0]);   // закритий чат: назва — підпис рядка таблиці
       cur.toward = { label: (g && inRegion(g) ? g.label : tgtTxt.replace(/^м\.?\s*/i, '')) || 'невідомо', ...(g && inRegion(g) ? { lat: g.lat, lon: g.lon } : {}), transit: /^транзит/.test(nb) || !(g && inRegion(g)), t: at };
       { const fc = farCity(tgtTxt); if (fc && cur.toward.transit) cur.toward.far = fc; else if (cur.toward.transit) { const ob = farObl(tgtTxt); if (ob) cur.toward.obl = ob; } }   // «транзит у бік Запоріжжя» — до межі міста; «… Херсонщини» — у бік області   // «транзит у бік Запоріжжя» — значок летить до межі міста
       cur.lastT = Math.max(cur.lastT || 0, at);
@@ -1335,9 +1337,10 @@ function parsePost(post, postT, text) {
     // «Марганець» після «Грушівський кар'єр, Марганець» — повтор того самого міста, прибираємо; але сусіднє місто на шляху (Червоногригорівка після Марганця) — ні
     // Останній рядок лишаємо завжди: позначка 🔺 (cur) зникає, коли ціль завершилась чи канал дописав «транзит», і ціль стрибала назад на старт
     // (25.12, №62: «22:19 Марганецька МТГ, 22:21 Червоногр. СТГ, 22:26 Впав в акваторії» — сплеск за 12,6 км). Місто з таблиці — точне місце, а не повтор громади
-    // (для шахедів — як було: перелік сіл у них склеюється за хвилинами).
+    // (для шахедів — як було: перелік сіл у них склеюється за хвилинами). Назва громади місця не повторює: «09:46 Томаківська СТГ, 09:46 сел. Томаківка» —
+    // Томаківка тут перше місце маршруту (30.12: з трьох транзитів на Дніпро вона випадала)
     tr.pts = tr.pts.filter((p, i, a) => i === 0 || i === a.length - 1 || p.cur || p.tb && !(VMAX[tr.type] > 200) || !['місто', 'громада'].includes(p.acc) ||
-      !tr.pts.slice(0, i).some(q => km(q, p) < 10 && (p.acc === 'громада' || norm(q.label).includes(norm(mainName(p.label)).slice(0, 6)))));
+      !tr.pts.slice(0, i).some(q => km(q, p) < 10 && !(p.tb && q.acc === 'громада') && (p.acc === 'громада' || norm(q.label).includes(norm(mainName(p.label)).slice(0, 6)))));
     startOverWater(tr);
     }
     if (tr.type !== 'arty') {
@@ -1347,7 +1350,7 @@ function parsePost(post, postT, text) {
     // «Нікополь», «Покровська СТГ» посеред маршруту — це підказка, де шукати, а не місце дрона: центр міста дає зиґзаґ
     // але місто, через яке ціль справді пролітає (Покров між Приміським і Шолоховим), лишаємо — це важлива точка маршруту
     tr.pts = tr.pts.filter((p, i, a) => i === 0 || i === a.length - 1 || !['місто', 'громада'].includes(p.acc) ||
-      (p.acc === 'місто' && km(a[i - 1], p) + km(p, a[i + 1]) <= km(a[i - 1], a[i + 1]) * 1.25 + 2));
+      (p.acc === 'місто' && (km(a[i - 1], p) + km(p, a[i + 1]) <= km(a[i - 1], a[i + 1]) * 1.25 + 2 || VMAX[tr.type] > 200 && p.tb && a[i - 1].label === a[i + 1].label)));   // шахед злітав туди й назад («Томаківка, Марганець, Томаківка», 27.12)
     // одне й те саме місце двічі поспіль — одна точка
     tr.pts = tr.pts.filter((p, i, a) => i === 0 || p.label !== a[i - 1].label);
     }
@@ -2666,6 +2669,8 @@ function clipBox(a, best) {
   for (const [v, d0, lo, hi] of [[B.S, dy, 'lat'], [B.N, dy, 'lat'], [B.W, dx, 'lon'], [B.E, dx, 'lon']]) { if (!d0) continue; const u = (v - a[lo]) / d0; if (u > 0.02 && u < tt) tt = u; }
   return { lat: a.lat + dy * tt, lon: a.lon + dx * tt }; }
 const farCity = txt => { const t = String(txt || '').trim(); for (const [k, c] of Object.entries(FAR)) if (c.re.test(t)) return k; return null; };
+// місто названо саме як ціль («м. Кривий Ріг»), а не всередині іншої назви («траса на Запоріжжя»)
+const farHead = txt => { const t = String(txt || '').trim().replace(/^(?:м\.?\s+|м\.|міст[оа]\s+)/i, ''), k = farCity(t); return !!k && FAR[k].re.exec(t).index === 0; };
 // перший перетин відрізка a→b з межею міста (найближчий до a); null — якщо a вже в межах міста
 function edgeOf(a, c) {
   let best = null, bt = 2;
@@ -3219,7 +3224,7 @@ function eventsMerge(list = [...posts.values()], now = Date.now(), TH = channelT
     let ps = o.pts.slice();
     while (ps.length > 1 && ps[0].acc === 'громада') ps.shift();
     ps = ps.filter((p, i, a) => i === 0 || i === a.length - 1 || !['місто', 'громада'].includes(p.acc) ||
-      (p.acc === 'місто' && km(a[i - 1], p) + km(p, a[i + 1]) <= km(a[i - 1], a[i + 1]) * 1.25 + 2));   // місто на шляху лишаємо
+      (p.acc === 'місто' && (km(a[i - 1], p) + km(p, a[i + 1]) <= km(a[i - 1], a[i + 1]) * 1.25 + 2 || VMAX[o.type] > 200 && !p.aim && a[i - 1].label === a[i + 1].label)));   // місто на шляху (чи де ціль розвернулась) лишаємо
     ps = ps.filter((p, i, a) => i === 0 || p.label !== a[i - 1].label);
     if (ps.length > 1 && ps[0].acc === 'водосховище') {
       const fr = ps.find((p, i) => i > 0 && !['громада', 'місто', 'центр', 'водосховище'].includes(p.acc));
@@ -3279,6 +3284,7 @@ function orderSameMinute(pts) {
 // розворотів, жодне село не повторюється і між зонами не швидше ~450 км/год (час у дописах — до хвилини) — це політ, а не перелік.
 // На шахедах за 30 днів (21.11–21.12) так лишаються маршрутом 5 із 46 «переліків»; справжні переліки з петлями й стрибками — ні.
 function routeByMinute(pts) {
+  while (pts.length > 2 && pts[0].acc === 'місто') pts = pts.slice(1);   // місто на початку («23:41 Марганець») — грубе місце: за швидкістю від нього про маршрут не судимо
   const fine = q => !['громада', 'місто', 'водосховище'].includes(q.acc), f = pts.filter(fine).map(q => norm(q.label));
   if (new Set(f).size < f.length) return false;
   const z = []; for (let i = 0; i < pts.length;) { let j = i + 1; while (j < pts.length && Math.abs(pts[j].t - pts[i].t) < 30000) j++;
