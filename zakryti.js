@@ -37,7 +37,8 @@ const MEAN = { ...TYN, end: 'відбій FPV', endm: 'відбій Молнії
 // «крило» — так у чаті звуть Молнію (власник карти, 29.12). «Крилата» — це ракета, її тип визначає typeOf
 const WING = /(?:^| )крил(?!ат)/, GUN = /артилер|(?:^| )арт[аиу](?= |$)|артобстр|обстр/;
 const WAIT = { arty: 60, drone: 30, missile: 15, kab: 15, recon: 45, orlan: 45, zala: 45, supercam: 45 };   // скільки хвилин короткий допис без типу ще належить до попередньої загрози
-const waitOf = ty => (WAIT[ty] || 20) * MIN, big = ty => ty === 'drone' || ty === 'missile' || ty === 'kab';
+const SEEN = { mavic: 45, molniya: 40, lancet: 40, orlan: 60, zala: 60, supercam: 60, recon: 60, uav: 60 };   // стільки хвилин мовчання ціль ще видно на карті (MAX_ACTIVE у server.js): увесь цей час її має діставати відбій
+const waitOf = ty => (WAIT[ty] || 20) * MIN, seenOf = ty => Math.max(waitOf(ty), (SEEN[ty] || 0) * MIN), big = ty => ty === 'drone' || ty === 'missile' || ty === 'kab';
 const bare = s => String(s).replace(/^(?:с|сел|смт|м)\. /, '').replace(/\s*\([^)]*\)/g, '').trim();
 // скорочення назви села великими літерами: «Велика Долина» — ВД, «Новопавлівка» — НП
 const abbr = s => { const w = bare(s).split(/[\s-]+/); if (w.length > 1) return w.map(x => x[0]).join('').toUpperCase(); const m = /^(ново|старо|червоно|верхньо|нижньо|біло)(\p{L})/iu.exec(w[0]); return m ? (m[1][0] + m[2]).toUpperCase() : ''; };
@@ -74,7 +75,7 @@ function places(D) {
 // Щоразу розбираємо все вікно заново: так виправлений чи видалений допис одразу міняє результат.
 function threats(L, D, P, mean) {
   const T = [], of = new Map(), dead = new Set(), miss = [], main = P.home.find(r => /^(?:м|смт|сел)\. /.test(r.short)) || P.home[0] || null;   // «до нас», «в нашому напрямку» — центр громади, а не село, про яке писали найчастіше
-  const live = (t, f = () => true) => T.filter(x => !x.end && t - x.last <= waitOf(x.ty) && f(x)), lastOf = (t, f) => live(t, f).sort((a, b) => b.last - a.last || b.t - a.t || b.mid - a.mid)[0] || null;
+  const live = (t, f = () => true, w = waitOf) => T.filter(x => !x.end && t - x.last <= w(x.ty) && f(x)), lastOf = (t, f, w) => live(t, f, w).sort((a, b) => b.last - a.last || b.t - a.t || b.mid - a.mid)[0] || null;
   const open = (m, ty, how) => { const x = { mid: m.id, ids: [m.id], t: m.t, last: m.t, ty, n: 1, pts: [], v: null, how, typed: how === 'text' }; T.push(x); return x; };
   const at = (x, r, t) => { x.v = P.villOf(r) || x.v; const l = x.pts[x.pts.length - 1]; if (l && l.r === r) { if (t - l.t >= 4 * MIN) l.t = t; return; } x.pts.push({ r, t }); if (x.to && x.to.t < t) x.to = null; };
   const stop = (x, t, why) => { x.end = { t, why }; x.last = Math.max(x.last, t); };
@@ -84,7 +85,7 @@ function threats(L, D, P, mean) {
     const s = m.key ? mean(m.key) : null;
     if (m.key) {
       if (s && s.k === 'no') continue; if (!s) { const x = open(m, 'hz', 'pic'); x.key = m.key; of.set(m.id, x); continue; }
-      if (/^end/.test(s.k)) { for (const x of live(m.t, q => offs(s, q))) if (!s.p || x.v && x.v.short === s.p) stop(x, m.t, 'off'); continue; }
+      if (/^end/.test(s.k)) { for (const x of live(m.t, q => offs(s, q), seenOf)) if (!s.p || x.v && x.v.short === s.p) stop(x, m.t, 'off'); continue; }
       // та сама наліпка двічі поспіль — та сама загроза; наліпка одразу після слів про те саме село — теж
       const r = s.p ? P.one(s.p) : null, same = lastOf(m.t, x => s.k === 'arty' || x.ty === 'arty' ? x.ty === s.k && (x.pts[0] || {}).r === (r || undefined) : x.how === 'pic' ? x.ty === s.k && m.t - x.t < 90000 && (x.pts[0] || {}).r === (r || undefined) : m.t - x.t < 3 * MIN && (x.ty === 'uav' ? !big(s.k) : big(x.ty) === big(s.k)) && (!r || !x.v || x.v === P.villOf(r)));
       const x = same || open(m, s.k, 'pic'); if (!same) x.sk = s.k; if (same && same.how === 'text') same.ty = s.k; if (r) at(x, r, m.t); x.last = m.t; x.ids.push(m.id); of.set(m.id, x); continue;
@@ -96,9 +97,9 @@ function threats(L, D, P, mean) {
     const ty0 = D.typeOf(n), ty = WING.test(n) && (!ty0 || ty0 === 'fpv' || ty0 === 'uav') ? 'molniya' : ty0 || (/(?:^| )реактивн/.test(n) ? 'drone' : null), up = of.get(m.re), kin = x => x.ty !== 'arty' && (!ty || ty === 'uav' || x.ty === 'uav' || (x.ty === 'hz' && big(ty) ? m.t - x.t <= 3 * MIN : big(x.ty) === big(ty)));   // короткі дописи після наліпки «артилерія» — не про неї
     if (OFF.test(n) || GONE.test(n) || PASS.test(n)) {
       const why = PASS.test(n) ? 'pass' : GONE.test(n) && !OFF.test(n) ? 'gone' : 'off', all = TWO.test(n) || /(?:^| )(?:всих|всим|загроз|шахедам|дронам|усих)/.test(n), r = P.find(text, null).map(q => P.villOf(q.r)).filter(Boolean);
-      let g = live(m.t, x => kin(x) && (!r.length || !x.v || r.includes(x.v))); if (up && !up.end && kin(up)) g = all ? [...new Set([up, ...g])] : [up];
+      let g = live(m.t, x => kin(x) && (!r.length || !x.v || r.includes(x.v)), seenOf); if (up && !up.end && kin(up)) g = all ? [...new Set([up, ...g])] : [up];
       // просто «відбій», коли чату загрожують і FPV, і шахед: про шахедів там дописують «по шахедам», тож це про FPV. А «відбій» одразу після відбою — повтор, іншу загрозу він не знімає
-      else if (!all && !ty) { const q0 = T.filter(q => q.end && q.end.why === 'off' && m.t - q.end.t <= 3 * MIN).pop(); if (q0) g = g.filter(q => big(q.ty) === big(q0.ty)); if (g.some(q => !big(q.ty))) g = g.filter(q => !big(q.ty)); const x = lastOf(m.t, q => g.includes(q)); g = x ? g.filter(q => q.v === x.v && big(q.ty) === big(x.ty)) : []; }
+      else if (!all && !ty) { const q0 = T.filter(q => q.end && q.end.why === 'off' && m.t - q.end.t <= 3 * MIN).pop(); if (q0) g = g.filter(q => big(q.ty) === big(q0.ty)); if (g.some(q => !big(q.ty))) g = g.filter(q => !big(q.ty)); const x = lastOf(m.t, q => g.includes(q), seenOf); g = x ? g.filter(q => q.v === x.v && big(q.ty) === big(x.ty)) : []; }
       else if (!all && ty === 'molniya' && g.some(q => q.ty === ty)) g = g.filter(q => q.ty === ty); else if (!all && ty === 'fpv' && g.some(q => q.sk !== 'molniya')) g = g.filter(q => q.sk !== 'molniya');
       if (OFF.test(n) && !ty && (all || !g.length && !T.some(q => q.end && m.t - q.end.t <= 3 * MIN))) g = g.concat(live(m.t, q => q.ty === 'arty' && (!r.length || r.includes(q.v))));   // «відбій», коли діє лише артилерія, — про неї
       for (const x of g) stop(x, m.t, why); continue;
