@@ -38,7 +38,8 @@ const box = pre => ({
 const kv = box(''), cache = box('~');
 
 // Бот каналу Нововоронцовки: дописи як у «Шо? Куди?». Той самий код працює і на Cloudflare (bot/cloudflare), і в самому Telegram (BotFather → Serverless).
-// Кнопки на клавіатурі: село → що летить → місце чи орієнтир. Нове місце: новий допис зверху, старий стирається. Кінець: зелений підсумок.
+// Кнопки на клавіатурі: село → що летить (тут виходить допис із назвою села) → місця й орієнтири. Нове місце: новий допис зверху, старий стирається. Кінець: зелений підсумок.
+// Кілька загроз водночас: кожна має номер і свій допис, на екрані загрози є кнопки решти.
 // Керують ботом власник і ті, кого він запросив. Вони ж у налаштуваннях ведуть списки сіл, місць та орієнтирів і вибирають канал чи групу.
 // Поки канал чи групу не вибрано, це проба: дописи бачить лише той, хто натискає.
 
@@ -49,7 +50,8 @@ const AREA = ['Уся громада', 'Суміжні громади'];
 // З чого починаємо: місця Нововоронцовки дав власник, решту списків люди ведуть самі в налаштуваннях
 const FIRST = { V: ['Нововоронцовка', 'Осокорівка', 'Золота Балка', "Мар'янське", 'Любимівка', 'Миролюбівка', 'Нововоскресенське', 'Петрівка', 'Трудолюбівка', 'Хрещенівка', 'Шевченківка', 'Ленінське'],
   L: { 'Нововоронцовка': { m: ['Центр', 'Вокзал', 'Лікарня', 'Задвір', 'Циганівка', 'Мазурівка', 'Посьолок', 'Промислова', 'Пташник', 'Хімія'], o: [] } } };
-const MIN = 60000, DAY = 86400, TWICE = 20000, whole = v => v === 'Нововоронцовка' ? 'усе селище' : 'усе село', cap = s => s[0].toUpperCase() + s.slice(1);
+const MIN = 60000, DAY = 86400, TWICE = 20000, 
+  town = v => v === AREA[0] ? 'Нововоронцовська СТГ' : FIRST.V.indexOf(v) > 0 ? 'с. ' + v : v;   // як у каналах: «Нікополь», «с. Вільне», «Марганецька МТГ»
 const typeOf = k => TYPES.find(x => x[0] === k), esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'), why = e => String(e && (e.description || e.message) || e);
 
 // Київський час, навіть якщо платформа не знає часових поясів
@@ -60,52 +62,63 @@ let F, FI; function hm(t) {
 }
 
 // ---------- Пам'ять: активні загрози. Двоє адмінів можуть натиснути водночас, тож кожна зміна звіряється з найновішим станом ----------
-const EMPTY = { n: 1, T: [] }, keyOf = c => 'stan:' + String(c).replace(/[^\w-]/g, '');
-const read = async c => { try { return await kv.get(keyOf(c), { consistent: true }) || EMPTY; } catch { return await kv.get(keyOf(c)) || EMPTY; } };
+// c — куди пишемо: ключ пам'яті й перелік чатів. У загрози m, p — допис і його версія в кожному чаті, d — що ще стерти: [чат, допис]
+const EMPTY = { n: 1, T: [] }, trial = uid => ({ key: 'stan:' + uid, to: [{ id: uid }] }), common = to => ({ key: 'stan:spil', to });
+const norm = (s, id) => { for (const t of s.T) if (typeof t.m !== 'object') { t.d = t.d.map(m => [id, m]); t.p = { [id]: t.p }; t.m = { [id]: t.m }; } return s; };   // записи попередньої версії мали один чат
+const old1 = c => c.to[0] && c.to[0].id, lag = (c, t) => c.to.filter(q => (t.p[q.id] || 0) < t.v);
+const read = async c => { let s; try { s = await kv.get(c.key, { consistent: true }); } catch { s = await kv.get(c.key); } return norm(s || JSON.parse(JSON.stringify(EMPTY)), old1(c)); };
 async function change(c, f) {
-  let was = await kv.get(keyOf(c));
+  let was = await kv.get(c.key);
   for (let i = 0; i < 12; i++) {
-    const s = JSON.parse(JSON.stringify(was || EMPTY)), out = f(s), old = Date.now() - 12 * 60 * MIN;
-    s.T = s.T.filter(t => t.L.length || t.m || t.d.length).filter((t, k, a) => !t.e || t.d.length || t.e[0] > old && a.length - k <= 40);
-    const r = await kv.compareAndSwap(keyOf(c), was, s); if (r.ok) return { s, out }; was = r.value;
+    const s = norm(JSON.parse(JSON.stringify(was || EMPTY)), old1(c)), out = f(s), old = Date.now() - 12 * 60 * MIN;
+    s.T = s.T.filter(t => t.L.length || Object.values(t.m).some(Boolean) || t.d.length).filter((t, k, a) => !t.e || t.d.length || t.e[0] > old && a.length - k <= 40);
+    const r = await kv.compareAndSwap(c.key, was, s); if (r.ok) return { s, out }; was = r.value;
   }
   throw new Error('пам\'ять зайнята');
 }
 
-// ---------- Допис: назва села зверху, далі лише місця. Рядок: [час, місце ('' — усе село), село] ----------
-const place = ([, s, v], cur) => !v ? s : v === cur ? s || (AREA.includes(v) ? v.toLowerCase() : whole(v)) : s ? v + ', ' + s : v;
+// ---------- Допис як у каналах: спершу рядок із назвою села, далі лише місця. Рядок: [час, місце ('' — саме село), село] ----------
+const place = ([, s, v]) => s || town(v);
 function post(t) {
-  const y = typeOf(t.ty), cur = t.L[t.L.length - 1][2], L = t.L.slice(-30).reverse().map((l, i) => { const x = hm(l[0]) + ' ' + esc(place(l, cur)); return i || t.e ? '◻️ ' + x : `🔺 <b>${x}</b>`; });
-  return [`${t.e ? '🟢' : y[2]} ${y[3]}${cur ? ', <b>' + esc(cur) + '</b>' : ''}`, ...(t.e ? [`<b>◻️ ${hm(t.e[0])} ${t.e[1]}</b>`] : []), ...L].join('\n');
+  const y = typeOf(t.ty), L = t.L.slice(-30).reverse().map((l, i) => { const x = hm(l[0]) + ' ' + esc(place(l)); return i || t.e ? '◻️ ' + x : `🔺 <b>${x}</b>`; });
+  return [`${t.e ? '🟢' : y[2]} ${y[3]}`, ...(t.e ? [`<b>◻️ ${hm(t.e[0])} ${t.e[1]}</b>`] : []), ...L].join('\n');
 }
-const name = t => `${typeOf(t.ty)[1]}, ${place(t.L[t.L.length - 1])}`;
+const name = t => `${typeOf(t.ty)[1]}, ${place(t.L[t.L.length - 1])}`, tag = t => `✏️ ${t.i}. ${name(t)}`;
 // збій зв'язку пробуємо ще двічі; відмову Telegram повторювати марно
 async function call(m, p) { for (let i = 1; ; i++) try { return await api[m](p); } catch (e) { if (i > 2 || e && e.code && e.code < 500) throw e; } }
 // Спершу новий допис, потім стираємо старий: підписники ні на мить не лишаються без попередження.
 // v — номер зміни, p — яка вже в каналі: якщо чийсь новіший допис випередив, стираємо свій, а не його.
+// Чати незалежні: де не вийшло, там повторимо, решту не чіпаємо.
 async function publish(c, i, quiet) {
-  const t = (await read(c)).T.find(x => x.i === i); if (!t) return ''; let id = t.m, same = false;
-  try {
-    if (!t.L.length) id = 0;
-    else if (quiet && t.m) try { await call('editMessageText', { chat_id: c, message_id: t.m, text: post(t), parse_mode: 'HTML' }); same = true; } catch (e) { if (/not modified/i.test(why(e))) same = true; else if (e.code !== 400) throw e; }
-    if (t.L.length && !same) id = (await call('sendMessage', { chat_id: c, text: post(t), parse_mode: 'HTML', link_preview_options: { is_disabled: true } })).message_id;
-  } catch (e) { console.error('допис', why(e)); return why(e); }
-  await change(c, s => { const x = s.T.find(q => q.i === i); if (!x) return; if (t.v < x.p) { if (id && id !== x.m) x.d.push(id); return; } if (x.m && x.m !== id) x.d.push(x.m); x.m = id; x.p = t.v; });
-  await wipe(c, i); return '';
+  const t = (await read(c)).T.find(x => x.i === i); if (!t) return '';
+  const R = await Promise.all(lag(c, t).map(async ({ id: to, title }) => {
+    let id = t.m[to] || 0, same = false;
+    try {
+      if (!t.L.length) id = 0;
+      else if (quiet && id) try { await call('editMessageText', { chat_id: to, message_id: id, text: post(t), parse_mode: 'HTML' }); same = true; } catch (e) { if (/not modified/i.test(why(e))) same = true; else if (e.code !== 400) throw e; }
+      if (t.L.length && !same) id = (await call('sendMessage', { chat_id: to, text: post(t), parse_mode: 'HTML', link_preview_options: { is_disabled: true } })).message_id;
+      return { to, id };
+    } catch (e) { console.error('допис', why(e)); return { to, bad: (title ? `«${title}»: ` : '') + (/rights|kicked|not found|not a member|forbidden/i.test(why(e)) ? 'бот не може туди писати. Перевірте, чи він там є і чи має право публікувати.' : 'Telegram не прийняв допис.') }; }
+  }));
+  await change(c, s => {
+    const x = s.T.find(q => q.i === i); if (!x) return;
+    for (const { to, id, bad } of R) { if (bad) continue; const m = x.m[to]; if (t.v < (x.p[to] || 0)) { if (id && id !== m) x.d.push([to, id]); continue; } if (m && m !== id) x.d.push([to, m]); x.m[to] = id; x.p[to] = t.v; }
+    if (!t.L.length) for (const k of Object.keys(x.m)) if (!c.to.some(q => String(q.id) === k)) delete x.m[k];   // чат уже від'єднано
+  });
+  await wipe(c, i); return R.filter(q => q.bad).map(q => q.bad).join('\n');
 }
 async function wipe(c, i) {
-  const t = (await read(c)).T.find(x => x.i === i), done = []; for (const m of t ? t.d : []) try { await call('deleteMessage', { chat_id: c, message_id: m }); done.push(m); } catch (e) { if (e.code === 400) done.push(m); console.error('старий допис', why(e)); }
-  if (done.length) await change(c, s => { const x = s.T.find(q => q.i === i); if (x) x.d = x.d.filter(m => !done.includes(m)); });
+  const t = (await read(c)).T.find(x => x.i === i), done = []; await Promise.all((t ? t.d : []).map(async ([to, m]) => { try { await call('deleteMessage', { chat_id: to, message_id: m }); done.push(to + ':' + m); } catch (e) { if (e.code === 400 || e.code === 403) done.push(to + ':' + m); console.error('старий допис', why(e)); } }));
+  if (done.length) await change(c, s => { const x = s.T.find(q => q.i === i); if (x) x.d = x.d.filter(m => !done.includes(m.join(':'))); });
 }
 
 // ---------- Дії з загрозою ----------
 const edit = (c, i, f) => change(c, s => { const t = s.T.find(x => x.i === i && x.L.length); if (!t || f(t) === false) return null; t.v++; return t; });
 const same = (l, s, v) => l[1] === s && l[2] === v && Date.now() - l[0] < TWICE;
-const start = (c, uid, ty, s, v) => change(c, S => {
-  const twin = S.T.find(t => !t.e && t.ty === ty && t.by === uid && t.L.length === 1 && same(t.L[0], s, v)); if (twin) return { i: twin.i, twin: true };   // натиснули двічі
-  S.T.push({ i: S.n, ty, by: uid, L: [[Date.now(), s, v]], e: null, m: 0, d: [], v: 1, p: 0 }); return { i: S.n++ };
+const start = (c, uid, ty, v) => change(c, S => {   // номер короткий, до 99, і не збігається з жодним, що ще в пам'яті
+  while (S.T.some(t => t.i === S.n)) S.n = S.n % 99 + 1; const i = S.n; S.n = i % 99 + 1; S.T.push({ i, ty, by: uid, L: [[Date.now(), '', v]], e: null, m: {}, d: [], v: 1, p: {} }); return { i };
 });
-const step = (c, i, s, v) => edit(c, i, t => { if (t.e || same(t.L[t.L.length - 1], s, v)) return false; t.L.push([Date.now(), s, v]); });
+const step = (c, i, s, v) => edit(c, i, t => { const l = t.L[t.L.length - 1]; if (t.e || same(l, s, v)) return false; if (s && l[2] !== v) t.L.push([Date.now(), '', v]); t.L.push([Date.now(), s, v]); });
 
 // ---------- Списки сіл, місць та орієнтирів, люди: спільні для всього бота ----------
 async function patch(key, first, f) {   // зміна звіряється з найновішим записом, тож двоє не затруть одне одного
@@ -117,64 +130,71 @@ const nick = u => [u.first_name, u.last_name].filter(Boolean).join(' ').replace(
 const okName = s => s.length <= 40 && /^[\p{L}\d«"№]/u.test(s) && !/https?:|t\.me|www\.|@\w/i.test(s);
 
 // ---------- Кнопки на клавіатурі ----------
-const B = { menu: '🏠 Меню', all: '📍 ', other: '🏘 Інше село', end: '🟢 Кінець', undo: '✖️ Прибрати останнє', back: '↩️ Ще летить', again: '🔁 Надіслати ще раз', offAll: '🟢 Відбій усіх', clear: '🟢 Небо чисте', yes: '✅ Так', no: '↩️ Назад',
-  set: '⚙️ Налаштування', lists: '🗺 Місця та орієнтири', where: '📢 Куди писати', who: '👥 Доступ', addM: '➕ Місця', addO: '➕ Орієнтири', del: '➖ Прибрати зі списку', addV: '➕ Додати село', delV: '➖ Прибрати село', pickC: '📢 Вибрати канал', pickG: '💬 Вибрати групу', unlink: "✂️ Від'єднати", inv: '➕ Запросити людину', give: '👑 Передати бота' };
+const B = { menu: '🏠 Меню', other: '🏘 Інше село', end: '🟢 Кінець', more: '➕ Ще загроза', undo: '⬅️ Крок назад', back: '↩️ Ще летить', again: '🔁 Надіслати ще раз', offAll: '🟢 Відбій усіх', clear: '🟢 Небо чисте', yes: '✅ Так', no: '↩️ Назад',
+  set: '⚙️ Налаштування', lists: '🗺 Місця та орієнтири', where: '📢 Куди писати', who: '👥 Доступ', addM: '➕ Місця', addO: '➕ Орієнтири', del: '➖ Прибрати зі списку', addV: '➕ Додати село', delV: '➖ Прибрати село', pickC: '📢 Вибрати канал', pickG: '💬 Вибрати групу', unlink: '✂️ ', inv: '➕ Запросити людину', give: '👑 Передати бота' };
 const LM = '🔹 ', TRASH = '🗑 ', rows = (a, n) => a.reduce((r, x, i) => (i % n ? r[r.length - 1].push(x) : r.push([x]), r), []), wide = a => a.some(x => x.length > 14) ? 2 : 3, tLabel = x => x[2] + ' ' + x[1], active = t => !t.e && t.L.length;
 const vills = C => [...rows(C.V.slice(0, 4), 2), ...rows(C.V.slice(4), 3)], ask = (text, q, S = {}) => ({ text, S: { ...S, q }, k: [[B.yes, B.no]] });
 async function menu(c, ch, note) {
-  let s = await read(c); for (const t of s.T.filter(t => t.p < t.v || t.d.length)) { if (t.p < t.v) await publish(c, t.i); else await wipe(c, t.i); s = null; } s ||= await read(c);   // доробити те, що не вийшло раніше
+  let s = await read(c); for (const t of s.T.filter(t => lag(c, t).length || t.d.length)) { if (lag(c, t).length) await publish(c, t.i); else await wipe(c, t.i); s = null; } s ||= await read(c);   // доробити те, що не вийшло раніше
   const A = s.T.filter(active), age = t => Math.floor((Date.now() - t.L[t.L.length - 1][0]) / MIN);
-  return { S: {}, ph: 'Виберіть село', text: [note, A.length ? `Активних загроз: ${A.length}. Щоб продовжити, торкніться загрози. Щоб почати нову, виберіть село.` : 'Активних загроз немає. Виберіть село.', A.some(t => age(t) >= 20) ? '⏳ Є загрози, про які давно нічого не писали. Якщо їх уже немає, завершіть.' : '', ch ? '' : 'Це проба: дописи бачите лише ви.'].filter(Boolean).join('\n\n'),
-    k: [...A.slice(-8).map(t => [`${age(t) >= 20 ? '⏳' : '✏️'} ${t.i}. ${name(t)}`]), ...vills(await conf()), AREA, [A.length ? B.offAll : B.clear, B.set]] };
+  return { S: {}, ph: 'Виберіть село', text: [note, A.length ? `Активних загроз: ${A.length}. Щоб вести далі, торкніться загрози. Щоб почати нову, виберіть село.` : 'Активних загроз немає. Виберіть село.', A.some(t => age(t) >= 20) ? '⏳ Є загрози, про які давно нічого не писали. Якщо їх уже немає, завершіть.' : '', ch ? `Дописи йдуть у: ${ch.map(q => `«${q.title}»`).join(', ')}.` : 'Це проба: дописи бачите лише ви.'].filter(Boolean).join('\n\n'),
+    k: [...rows(A.slice(-14).map(t => (age(t) >= 20 ? '⏳' : '✏️') + tag(t).slice(2)), A.length > 5 ? 2 : 1), ...vills(await conf()), AREA, [A.length ? B.offAll : B.clear, B.set]] };
 }
-const village = (v, note) => ({ S: { v }, ph: 'Що летить?', text: [note, `${v}: що летить?`].filter(Boolean).join('\n\n'), k: [...rows(TYPES.map(tLabel), 2), [B.menu]] });   // село вибрано
-function placeRows(C, v) { const l = of(C, v); return [...rows(l.m, wide(l.m)), ...rows(l.o.map(s => LM + s), 2), [B.all + (AREA.includes(v) ? v : cap(whole(v)))]]; }
+const village = v => ({ S: { v }, ph: 'Що летить?', text: `${town(v)}: що летить?\n\nДопис вийде одразу, щойно натиснете. Місця додасте далі.`, k: [...rows(TYPES.map(tLabel), 2), [B.menu]] });   // село вибрано
+const placeRows = (C, v) => { if (AREA.includes(v)) return vills(C); const l = of(C, v); return [...rows(l.m, wide(l.m)), ...rows(l.o.map(s => LM + s), 2)]; };   // уся громада: далі саме село
 const empty = (C, v) => AREA.includes(v) || all(C, v).length ? '' : '\n\nУ цього села ще немає місць. Напишіть назву, і вона стане кнопкою, або додайте список у налаштуваннях.';
-async function where(v, ty) { const C = await conf(); return { S: { v, ty }, ph: 'Торкніться місця', text: `${typeOf(ty)[3]}, ${v}: де?\n\nДопис вийде одразу, щойно натиснете.${empty(C, v)}`, k: [...placeRows(C, v), [B.other, B.menu]] }; }
 async function card(c, ch, i, v, { note, bad } = {}) {
-  const t = (await read(c)).T.find(x => x.i === i && x.L.length); if (!t) return null; const miss = bad || t.p < t.v, C = await conf(); v ||= t.L[t.L.length - 1][2] || AREA[1];
-  const head = [note, miss ? '⚠️ Цього допису ще немає: ' + (/rights|kicked|not found|not a member|forbidden/i.test(bad || '') ? 'бот не може туди писати. Перевірте, чи він там є і чи має право публікувати.' : 'Telegram не прийняв його.') : '', ch || miss ? post(t).replace(/<\/?b>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&') : ''].filter(Boolean), again = miss ? [[B.again]] : [];
-  if (t.e) return { S: { i, v }, text: [...head, 'Загрозу завершено.'].join('\n\n'), k: [...again, [B.back, B.menu]] };
-  return { S: { i, v }, ph: 'Торкніться місця', text: [...head, `${name(t)}. Куди далі? Кнопки для: ${v}.${empty(C, v)}`].join('\n\n'), k: [...again, ...placeRows(C, v), [B.other, B.end], [B.undo, B.menu]] };
+  const T = (await read(c)).T, t = T.find(x => x.i === i && x.L.length); if (!t) return null; const L = lag(c, t), miss = bad || L.length > 0, C = await conf(); v ||= t.L[t.L.length - 1][2] || AREA[1];
+  const head = [note, miss ? '⚠️ Цього допису ще немає. ' + (bad || L.map(q => q.title ? `«${q.title}»` : '').filter(Boolean).join(', ')) : '', ch || miss ? post(t).replace(/<\/?b>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').split('\n').slice(0, 5).join('\n') : ''].filter(Boolean), again = miss ? [[B.again]] : [];
+  const rest = T.filter(x => active(x) && x.i !== i).slice(-8), side = rows(rest.map(tag), rest.length > 3 ? 2 : 1);   // інші активні загрози: перейти одним натисканням
+  if (t.e) return { S: { i, v }, text: [...head, `Загрозу ${i} завершено.${rest.length ? ' Інші ще активні, кнопки нижче.' : ''}`].join('\n\n'), k: [...again, ...side, [B.back, B.menu]] };
+  return { S: { i, v }, ph: 'Торкніться місця', text: [...head, `Ведете загрозу ${i}: ${name(t)}. Куди далі?${empty(C, v)}`, rest.length ? `Ще активних: ${rest.length}. Щоб перейти, торкніться кнопки з олівцем.` : ''].filter(Boolean).join('\n\n'), k: [...again, ...side, ...placeRows(C, v), [B.other, B.end], [B.more, B.undo], [B.menu]] };
 }
 
 // ---------- Налаштування ----------
 const settings = (own, note) => ({ S: {}, text: [note, 'Налаштування. Що змінити?'].filter(Boolean).join('\n\n'), k: [[B.lists], [B.where], ...(own ? [[B.who]] : []), [B.menu]] });
 const listsHome = (C, note) => ({ S: { q: 'L' }, ph: 'Виберіть село', text: [note, 'Списки якого села змінити?'].filter(Boolean).join('\n\n'), k: [...vills(C), [B.addV, B.delV], [B.set, B.menu]] });
 const listsOf = (C, v, note) => { const l = of(C, v), s = a => a.length ? a.join(', ') : 'ще немає'; return { S: { q: 'L', v }, text: [note, v, `Місця: ${s(l.m)}`, `Орієнтири: ${s(l.o)}`].filter(Boolean).join('\n\n'), k: [[B.addM, B.addO], ...(all(C, v).length ? [[B.del]] : []), [B.lists, B.menu]] }; };
-async function access(uid, note) { const P = await people(); return { S: { q: 'P' }, text: [note, 'Ботом керують:', [`👑 ${P.o.n} (власник)`, ...P.a.map((u, i) => `${i + 1}. ${u.n}`)].join('\n'), 'Запрошені можуть писати дописи, вести списки й вибирати канал чи групу. Доступ даєте й забираєте лише ви.'].filter(Boolean).join('\n\n'), k: [[B.inv], ...P.a.map((u, i) => [`🚫 ${i + 1}. ${u.n}`]), ...(P.a.length ? [[B.give]] : []), [B.set, B.menu]] }; }
+async function access(uid, note) { const P = await people(); return { S: { q: 'P' }, text: [note, 'Ботом керують:', [`👑 ${P.o.n} (власник)`, ...P.a.map((u, i) => `${i + 1}. ${u.n}`)].join('\n'), 'Запрошені можуть писати дописи, вести списки й під\'єднувати канали та групи. Доступ даєте й забираєте лише ви.'].filter(Boolean).join('\n\n'), k: [[B.inv], ...P.a.map((u, i) => [`🚫 ${i + 1}. ${u.n}`]), ...(P.a.length ? [[B.give]] : []), [B.set, B.menu]] }; }
 async function invite(uid) {   // одноразове посилання: хто першим його відкриє, той і отримає доступ
   const code = [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join(''); await kv.set('zapr:' + code, 1, { ttl: DAY }); const me = await call('getMe', {});
   await call('sendMessage', { chat_id: uid, text: `Запрошення керувати ботом. Діє одну добу й лише для однієї людини, тож надішліть його тільки їй:\n\nhttps://t.me/${me.username}?start=${code}`, link_preview_options: { is_disabled: true } }); return access(uid, 'Посилання вище. Коли людина його відкриє, я вам напишу.');
 }
 
 // ---------- Канал або група ----------
-const channel = () => kv.get('kanal'), boss = m => m.status === 'creator' || m.status === 'administrator', canPost = m => m.status === 'creator' || m.status === 'administrator' && m.can_post_messages !== false;
+const channel = async () => { const v = await kv.get('kanal'); return Array.isArray(v) ? v.length ? v : null : v ? upgrade(v) : null; };
+async function upgrade(v) { const s = await kv.get('stan:' + v.id); if (s) await kv.add('stan:spil', norm(s, v.id)); await kv.set('kanal', [v]); return [v]; }   // попередня версія вміла лише один чат
+const setChats = f => patch('kanal', [], f), MANY = 10, boss = m => m.status === 'creator' || m.status === 'administrator', canPost = m => m.status === 'creator' || m.status === 'administrator' && m.can_post_messages !== false;
 const BASE = { is_anonymous: false, can_manage_chat: true, can_delete_messages: true, can_manage_video_chats: false, can_restrict_members: false, can_promote_members: false, can_change_info: false, can_invite_users: false, can_post_stories: false, can_edit_stories: false, can_delete_stories: false }, RC = { ...BASE, can_post_messages: true, can_edit_messages: true };
 const kind = ch => ch.g ? 'групу' : 'канал';
-const whereTo = ch => ch ? { S: {}, text: `Дописи йдуть у ${kind(ch)} «${ch.title}».`, k: [[B.unlink], [B.set, B.menu]] } : { S: {}, text: 'Зараз проба: дописи бачите лише ви.\n\nВиберіть канал або групу, де ви адмін. Telegram запропонує додати туди бота, погодьтесь. Дописів там ще не буде: спершу перепитаю.', k: [[{ text: B.pickC, request_chat: { request_id: 1, chat_is_channel: true, user_administrator_rights: RC, bot_administrator_rights: RC } }], [{ text: B.pickG, request_chat: { request_id: 2, chat_is_channel: false, user_administrator_rights: BASE, bot_administrator_rights: BASE } }], [B.set, B.menu]] };
-async function offer(uid, id) {   // і людина, і бот мають бути там адмінами
+const whereTo = (ch, note) => ({ S: {}, text: [note, ch ? `Кожен допис виходить одразу в усіх:\n${ch.map((q, i) => `${i + 1}. ${q.g ? 'група' : 'канал'} «${q.title}»`).join('\n')}` : 'Зараз проба: дописи бачите лише ви.', `${ch ? 'Можна додати ще. ' : ''}Виберіть канал або групу, де ви адмін. Telegram запропонує додати туди бота, погодьтесь. Дописів там ще не буде: спершу перепитаю.`].filter(Boolean).join('\n\n'),
+  k: [...(ch || []).map((q, i) => [`${B.unlink}${i + 1}. ${q.title.slice(0, 40)}`]), [{ text: B.pickC, request_chat: { request_id: 1, chat_is_channel: true, user_administrator_rights: RC, bot_administrator_rights: RC } }], [{ text: B.pickG, request_chat: { request_id: 2, chat_is_channel: false, user_administrator_rights: BASE, bot_administrator_rights: BASE } }], [B.set, B.menu]] });
+async function offer(uid, id, ch) {   // і людина, і бот мають бути там адмінами
   const bad = text => ({ S: {}, text, k: [[B.where], [B.menu]] }); let c, me, he; try { c = await call('getChat', { chat_id: id }); me = await call('getChatMember', { chat_id: c.id, user_id: (await call('getMe', {})).id }); he = await call('getChatMember', { chat_id: c.id, user_id: uid }); } catch (e) { return bad('Не бачу цього каналу чи групи. Додайте бота туди адміном і спробуйте ще раз.'); }
+  if (ch && ch.some(q => q.id === c.id)) return whereTo(ch, `«${c.title}» вже під'єднано.`); if (ch && ch.length >= MANY) return whereTo(ch, `Можна під'єднати до ${MANY} каналів і груп. Спершу від'єднайте якийсь.`);
   const g = c.type === 'group' || c.type === 'supergroup'; if (c.type !== 'channel' && !g) return bad('Це не канал і не група.'); if (g ? !['creator', 'administrator', 'member'].includes(me.status) : !canPost(me) || !me.can_delete_messages) return bad(g ? `Додайте бота в «${c.title}» і спробуйте ще раз.` : `У «${c.title}» боту потрібні два права адміна: публікувати й видаляти дописи.`); if (!(g ? boss : canPost)(he)) return bad(`Під'єднати «${c.title}» може лише той, хто там адмін.`);
-  return ask(`Під'єднати ${g ? 'групу' : 'канал'} «${c.title}»? Відтоді дописи бачитимуть усі, хто там є.`, 'KY', { ch: { id: c.id, title: c.title, g, by: uid } });
+  return ask(`Під'єднати ${g ? 'групу' : 'канал'} «${c.title}»? Відтоді ${ch ? 'й там ' : ''}дописи бачитимуть усі, хто там є.`, 'KY', { ch: { id: c.id, title: c.title, g, by: uid } });
 }
-async function moved(from, to) { const ch = await channel(); if (!ch || String(ch.id) !== String(from)) return; const s = await kv.get(keyOf(from)); if (s) await kv.set(keyOf(to), s); await kv.set('kanal', { ...ch, id: to }); }   // Telegram дав групі новий номер
+async function moved(from, to) {   // Telegram дав групі новий номер
+  const ch = await channel(); if (!ch || !ch.some(q => String(q.id) === String(from))) return; const c = common(await setChats(s => { for (const q of s) if (String(q.id) === String(from)) q.id = to; }));
+  await change(c, s => { for (const t of s.T) { for (const o of [t.m, t.p]) if (from in o) { o[to] = o[from]; delete o[from]; } for (const d of t.d) if (String(d[0]) === String(from)) d[0] = to; } });
+}
 
-// ---------- Що натиснули. S — на якому екрані людина: v село, ty тип нової загрози, i загроза, q запитання або розділ налаштувань ----------
+// ---------- Що натиснули. S — на якому екрані людина: v село, i загроза, q запитання або розділ налаштувань ----------
 async function act(uid, own, ch, c, S, x, raw, keep) {
   const gone = () => menu(c, ch, 'Цієї загрози вже немає.'), C = await conf(), isV = C.V.includes(x);
-  const put = async (r, v, quiet) => { const i = r.out ? r.out.i : S.i; if (!r.out) return await card(c, ch, i, v, { note: 'Нічого не змінилось.' }) || gone(); const [, bad] = await Promise.all([keep({ i, v }), r.out.twin ? '' : publish(c, i, quiet)]); return await card(c, ch, i, v, { bad }) || menu(c, ch, 'Допис прибрано.'); };
-  const go = async s => S.i ? put(await step(c, S.i, s, S.v), S.v) : put(await start(c, uid, S.ty, s, S.v), S.v);
+  const put = async (r, v, quiet) => { const i = r.out ? r.out.i : S.i; if (!r.out) return await card(c, ch, i, v, { note: 'Нічого не змінилось.' }) || gone(); const [, bad] = await Promise.all([keep({ i, v }), publish(c, i, quiet)]); return await card(c, ch, i, v, { bad }) || menu(c, ch, 'Допис прибрано.'); };
+  const go = async (s, v = S.v) => put(await step(c, S.i, s, v), v);
   if (x === B.menu) return menu(c, ch); if (x === B.set) return settings(own);
 
   // запитання «так чи ні»
-  if (x === B.no) return S.q === 'E' || S.q === 'W' ? S.i ? await card(c, ch, S.i, S.v) || gone() : where(S.v, S.ty) : /^(?:Am|Ao|D)$/.test(S.q) ? listsOf(C, S.v) : /^(?:Av|Dv|Dy)$/.test(S.q) ? listsHome(C) : /^(?:T|Ty|Py)$/.test(S.q) && own ? access(uid) : /^K/.test(S.q) ? whereTo(ch) : menu(c, ch);
+  if (x === B.no) return S.q === 'E' || S.q === 'W' ? await card(c, ch, S.i, S.v) || gone() : /^(?:Am|Ao|D)$/.test(S.q) ? listsOf(C, S.v) : /^(?:Av|Dv|Dy)$/.test(S.q) ? listsHome(C) : /^(?:T|Ty|Py)$/.test(S.q) && own ? access(uid) : /^K/.test(S.q) ? whereTo(ch) : menu(c, ch);
   if (x === B.yes) {
-    if (S.q === 'W' && S.v && S.w && (S.i || S.ty)) { await addTo(S.v, 'm', [S.w]); return go(S.w); }
+    if (S.q === 'W' && S.v && S.w && S.i) { await addTo(S.v, 'm', [S.w]); return go(S.w); }
     if (S.q === 'C') { const r = await change(c, s => s.T.filter(active).map(t => { t.e = [Date.now(), ENDS[0]]; t.v++; return t.i; })); let bad = ''; for (const n of r.out) bad = await publish(c, n) || bad; return menu(c, ch, bad ? '⚠️ Не всі дописи вийшли, відкрийте меню ще раз.' : r.out.length ? 'Відбій для всіх загроз.' : ''); }
-    if (S.q === 'Z') { if ((await read(c)).T.some(active)) return menu(c, ch, 'Є активні загрози, тож «Небо чисте» не надсилаю.'); try { await call('sendMessage', { chat_id: c, text: '🟢 Небо чисте' }); return menu(c, ch, 'Надіслано: «Небо чисте».'); } catch (e) { return menu(c, ch, '⚠️ Не надіслалось: ' + why(e)); } }
-    if (S.q === 'KN' && ch) { await kv.delete('kanal'); return menu(String(uid), null, `Від'єднано: «${ch.title}».`); }
-    if (S.q === 'KY' && S.ch) { if (ch ? ch.id !== S.ch.id : !await kv.add('kanal', S.ch)) return menu(c, ch, 'Канал чи групу вже під\'єднано.'); return menu(S.ch.id, S.ch, `Готово. Дописи йдуть у ${kind(S.ch)} «${S.ch.title}».`); }
+    if (S.q === 'Z') { if ((await read(c)).T.some(active)) return menu(c, ch, 'Є активні загрози, тож «Небо чисте» не надсилаю.'); const bad = (await Promise.all(c.to.map(q => call('sendMessage', { chat_id: q.id, text: '🟢 Небо чисте' }).then(() => '', e => `⚠️ Не надіслалось${q.title ? ` у «${q.title}»` : ''}: ${why(e)}`)))).filter(Boolean); return menu(c, ch, bad.join('\n') || 'Надіслано: «Небо чисте».'); }
+    if (S.q === 'KN' && ch) { const w = ch.find(q => q.id === S.w); const now = await setChats(s => { const i = s.findIndex(q => q.id === S.w); if (i < 0) return false; s.splice(i, 1); }); return whereTo(now.length ? now : null, w ? `Від'єднано: «${w.title}».` : ''); }
+    if (S.q === 'KY' && S.ch) { const now = await setChats(s => { if (s.length >= MANY || s.some(q => q.id === S.ch.id)) return false; s.push(S.ch); }), n = common(now); if (await kv.get(n.key)) await change(n, s => { for (const t of s.T) t.p[S.ch.id] = t.v; }); return menu(n, now, `Готово: ${kind(S.ch)} «${S.ch.title}» під'єднано.`); }   // те, що вже йде, з'явиться там з наступним місцем
     if (S.q === 'Dy' && S.w) return listsHome(await setConf(s => { s.V = s.V.filter(v => v !== S.w); delete s.L[S.w]; }), `Прибрано: ${S.w}.`);
     if (S.q === 'Py' && own) { const P = await people(), u = P.a.find(a => a.id === S.w); await setPeople(p => { p.a = p.a.filter(a => a.id !== S.w); }); return access(uid, u ? `${u.n} більше не має доступу.` : ''); }
     if (S.q === 'Ty' && own) { let ok; const P = await setPeople(p => { const u = p.a.find(a => a.id === S.w); ok = !!u && p.o.id === uid; if (!ok) return false; p.a = [p.o, ...p.a.filter(a => a.id !== S.w)]; p.o = u; }); if (!ok) return menu(c, ch); await call('sendMessage', { chat_id: P.o.id, text: 'Тепер ви власник цього бота. Відкрийте меню: /start' }).catch(() => 0); return menu(c, ch, `Готово: власник тепер ${P.o.n}. Ви лишилися серед тих, хто керує ботом.`); }
@@ -184,7 +204,7 @@ async function act(uid, own, ch, c, S, x, raw, keep) {
   // налаштування
   async function addTo(v, w, names) { let n = 0; const s = await setConf(s => { const l = s.L[v] ||= { m: [], o: [] }; n = 0; for (const a of names) if (!l.m.includes(a) && !l.o.includes(a) && l[w].length < 60) { l[w].push(a); n++; } return n > 0; }); return { s, n }; }
   if (x === B.lists) return listsHome(C); if (x === B.where) return whereTo(ch);
-  if (x === B.unlink && ch) return ask(`Від'єднати «${ch.title}»? Бот повернеться до проби, старі дописи там лишаться.`, 'KN');
+  const un = ch && /^✂️ (\d+)\. /u.exec(x); if (un) { const q = ch[un[1] - 1]; return q && x.endsWith(q.title.slice(0, 40)) ? ask(`Від'єднати «${q.title}»? Старі дописи там лишаться.${ch.length < 2 ? ' Це останній, тож бот повернеться до проби.' : ''}`, 'KN', { w: q.id }) : whereTo(ch); }
   if (own && x === B.who) return access(uid); if (own && x === B.inv) return invite(uid);
   if (own && x === B.give) { const P = await people(); return { S: { q: 'T' }, text: 'Кому передати бота? Нова людина стане власником і вирішуватиме, хто має доступ.', k: [...P.a.map((u, i) => [`👑 ${i + 1}. ${u.n}`]), [B.no]] }; }
   const pm = own && /^(🚫|👑) (\d+)\. /u.exec(x); if (pm) { const u = (await people()).a[pm[2] - 1]; return !u || !x.endsWith(u.n) ? access(uid) : pm[1] === '🚫' ? ask(`Забрати доступ у ${u.n}?`, 'Py', { w: u.id }) : ask(`Передати бота людині ${u.n}? Повернути його собі ви вже не зможете, лише новий власник.`, 'Ty', { w: u.id }); }
@@ -206,21 +226,22 @@ async function act(uid, own, ch, c, S, x, raw, keep) {
   // загроза, з якою працюємо
   if (x === B.offAll) return ask('Завершити всі активні загрози з позначкою «Відбій загрози»?', 'C'); if (x === B.clear) return ask('Написати «🟢 Небо чисте»?', 'Z');
   const m = /^(?:✏️|⏳) (\d+)\. /u.exec(x); if (m) return await card(c, ch, +m[1]) || gone();
-  if (S.i && ([B.again, B.undo, B.back].includes(x) || x.startsWith('🟢 '))) {
+  if (S.i && ([B.again, B.undo, B.back, B.more].includes(x) || x.startsWith('🟢 '))) {
     const t = (await read(c)).T.find(t => t.i === S.i && t.L.length); if (!t) return gone();
+    if (x === B.more) return village(S.v || t.L[t.L.length - 1][2] || AREA[1]);
     if (x === B.again) { const bad = await publish(c, S.i); return await card(c, ch, S.i, S.v, { bad }) || gone(); }
-    if (x === B.undo || x === B.back) return put(await edit(c, S.i, t => { if (!!t.e !== (x === B.back)) return false; if (t.e) t.e = null; else t.L.pop(); }), S.v, true);
+    if (x === B.undo || x === B.back) return put(await edit(c, S.i, t => { if (!!t.e !== (x === B.back)) return false; if (t.e) t.e = null; else t.L.pop(); }), '', true);
     if (t.e) return card(c, ch, S.i, S.v, { note: 'Цю загрозу вже завершено.' });
     if (x === B.end) return { S: { i: S.i, v: S.v, q: 'E' }, ph: 'Чим закінчилось?', text: name(t) + '\n\nЧим закінчилось?', k: [...rows((['arty', 'pot'].includes(t.ty) ? ENDS.slice(0, 1) : ENDS).map(s => '🟢 ' + s), 2), [B.no]] };
     if (ENDS.includes(x.slice(3))) return put(await edit(c, S.i, q => { if (q.e) return false; q.e = [Date.now(), x.slice(3)]; }), S.v);
   }
-  if (S.v && (S.i || S.ty)) { const w = x.startsWith(LM) ? x.slice(LM.length) : x; if (all(C, S.v).includes(w)) return go(w); if (x.startsWith(B.all)) return go(''); }
-  if (x === B.other) return { S: S.i ? { i: S.i } : S.ty ? { ty: S.ty } : {}, ph: 'Виберіть село', text: 'Яке село?', k: [...vills(C), AREA, [B.menu]] };
-  if (isV || AREA.includes(x)) return S.i ? await card(c, ch, S.i, x) || gone() : S.ty && !S.v ? where(x, S.ty) : village(x);
-  const ty = TYPES.find(y => tLabel(y) === x); if (ty) return S.v ? where(S.v, ty[0]) : menu(c, ch, 'Спершу виберіть село.');
-  if (!S.v || AREA.includes(S.v) || !(S.i || S.ty)) return menu(c, ch, 'Виберіть кнопку внизу.');
+  if (S.v && S.i) { const w = x.startsWith(LM) ? x.slice(LM.length) : x; if (all(C, S.v).includes(w)) return go(w); }
+  if (x === B.other && S.i) return { S: { i: S.i, q: 'E' }, ph: 'Виберіть село', text: 'Куди перелетіло? Назва села вийде новим рядком.', k: [...vills(C), AREA, [B.no, B.menu]] };
+  if (isV || AREA.includes(x)) return S.i ? go('', x) : village(x);
+  const ty = TYPES.find(y => tLabel(y) === x); if (ty) return S.i ? await card(c, ch, S.i, S.v) || gone() : S.v ? put(await start(c, uid, ty[0], S.v), S.v) : menu(c, ch, 'Спершу виберіть село.');   // друге поспіль натискання зайвої загрози не робить
+  if (!S.v || AREA.includes(S.v) || !S.i) return menu(c, ch, 'Виберіть кнопку внизу.');
   if (!okName(x)) return { S, text: 'Назва місця: один рядок, до 40 знаків, без посилань.', k: [...placeRows(C, S.v), [B.other, B.menu]] };
-  return ask(`«${x}» у списку ${S.v} немає. Додати до місць і написати в допис?`, 'W', { i: S.i, ty: S.ty, v: S.v, w: x });
+  return ask(`«${x}» у списку ${S.v} немає. Додати до місць і написати в допис?`, 'W', { i: S.i, v: S.v, w: x });
 }
 
 // ---------- Вхід ----------
@@ -242,8 +263,8 @@ async function role(u, code) {
 }
 async function turn(u, x, raw, mine, shared, code) {
   const uid = u.id, [who, hi] = await role(u, code); if (!who) return show(uid, { text: 'Цим ботом керують лише ті, кому власник дав доступ.', k: [] }, mine);
-  const ch = await channel(), c = ch ? ch.id : String(uid), keep = S => kv.set('ses:' + uid, JSON.parse(JSON.stringify(S)), { ttl: DAY }), S = await kv.get('ses:' + uid) || {};
-  let r; try { r = hi ? await menu(c, ch, hi) : shared ? ch ? whereTo(ch) : await offer(uid, shared.chat_id) : await act(uid, who === 'o', ch, c, { q: '', ...S }, x || B.menu, raw, keep); } catch (e) { console.error('кнопка', e); r = { S: {}, text: '⚠️ Не вийшло. Відкрийте меню й перевірте, чи є допис.', k: [[B.menu]] }; }
+  const ch = await channel(), c = ch ? common(ch) : trial(uid), keep = S => kv.set('ses:' + uid, JSON.parse(JSON.stringify(S)), { ttl: DAY }), S = await kv.get('ses:' + uid) || {};
+  let r; try { r = hi ? await menu(c, ch, hi) : shared ? await offer(uid, shared.chat_id, ch) : await act(uid, who === 'o', ch, c, { q: '', ...S }, x || B.menu, raw, keep); } catch (e) { console.error('кнопка', e); r = { S: {}, text: '⚠️ Не вийшло. Відкрийте меню й перевірте, чи є допис.', k: [[B.menu]] }; }
   await Promise.all([keep(r.S), show(uid, r, mine)]);
 }
 async function onButton(q, ctx) {   // кнопки під старими повідомленнями більше не діють
