@@ -191,7 +191,13 @@ const table = async () => { if (READY) return; await E.DB.prepare('CREATE TABLE 
 const page = (t, status = 200) => new Response(t, { status, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
 async function hook(url) {   // відкрили адресу бота в браузері: з'єднати його з Telegram, якщо ще не з'єднано
   const u = url.origin + '/tg', w = await api.getWebhookInfo(); if (w.url === u) return page('Бот працює.' + (w.pending_update_count ? ' У черзі: ' + w.pending_update_count + '.' : ''));
-  await api.setWebhook({ url: u, secret_token: await hookKey(), allowed_updates: ['message', 'callback_query'], max_connections: 10, drop_pending_updates: true }); return page('Бота з\'єднано з Telegram. Напишіть йому /start.');
+  const p = { url: u, secret_token: await hookKey(), allowed_updates: ['message', 'callback_query'], max_connections: 10, drop_pending_updates: true };
+  try { await api.setWebhook(p); } catch (e) {   // щойно створену адресу Telegram може ще не знаходити: тоді підказуємо йому IP самі
+    if (!/resolve host/i.test(why(e))) throw e;
+    const r = await (await fetch('https://cloudflare-dns.com/dns-query?type=A&name=' + url.hostname, { headers: { accept: 'application/dns-json' }, signal: AbortSignal.timeout(8000) })).json(), a = (r.Answer || []).find(x => x.type === 1); if (!a) throw e;
+    await api.setWebhook({ ...p, ip_address: a.data });
+  }
+  return page('Бота з\'єднано з Telegram. Напишіть йому /start.');
 }
 async function handle(up) {
   try {

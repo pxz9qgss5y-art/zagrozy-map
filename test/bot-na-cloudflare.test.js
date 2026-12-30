@@ -7,6 +7,7 @@ const D1 = db => ({ prepare: s => { const o = { a: [], bind(...a) { o.a = a; ret
 test.beforeEach(async () => {
   X = { msgs: new Map(), id: 100, calls: [], hook: '', fail: null, db: new DatabaseSync(':memory:') }; X.env = { DB: D1(X.db), BOT_TOKEN: TOK }; X.db.exec('CREATE TABLE m(k TEXT PRIMARY KEY, v TEXT NOT NULL, x INTEGER) WITHOUT ROWID');
   globalThis.fetch = async (u, o) => {
+    if (/cloudflare-dns/.test(u)) { assert.match(String(u), /name=b\.example$/); return new Response(JSON.stringify({ Answer: [{ type: 5, data: 'x.' }, { type: 1, data: '104.16.0.1' }] })); }
     const m = String(u).split('/').pop(), p = JSON.parse(o.body), J = r => new Response(JSON.stringify(r)), bad = (c, d, q) => J({ ok: false, error_code: c, description: d, parameters: q }); X.calls.push([m, p]); const e = X.fail && X.fail(m, p); if (e === 'net') throw new Error('fetch failed ' + u); if (e) return bad(...e);
     if (m === 'getWebhookInfo') return J({ ok: true, result: { url: X.hook } }); if (m === 'setWebhook') { X.hook = p.url; X.key = p.secret_token; }
     if (m === 'sendMessage') { X.msgs.set(++X.id, { c: p.chat_id, text: p.text, k: p.reply_markup }); return J({ ok: true, result: { message_id: X.id } }); }
@@ -22,6 +23,7 @@ test('worker.js складено з теперішнього коду бота',
 test('без бази чи токена каже, чого бракує, а адреса сама з\'єднує бота з Telegram один раз', async () => {
   assert.match((await X.get('/', { BOT_TOKEN: TOK }))[1], /D1/); assert.match((await X.get('/', { DB: X.env.DB }))[1], /BOT_TOKEN/); assert.match((await X.get())[1], /з'єднано/); assert.strictEqual(X.hook, 'https://b.example/tg'); assert.strictEqual(X.key, KEY); assert.match((await X.get())[1], /працює/); assert.strictEqual(X.calls.filter(c => c[0] === 'setWebhook').length, 1); assert.strictEqual((await X.get('/tg'))[0], 404);
 });
+test('нову адресу Telegram ще не знаходить: підказуємо IP', async () => { X.fail = (m, p) => m === 'setWebhook' && !p.ip_address ? [400, 'Bad Request: bad webhook: Failed to resolve host: Temporary failure in name resolution'] : null; assert.match((await X.get())[1], /з'єднано/); assert.strictEqual(X.calls.pop()[1].ip_address, '104.16.0.1'); });
 test('чужий запит без ключа нічого не робить, токен у відповідях не показуємо', async () => {
   for (const k of ['', 'x', TOK]) assert.strictEqual(await X.post({ message: {} }, k === TOK ? 'y' : k), 403); assert.strictEqual(X.calls.length, 0); X.fail = () => 'net'; const [s, t] = await X.get(); assert.strictEqual(s, 500); assert.ok(!t.includes(TOK) && !t.includes('api.telegram')); X.fail = () => [401, 'Unauthorized']; assert.match((await X.get())[1], /не прийняв токен/);
 });
