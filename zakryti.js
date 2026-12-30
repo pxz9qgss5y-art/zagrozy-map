@@ -352,6 +352,7 @@ function create(S) {
 // до цілі каналів, якщо якась точка однієї й точка іншої сходяться: до 8 хв різниці й не далі, ніж шахед за цей час пролітає (реактивний — до 5 км/хв).
 // Маршрут веде канал: із чату беремо лише те, чого в каналу ще нема й куди ціль могла долетіти. Повертає true, якщо приєднали
 const LAG = 8 * MIN, reach = dt => Math.min(12, 3 + 5 * Math.max(1, dt / MIN)), rough = p => p.acc === 'громада' || p.acc === 'водосховище';
+const LOCAL = new WeakSet();   // точки каналів, які додав чат: бот (bot.js) їх не переказує
 function join(out, e, km, kind = (a, b) => a === b) {
   const t0 = e.pts[0].t, tl = Math.max(e.pts[e.pts.length - 1].t, e.status === 'ended' ? 0 : e.t);
   const gap = o => Math.min(...o.pts.filter(p => !rough(p)).flatMap(p => e.pts.map(q => { const dt = Math.abs(p.t - q.t), d = km(p, q); return dt <= LAG && d <= reach(dt) ? d + dt / MIN : Infinity; })), Infinity);
@@ -360,9 +361,9 @@ function join(out, e, km, kind = (a, b) => a === b) {
   if (!M.length) return false; const o = M.find(q => q.status !== 'ended') || M[0];
   o.srcs.push(e.src); o.links.push(e.link); (o.mem ||= [o.id]).push(e.id);
   if (e.count > M.length) o.count = Math.max(o.count, e.count - M.length + 1);   // «два шахеди» в чаті й дві окремі цілі в каналах — це ті самі два
-  if (o.status !== 'ended') for (const p of e.pts) { const l = o.pts[o.pts.length - 1]; if (p.t > l.t + 30000 && !o.pts.some(q => km(p, q) < 1.5) && km(p, l) <= reach(p.t - l.t)) o.pts = o.pts.concat([p]); }
+  if (o.status !== 'ended') for (const p of e.pts) { const l = o.pts[o.pts.length - 1]; if (p.t > l.t + 30000 && !o.pts.some(q => km(p, q) < 1.5) && km(p, l) <= reach(p.t - l.t)) { LOCAL.add(p); o.pts = o.pts.concat([p]); } }
   // напрямок із чату годиться, лише поки канал не повів ціль далі: «на Дніпропетровщину» для шахеда, який уже тут, — ні про що
   if (e.toward && !o.toward && km(o.pts[o.pts.length - 1], e.pts[e.pts.length - 1]) < 1.5) o.toward = e.toward;
   return true;
 }
-module.exports = { create, join, unseal, openSet, threats, places, compose, report, CH, SRC, MEAN };
+module.exports = { create, join, LOCAL, unseal, openSet, threats, places, compose, report, CH, SRC, MEAN };

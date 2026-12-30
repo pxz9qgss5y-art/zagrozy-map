@@ -5,7 +5,7 @@
 // (раніше номер вписувався вручну й цілий день стояв .39, тож зміни не доходили до людей без ручного перезавантаження).
 // Той самий вміст — та сама версія: звичайний перезапуск сервера нічого не перезавантажує.
 const VERSION = (() => { const base = '2026-12-22'; try { const h = require('crypto').createHash('sha1'), fs0 = require('fs'), p0 = require('path');
-  const files = ['server.js', 'potik.js', 'perevirka.js', 'perevirka.json', 'course.js', 'time.js', 'alarms.js', 'ukryttia.js', 'ukryttia.csv', 'mistsia.js', 'mistsia.csv', 'prohannia.js', 'prohannia.json', 'peremyrya.js', 'peremyrya.json', 'porady.js', 'nytky.js', 'local.json', 'channels.json', 'far-cities.json', 'alarm-regions.json', 'kalendar.json', 'public/index.html', 'public/merezhi.js', 'public/vidguk.js', 'public/peremyrya.js', 'public/rizdvo.css', 'public/gl.html', 'public/alarm-geo.json']
+  const files = ['server.js', 'potik.js', 'perevirka.js', 'perevirka.json', 'course.js', 'time.js', 'alarms.js', 'ukryttia.js', 'ukryttia.csv', 'mistsia.js', 'mistsia.csv', 'prohannia.js', 'prohannia.json', 'peremyrya.js', 'peremyrya.json', 'bot.js', 'bot.json', 'porady.js', 'nytky.js', 'local.json', 'channels.json', 'far-cities.json', 'alarm-regions.json', 'kalendar.json', 'public/index.html', 'public/merezhi.js', 'public/vidguk.js', 'public/peremyrya.js', 'public/rizdvo.css', 'public/gl.html', 'public/alarm-geo.json']
     .concat((() => { try { return fs0.readdirSync(p0.join(__dirname, 'nets')).filter(f => /\.(js|json)$/.test(f)).sort().map(f => 'nets/' + f); } catch { return []; } })());
   files.push('zakryti.js', 'pechatka.json', 'onlain.js', 'adminka.js', 'adminka/redaktor.js', 'adminka/teplo.html', 'teplo.js', 'istoriia-teplo.json.gz', 'pravky.js', 'pravky-api.js', 'public/pravky.js');
   for (const f of files) { try { h.update(f + '\n'); h.update(fs0.readFileSync(p0.join(__dirname, f))); } catch { } }
@@ -3254,6 +3254,7 @@ function events() {
   return out.sort((a, b) => b.t - a.t);
 }
 // Миттєві оновлення: сторінки підписуються на потік (Server-Sent Events) і отримують дані одразу, як вони змінились.
+let BOT = null;   // Телеграм-бот каналу (bot.js): працює, лише коли в Render є TG_BOT_TOKEN
 let evCache = '[]', evVer = 0; const streams = new Set();
 // Кожному — лише потрібне (potik.js): сторінці — зміни, застосунку — його поля, решті — повний список
 const DLT = POT.create(), APPS = POT.app({ hrom: hromApp });
@@ -3326,6 +3327,7 @@ function refreshEvents() {
   if (NETS) try { NETS.annotate(evs, netsUnres); } catch (e) { log('допоміжні мережі', e.message); }   // лише підказки, після всього іншого
   for (const e of evs) if (e.adm) { if (mine(e)) { delete e.sus; delete e.hint; } else LITE.add(e); delete e.kursA; delete e.numA; delete e.admL; }
   const pub = evs.map(endPub), s = JSON.stringify(pub);   // pub — для людей; перевіряльник звіряє справжнє
+  if (BOT) try { BOT.feed(pub); } catch (e) { log('бот:', e.message); }
   try { kontrol(evs, memOf, s !== evCache); } catch (e) { log('перевіряльник', e.message); }
   if (s === evCache) return;
   evCache = s; evVer++;
@@ -3538,6 +3540,16 @@ if (ZKM && PR) try {
   CACHE_GET[ZFILE] = () => ZAKR.record(); CACHE_MERGE[ZFILE] = o => ZAKR.load(o || null); readCache(ZFILE, 120000).then(o => ZAKR.load(o)).catch(e => log('закритий чат:', e.message));
   setInterval(() => { if (zDirty) { zDirty = false; writeCache(ZFILE, ZAKR.record()); } }, 10 * 60000);
 } catch (e) { log('закритий чат:', e.message); ZAKR = null; }
+// Телеграм-бот каналу Нововоронцовки (bot.js). Токен і канал — лише в Render → Environment. Помилка бота карти не зупиняє.
+const BOTFILE = path.join(DIR, 'bot-stan.json'); let bDirty = false;
+if (process.env.TG_BOT_TOKEN) try {
+  const B = require('./bot');
+  BOT = B.create({ cfg: JSON.parse(fs.readFileSync(path.join(__dirname, 'bot.json'), 'utf8')), api: B.http(process.env.TG_BOT_TOKEN.trim(), (...a) => fetch(...a)), channel: B.chan(process.env.TG_BOT_CHANNEL), map: true, log,
+    hm: t => new Date(t).toLocaleTimeString('uk-UA', { timeZone: TZ, hour: '2-digit', minute: '2-digit' }), load: () => readCache(BOTFILE, 120000),
+    save: () => { if (!bDirty) { bDirty = true; setTimeout(() => { if (bDirty) { bDirty = false; writeCache(BOTFILE, BOT.S); } }, 5000); } },
+    label: x => { const r = MIS.labels && MIS.labels.get(x); return r ? r.short : x; }, local: x => !!ZKM && (x.src === ZSRC || ZKM.LOCAL.has(x) || !!x.adm && (x.srcs || []).includes(ZSRC)) });
+  setTimeout(() => { BOT.start(); BOT.loop(); }, process.env.RENDER ? 20000 : 500); setInterval(() => BOT.tick().catch(e => log('бот:', e.message)), 60000);   // 20 с: попередній сервер ще відповідає
+} catch (e) { log('бот:', e.message); BOT = null; }
 if (ADMIN && PRAPI) ADMIN.actions({ act: PRAPI.act, nejronka: (req, res) => handleNejronka(req, res, new URL(req.url, 'http://x'), true) });
 function health() {
   const now = Date.now();
@@ -3702,7 +3714,7 @@ const HANDLE = (req, res) => {
   if (p === '/api/status') {
     onlineSeen(u.searchParams, ipOf(req), String(req.headers['user-agent'] || '').slice(0, 300));
     const stOf = online => ({ version: PAGE_VERSION, channels: CHANNELS, health: health(), online, ask: ASK.view(), peremyrya: peremAdj(PEREM ? PEREM.view() : null), pravky: PRV.ver }), onl = PRV.online ? onlineN() : null;
-    if (!u.searchParams.has('k')) return big({ ...stOf(onl), server: VERSION, api: { ok: apiOK(), err: TG.err }, now: Date.now(), dod: ZAKR ? ZAKR.mini() : null, chStat, gz: gzInfo, geoQueue: gq.size });
+    if (!u.searchParams.has('k')) return big({ ...stOf(onl), server: VERSION, api: { ok: apiOK(), err: TG.err }, now: Date.now(), dod: ZAKR ? ZAKR.mini() : null, ...(BOT ? { bot: BOT.state() } : {}), chStat, gz: gzInfo, geoQueue: gq.size });
     // відкрита сторінка питає раз на 15 с: e — відбиток того, що вона вже має; нічого нового — порожня відповідь
     const x = ONE('status', onl + '|' + PRV.ver + '|' + own, 1000, () => JSON.stringify(stOf(onl))), e = x.e || (x.e = crypto.createHash('sha1').update(x.body).digest('base64url').slice(0, 10));
     if (u.searchParams.get('e') === e) { res.writeHead(204, { 'cache-control': 'no-store' }); return res.end(); }
@@ -3816,8 +3828,9 @@ let flushing = false;
 process.on('SIGTERM', async () => {   // Render зупиняє/присипляє сервіс — спершу зберегти все знайдене й вивчене
   if (flushing) return; flushing = true; log('зупинка: зберігаю кеші');
   TG.gen = -1;   // зупинити цикл звірки
+  if (BOT) BOT.stop();
   setTimeout(() => process.exit(0), 11000);   // що б не сталося — звільнити сесію вчасно
-  try { await Promise.race([Promise.allSettled([geoSave(), qSave(), writeCache(LFILE, LEARN), histSave(), rSave(), writeCache(SFILE, SUBS), writeCache(FFILE, FEED), rekSave(), prFlush(), ...(zDirty ? [writeCache(ZFILE, ZAKR.record())] : []),
+  try { await Promise.race([Promise.allSettled([geoSave(), qSave(), writeCache(LFILE, LEARN), histSave(), rSave(), writeCache(SFILE, SUBS), writeCache(FFILE, FEED), rekSave(), prFlush(), ...(zDirty ? [writeCache(ZFILE, ZAKR.record())] : []), ...(bDirty ? [writeCache(BOTFILE, BOT.S)] : []),
     // курс (нові перельоти, журнал і очікувані прогнози), мережа часу й допоміжні мережі — раніше перезапуск губив до 10 хв (час — до 6 год)
     ...(cDirty ? [writeCache(CFILE, CACHE_GET[CFILE]())] : []), ...(tDirty ? [writeCache(TFILE, CACHE_GET[TFILE]())] : []), ...(NETS && NETS.dirty ? [writeCache(NETF, NETS.dump())] : [])]), new Promise(r => setTimeout(r, 8000))]); } catch { }   // не більше 8 с — новий процес стартує Telegram через 20 с
   try { if (TG.client) await Promise.race([TG.client.disconnect(), new Promise(r => setTimeout(r, 2000))]); } catch { }

@@ -11,8 +11,8 @@ const doc = (n, set = 'Набір_наліпок', id) => ({ document: { id: 'do
 const keyOf = n => require('crypto').createHash('sha1').update('ddoc' + n).digest('hex').slice(0, 12);
 class Rq { constructor(x) { Object.assign(this, x); } }
 class GetDialogs extends Rq { } class GetStickerSet extends Rq { } class Empty { }
-function make({ show = true, label = true } = {}) {
-  clock.t = T0; const T = load(undefined, { Date: D, exports: ['PR', 'PRAPI', 'posts', 'HIST', 'TG', 'ZAKR', 'HANDLE', 'refreshEvents', 'ingest', 'prApply', 'ZFILE', 'CACHE_GET', 'CACHE_MERGE', 'log', 'events'] });
+function make({ show = true, label = true, env, files } = {}) {
+  clock.t = T0; const T = load(undefined, { Date: D, env, files, exports: ['BOT', 'PR', 'PRAPI', 'posts', 'HIST', 'TG', 'ZAKR', 'HANDLE', 'refreshEvents', 'ingest', 'prApply', 'ZFILE', 'CACHE_GET', 'CACHE_MERGE', 'log', 'events'] });
   T.PR.load(null); T.sent = []; T.calls = []; T.msgs = []; T.id = 41000; T.fail = null;
   const ent = { className: 'Channel', id: CHAT, title: TITLE, accessHash: '987654321987', megagroup: true, participantsCount: 100 }, open = { className: 'Channel', id: '777', title: 'Відкритий', username: 'vidkrytyi' };
   T.TG.lib = { Api: { messages: { GetDialogs }, InputPeerEmpty: Empty }, helpers: { returnBigInt: x => x }, utils: { getInputPeer: x => x } }; T.TG.ok = true;
@@ -64,6 +64,13 @@ test('наліпку шахеда карта впізнає зі слів піс
   await T.pic(7); await T.say('Доброго ранку всім'); await T.go(30); await T.pic(8); await T.say('Реактивний повз Капулівку'); await wait(); assert.deepStrictEqual(await pics(8), { k: 'drone' }); assert.strictEqual(await pics(7), null); assert.strictEqual((await T.ev()).filter(x => x.type === 'drone').length, 1, 'і сама ціль уже на карті');
   await T.go(40); await T.pic(8); await T.say('Над Покровським'); assert.strictEqual((await T.ev()).filter(x => x.type === 'drone' && x.status === 'active').length, 1, 'далі досить самої наліпки, без слова «шахед»');
   await T.ok('zakr.nalipka', { k: keyOf(8), m: '' }); await T.go(40); await T.pic(8); await T.say('Реактивний повз Капулівку'); await wait(); assert.strictEqual(await pics(8), null);
+});
+test('бот каналу: точку, яку до цілі каналу додав чат, позначено, а цілі самого чату — теж; без дозволу вони в канал не йдуть', async () => {
+  const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'bot.json'), 'utf8')), T = await make({ env: { TG_BOT_TOKEN: 'x', TG_BOT_CHANNEL: '@k' }, files: { 'bot.json': cfg } }).start(), out = [], hm = () => new Date(clock.t + 72e5).toISOString().slice(11, 16);
+  const local = x => x.src === Z.SRC || Z.LOCAL.has(x), b = require('../bot').create({ cfg: { ...cfg, auto: true, center: [47.55, 34.2, 60], places: [['A', A], ['B', B]], more: [] }, channel: '@k', hm, now: () => clock.t, local, api: async (m, p) => { if (m === 'sendMessage') out.push(p.text); return { message_id: out.length }; } });
+  await b.start(); let E = []; T.BOT.feed = e => { E = e; b.feed(e); }; await T.pic(1); assert.ok(E.some(e => e.src === Z.SRC)); await b.idle(); assert.deepStrictEqual(out, [], 'ціль чату'); await T.go(40);
+  T.ingest('ShoKudaNik', 5, clock.t, `🔴 Загроза шахедів\n🔺 ${hm()} с. Покровське`, 'api'); await T.pic(3); await T.go(2); await T.say('Реактивний над Капулівкою'); const e = E.find(x => x.type === 'drone'); assert.ok(e.srcs.includes(Z.SRC) && e.srcs.includes('ShoKudaNik')); assert.strictEqual(labs(e).length, 2); assert.strictEqual(e.pts.filter(local).length, 1);
+  await b.idle(); assert.strictEqual(out.length, 1); assert.match(out[0], /Покровське/); assert.ok(!out.join().includes('Капулівка'), 'точка з чату в канал не пішла');
 });
 test('той самий шахед у каналах і в чаті — одна ціль, маршрут веде канал; різні лишаються окремо', async () => {
   const hm = (d = 0) => new Date(clock.t + d * MIN + 72e5).toISOString().slice(11, 16), ch = (T, id, L, end) => { T.ingest('ShoKudaNik', id, clock.t, (end ? '🟢' : '🔴') + ' Загроза шахедів\n' + (end ? `◻️ ${hm()} Відбій загрози\n` : '') + L.map((x, i) => (i || end ? '◻️ ' : '🔺 ') + x).join('\n'), 'api'); T.refreshEvents(); };
