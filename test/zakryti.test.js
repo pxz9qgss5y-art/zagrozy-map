@@ -45,7 +45,28 @@ test('частини села: різні відмінки й написання
   assert.strictEqual(at('Біля вокзалу', o), '', 'частини одного села в сусіднє не йдуть');
 });
 test('влучання, вибухи, обстріли й відповіді на них на карту не потрапляють', async () => {
-  const T = await make().start(); await T.pic(1); await T.go(1); const id = await T.say('Вдарив у ферму'); await T.say('Ліцей', { re: id }); await T.say('Вибух'); await T.say('Обстріл не вщухає'); await T.say('Дрон здетонував'); assert.deepStrictEqual(T.texts(), ['🔴 Загроза FPV\n🔺 12:00 Капулівка']); assert.strictEqual((await T.ev()).length, 1);
+  const T = await make().start(); await T.pic(1); await T.go(1); const id = await T.say('Вдарив у ферму'); await T.say('Ліцей', { re: id }); await T.say('Вибух'); await T.say('Обстріл не вщухає'); await T.say('Дрон здетонував'); assert.deepStrictEqual(T.texts(), ['🟢 Загроза FPV\n🟢 12:01 Сигнал зник\n🔺 12:00 Капулівка']); assert.strictEqual((await T.ev()).length, 1);
+});
+test('«Атакував …», «Вибух» і схожі слова завершують загрозу, а на карті лише «сигнал зник»', async () => {
+  for (const w of ['Атакував авто', 'Атакував', 'Атакувала хату біля школи', 'Вибух', 'Гучний вибух', 'Вибухнув', 'Здетонував', 'Приліт', 'Влучив у сарай', 'Вдарив по дорозі', 'Удар', 'Атаковано трактор', 'Підірвався', 'Вибух FPV', 'Вибух у Капулівці', 'Вдарив, пожежа']) {
+    const T = await make().start(); await T.pic(1); await T.go(2); await T.say(w); const e = await T.ev(); assert.strictEqual(e.length, 1, w); assert.strictEqual(e[0].status, 'ended', w); assert.strictEqual(e[0].endK, 'lost', w); assert.deepStrictEqual(labs(e[0]), ['Капулівка'], w);
+    assert.deepStrictEqual(T.texts(), ['🟢 Загроза FPV\n🟢 12:02 Сигнал зник\n🔺 12:00 Капулівка'], w); assert.ok(!/атак|вибух|приліт|влуч|удар|авто|хат|сара|пожеж/i.test(JSON.stringify(e)), w);
+  }
+});
+test('не кінець загрози: заперечення, далеко, майбутнє, наслідки, обстріл, інше село, ще один дрон', async () => {
+  for (const w of ['Вибуху не було', 'Без вибуху', 'Не атакував', 'Може бути вибух', 'Вибух далеко', 'Де вибух', 'Чий вибух?', 'Атакує авто', 'Вибухи', 'Пожежа', 'Горить трава', 'Обстріл, вибух', 'Вибух у Покровському', 'Вибух КАБ', 'Вибух, ще один кружляє', 'Атакував і летить далі']) {
+    const T = await make().start(); await T.pic(1); await T.go(2); await T.say(w); const e = await T.ev(); assert.strictEqual(e.length, 1, w); assert.strictEqual(e[0].status, 'active', w); assert.deepStrictEqual(labs(e[0]), ['Капулівка'], w);
+  }
+});
+test('удар завершує свою ціль: ту, на яку відповіли, або останню; шахеда й артилерію не чіпає', async () => {
+  let T = await make().start(); const st = async () => (await T.ev()).map(x => x.type + ':' + x.pts[0].label.split(',')[0] + ':' + x.status).sort();
+  const a = await T.pic(1); await T.go(2); await T.pic(2); await T.go(1); await T.say('Атакував', { re: a }); assert.deepStrictEqual(await st(), ['fpv:Капулівка:ended', 'fpv:Покровське:active']); await T.go(1); await T.say('Вибух'); assert.deepStrictEqual(await st(), ['fpv:Капулівка:ended', 'fpv:Покровське:ended']);
+  T = await make().start(); await T.pic(3); await T.say('Реактивний над Капулівкою'); await T.go(1); await T.pic(1); await T.go(3); await T.say('Реактивний над Капулівкою'); await T.go(1); await T.say('Вибух'); assert.deepStrictEqual(await st(), ['drone:Капулівка:active', 'fpv:Капулівка:ended']);
+  await T.go(1); await T.say('Шахед впав, вибух'); assert.deepStrictEqual(await st(), ['drone:Капулівка:ended', 'fpv:Капулівка:ended']);
+  // після удару пишуть про ще один дрон: це нова загроза в тому самому селі, а «ще одна новина» — ні
+  T = await make().start(); await T.pic(1); await T.go(1); await T.say('Вибух'); await T.go(1); await T.say('Ще одна новина для всіх сьогодні'); assert.strictEqual((await T.ev()).filter(x => x.status === 'active').length, 0); await T.say('Ще кружляє'); const e = (await T.ev()).filter(x => x.status === 'active'); assert.strictEqual(e.length, 1); assert.strictEqual(e[0].type, 'fpv'); assert.deepStrictEqual(labs(e[0]), ['Капулівка']);
+  // два дрони, один вибух — другий ще в небі
+  T = await make().start(); await T.pic(1); await T.say('Два FPV'); assert.strictEqual((await T.ev())[0].count, 2); await T.go(1); await T.say('Вибух'); let q = (await T.ev())[0]; assert.strictEqual(q.status, 'active'); assert.strictEqual(q.count, 1); await T.go(1); await T.say('Атакував'); q = (await T.ev())[0]; assert.strictEqual(q.status, 'ended');
 });
 test('шахед із чату: наліпка чекає на місце, короткі дописи ведуть, відбій завершує саме шахеда', async () => {
   const T = await make().start(); await T.pic(3); assert.deepStrictEqual(await T.ev(), [], 'де він, ще не сказали: на карті нічого'); await T.say('Реактивний летить повз Капулівку'); let e = await T.ev(); assert.strictEqual(e.length, 1); assert.strictEqual(e[0].type, 'drone'); assert.deepStrictEqual(labs(e[0]), ['Капулівка']); assert.deepStrictEqual(e[0].srcs, [Z.SRC]);

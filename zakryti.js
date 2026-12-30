@@ -19,6 +19,11 @@ const err = m => Object.assign(new Error(m), { user: true });
 // ---------- Слова (після norm() із server.js: «і/ї» → «и», «є» → «е», без «ь» й апострофів) ----------
 // вибухи, влучання й обстріли на карту не йдуть ніколи: і саме повідомлення, і відповіді на нього
 const HIT = /(?:^| )(?:вдар|удар(?!н)|влуч|влетил|прилит|прилет|попал|попад|вибух|взрыв|взрив|\S{0,3}детон|артобстр|артилер|арта|обстр|пошкодж|повреж|поранен|ранен|загин|загибл|погиб|пожеж|пожар|горит)/;
+// Удар теж кінець загрози (власник карти, 30.12: «Атакував (щось)», «Вибух»): того дрона вже немає. Сам допис на карту не йде, вона пише лише «Сигнал зник».
+// Множина («вибухи»), майбутнє («атакує») й наслідки («пожежа») нічого не завершують: краще, щоб загроза погасла пізніше, ніж щоб зникла завчасно
+const BOOM = /(?:^| )(?:(?:з|про)?атакував\S{0,2}|атакувал[аио]|атаковал[аио]?|атакован[оаи]|вибух(?:у|ом|нув|нула|нуло)?|взрыв(?:а|ом)?|взорвал\S*|пидирвав\S*|пидорвал\S*|розирвав\S*|\S{0,3}детон\S*|прил[ие]т|прилетил[оа]|влучи[вл]\S{0,2}|влучанн?я|попав|попал[аои]?|попадан\S*|влети[вл]\S{0,2}|[ву]дари[вл]\S{0,2}|удар)(?= |$)/;
+const NOBOOM = /(?:^| )(?:не|без|нема\S*|можлив\S*|може|якщо|буде|будуть|чи|де|хто|що за|чий|далек\S*|вчора|учора|вноч\S*|зранку|вранци|ранише|продовж\S*|дал[ии]|дальше|(?:ще|еще|доси|знову?|опять) \S+)(?= |$)/;   // «без вибуху», «вибух далеко», «вибух, ще один кружляє»: небезпека лишається
+const AGAIN = /(?:^| )(?:ще|еще|доси|знову?|опять) (?:лит|лет|круж|вис)/;   // «ще кружляє» після удару — це вже інший дрон
 const OFF = /(?:^| )(?:видбий|отбой|чисто)(?= |$)/, GONE = /(?:^| )(?:збит|сбит|збил|сбил|впав|упав|впал|упал|знищ|уничтож|знешкодж|зник(?!а)|пропал|пропав)/, PASS = /(?:пройш|прошл|пролет|пролит)\S*(?: \S+)? транзит/;
 const MORE = /(?:^| )(?:ще|еще) (?:один|одна|одне|1)(?= |$)/, TWO = /(?:^| )(?:два|двое|две|дви|обидва|оба|пара)(?= |$)|реактивн\S* (?:та|и|й) звичайн|звичайн\S* (?:та|и|й) реактивн/, OURS = /(?:^| )(?:в нашому напрям|у нашому напрям|в наш\S* сторон|над нами|до нас(?= |$)|на нас(?= |$)|над селищем|над селом)/;
 // «На Таке-то Село Дніпропетровщина»: між «на» й областю стоїть назва, якої в таблиці немає. «На Нікополь з Херсонщини» — не туди, а звідти
@@ -74,7 +79,7 @@ function places(D) {
 // L — дописи [{ id, t, text, key (відбиток наліпки), re (на що відповідь) }] за порядком; D: norm, typeOf, countOf; P — places(); mean(key) → { k: тип | end | endd | no, p: село }
 // Щоразу розбираємо все вікно заново: так виправлений чи видалений допис одразу міняє результат.
 function threats(L, D, P, mean) {
-  const T = [], of = new Map(), dead = new Set(), miss = [], main = P.home.find(r => /^(?:м|смт|сел)\. /.test(r.short)) || P.home[0] || null;   // «до нас», «в нашому напрямку» — центр громади, а не село, про яке писали найчастіше
+  const T = [], of = new Map(), dead = new Set(), booms = new Set(), miss = [], main = P.home.find(r => /^(?:м|смт|сел)\. /.test(r.short)) || P.home[0] || null;   // «до нас», «в нашому напрямку» — центр громади, а не село, про яке писали найчастіше
   const live = (t, f = () => true, w = waitOf) => T.filter(x => !x.end && t - x.last <= w(x.ty) && f(x)), lastOf = (t, f, w) => live(t, f, w).sort((a, b) => b.last - a.last || b.t - a.t || b.mid - a.mid)[0] || null;
   const open = (m, ty, how) => { const x = { mid: m.id, ids: [m.id], t: m.t, last: m.t, ty, n: 1, pts: [], v: null, how, typed: how === 'text' }; T.push(x); return x; };
   const at = (x, r, t) => { x.v = P.villOf(r) || x.v; const l = x.pts[x.pts.length - 1]; if (l && l.r === r) { if (t - l.t >= 4 * MIN) l.t = t; return; } x.pts.push({ r, t }); if (x.to && x.to.t < t) x.to = null; };
@@ -93,7 +98,15 @@ function threats(L, D, P, mean) {
     const text = String(m.text || '').trim(), n = D.norm(text); if (!n) continue;
     if (text.length > 160 || /https?:|t\.me|@\w{4}/i.test(text) || /\?\s*$/.test(text)) { dead.add(m.id); continue; }   // правила чату, оголошення, запитання
     if (OFF.test(n) && GUN.test(n)) { const r = P.find(text, null).map(q => P.villOf(q.r)).filter(Boolean); for (const x of live(m.t, q => q.ty === 'arty' && (!r.length || r.includes(q.v)))) stop(x, m.t, 'off'); dead.add(m.id); continue; }   // «відбій артилерії» словами
-    if (HIT.test(n) || dead.has(m.re)) { dead.add(m.id); continue; }
+    const again = MORE.test(n) || AGAIN.test(n), hurt = HIT.test(n) || BOOM.test(n);
+    if (hurt || dead.has(m.re) && !(again && booms.has(m.re))) {
+      dead.add(m.id); if (hurt && BOOM.test(n)) booms.add(m.id); if (!hurt || !BOOM.test(n) || NOBOOM.test(n) || GUN.test(n) || dead.has(m.re)) continue;
+      // чий це удар: на який допис відповіли, інакше остання ціль, про яку писали. Назвали інше село — то не вона; шахеда удар без назви типу не знімає, поки є дрон поблизу
+      const tb = D.typeOf(n), up = of.get(m.re), here = x => { const r = P.find(text, x.v).map(q => P.villOf(q.r)).filter(Boolean); return !r.length || !x.v || r.includes(x.v); };
+      const kin = x => x.ty !== 'arty' && x.ty !== 'hz' && here(x) && (!tb || tb === 'uav' || x.ty === 'uav' || big(x.ty) === big(tb));
+      const x = up ? !up.end && kin(up) ? up : null : lastOf(m.t, q => kin(q) && !big(q.ty), seenOf) || lastOf(m.t, kin, seenOf);
+      if (x) { if (x.n > 1) { x.n--; x.last = m.t; } else stop(x, m.t, 'gone'); } continue;
+    }
     const ty0 = D.typeOf(n), ty = WING.test(n) && (!ty0 || ty0 === 'fpv' || ty0 === 'uav') ? 'molniya' : ty0 || (/(?:^| )реактивн/.test(n) ? 'drone' : null), up = of.get(m.re), kin = x => x.ty !== 'arty' && (!ty || ty === 'uav' || x.ty === 'uav' || (x.ty === 'hz' && big(ty) ? m.t - x.t <= 3 * MIN : big(x.ty) === big(ty)));   // короткі дописи після наліпки «артилерія» — не про неї
     if (OFF.test(n) || GONE.test(n) || PASS.test(n)) {
       const why = PASS.test(n) ? 'pass' : GONE.test(n) && !OFF.test(n) ? 'gone' : 'off', all = TWO.test(n) || /(?:^| )(?:всих|всим|загроз|шахедам|дронам|усих)/.test(n), r = P.find(text, null).map(q => P.villOf(q.r)).filter(Boolean);
@@ -105,8 +118,10 @@ function threats(L, D, P, mean) {
       for (const x of g) stop(x, m.t, why); continue;
     }
     let x = up && !up.end && m.t - up.last <= waitOf(up.ty) && kin(up) ? up : ty && ty !== 'uav' && lastOf(m.t, q => q.ty === ty) || lastOf(m.t, kin);   // «крило», коли в чаті є і Молнія, і FPV, — про Молнію
-    const more = MORE.test(n), hit = P.find(text, x && x.v), here = hit.filter(h => !h.dir), way = OBL.find(([re]) => { const q = re.exec(n); if (!q) return false; const z = n.slice(0, q.index).trim(); return DIR.test(z) || big(x ? x.ty : ty) && FARW.test(z); });
+    const more = MORE.test(n), hit = P.find(text, x ? x.v : again ? (T.filter(q => q.end && m.t - q.end.t <= 10 * MIN).pop() || {}).v : null), here = hit.filter(h => !h.dir), way = OBL.find(([re]) => { const q = re.exec(n); if (!q) return false; const z = n.slice(0, q.index).trim(); return DIR.test(z) || big(x ? x.ty : ty) && FARW.test(z); });
     if (more && x && (x.typed || m.t - x.t > 3 * MIN)) x = open(m, ty && ty !== 'uav' ? ty : x.ty, 'text');
+    // «ще один», «ще кружляє», а попередню ціль щойно знято: це нова загроза такого самого типу, і мовчати про неї не можна
+    if (!x && !ty && again) { const y = T.filter(q => q.end && q.end.why === 'gone' && q.ty !== 'arty' && q.ty !== 'hz' && m.t - q.end.t <= 10 * MIN).pop(); if (y && (hit.length || AGAIN.test(n) || n.split(' ').length <= 3)) { x = open(m, y.ty, 'text'); x.v = y.v; const l = y.pts[y.pts.length - 1]; if (l && !hit.length) at(x, y.v || l.r, m.t); } }
     if (!x && ty) { if (!hit.length && !OURS.test(n) && (text.length > 60 || /(?:^| )(?:не|без) (?:\S+ )?фикс/.test(n))) continue; x = open(m, ty, 'text'); }
     if (!x) { of.delete(m.id); continue; }
     if (ty && x.ty === 'hz') { x.ty = ty; if (ty === 'drone' && x.key && m.t - x.t <= 2 * MIN && x.ids.length === 1) x.lrn = x.key; } if (ty && ty !== 'uav' && ty !== x.ty && (x.ty === 'uav' || !x.typed && x.how === 'pic' && big(x.ty) === big(ty) && ty !== 'fpv')) x.ty = ty; if (ty) x.typed = true;

@@ -3300,6 +3300,16 @@ function zigzag(pts) {
 }
 // Повільний клієнт (телефон у кишені з поганим зв'язком) не читає потік — не накопичуємо для нього дані в пам'яті без кінця
 const sseWrite = (res, chunk) => { try { if (res.writableLength > 3e5) { streams.delete(res); res.destroy(); return; } res.write(chunk); } catch { streams.delete(res); } };
+// Нововоронцовка й Осокорівка (власник карти, 30.12): «не треба, щоб сильно далеко дрон розлітався по вгадуванню курсу», там він крутиться за
+// 200–300 м від точки, «це чисто там». Тож для дронів, чиє останнє місце — у цих двох селах (до 3 км від центру), вгаданого курсу немає: сторінка
+// водить значок колом біля точки. Напрямок, який назвав сам канал, лишається. Шахеди тут пролітають наскрізь, тож їх це не стосується
+const KOLO_T = new Set(['fpv', 'mavic', 'molniya', 'uav']), KOLO_V = ['сел. Нововоронцовка', 'с. Осокорівка'], KOLO_KM = 3;
+let koloM = { k: null, v: [] };
+function koloOf(e) {
+  if (!KOLO_T.has(e.type) || e.status === 'ended' || e.nopos || !e.pts || !e.pts.length) return false;
+  if (koloM.k !== MIS.list) koloM = { k: MIS.list, v: (MIS.list || []).filter(r => KOLO_V.includes(r.short)) };
+  const p = e.pts[e.pts.length - 1]; return koloM.v.some(r => km(r, p) <= KOLO_KM);
+}
 let refErrAt = 0;
 function refreshEvents() {
   let evs;
@@ -3316,8 +3326,9 @@ function refreshEvents() {
   }
   try { learnFrom(evs.filter(e => !mine(e))); } catch (e) { log('навчання', e.message); }
   for (const e of evs) if (e.status !== 'ended' && e.pts.length) { const nx = nextFrom(e.pts[e.pts.length - 1].nm); if (nx.length) e.next = nx; }
+  for (const e of evs) if (koloOf(e)) { e.kolo = 1; delete e.next; } else if (e.kolo) delete e.kolo;
   for (const e of evs) if (e.kursA) { const c = kursA(e); if (c) e.course = c; }
-    else if (e.status !== 'ended' && !e.scatter && !e.nopos && !e.video && (e.type === 'drone' || e.type === 'fpv') && e.pts.length) { const c = courseFor(e); if (c) e.course = c; const tv = e.type === 'fpv' ? timeFor(e) : null; if (tv) e.tv = tv; }
+    else if (e.status !== 'ended' && !e.scatter && !e.nopos && !e.video && (e.type === 'drone' || e.type === 'fpv') && e.pts.length) { const c0 = courseFor(e), c = c0 && e.kolo ? (c0.src === 'toward' || c0.src === 'transit' ? { ...c0, next: undefined } : null) : c0; if (c) e.course = c; const tv = e.type === 'fpv' ? timeFor(e) : null; if (tv) e.tv = tv; }
     else if (e.scatter && e.type !== 'arty' && e.status !== 'ended' && !e.nopos && !e.video && e.pts.length) { const c = transitCourse(e); if (c) e.course = c; }   // перелік місць, але канал сам назвав, куди летить
     else if (e.status === 'ended' && e.type !== 'arty' && !e.nopos && e.pts.length) { if (!mine(e)) try { courseCheck(e); } catch { } const c = transitCourse(e); if (c) e.course = { ...c, ended: true }; }   // відбій чи «вилетів за межі району» прийшов раніше, ніж дрон долетів би до міста: значок долітає напівпрозорим, але це вже не загроза   // попередній курс від нейромережі
   const memOf = new Map(evs.map(e => [e, e.mem]));   // які дописи в якій цілі — для перевіряльника (numberEvents це прибирає)

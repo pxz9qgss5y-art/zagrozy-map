@@ -552,6 +552,7 @@ function predict(e){
   const ex=cands.find(c=>c.n===nx.n||km(c,q)<1);if(ex){ex.s=ex.s*(1+2*nx.p)+mxS*nx.p;ex.hist=nx.seen}
   else cands.push({n:nx.n,lat:q.lat,lon:q.lon,d,s:mxS*nx.p*1.2,eta:d/v*60,hist:nx.seen})}
  cands.sort((x,y)=>y.s-x.s);
+ if(e.kolo)cands.length=0;   // тут курсу не вгадуємо: лишається тільки попередження «до вас»
  const top=[];for(const x of cands){if(top.some(t=>km(t,x)<1.2||t.n===x.n))continue;top.push(x);if(top.length>=4)break}
  const tot=top.reduce((a,x)=>a+x.s,0)+.35*(top[0]?top[0].s:1);
  top.forEach(x=>x.p=Math.max(3,Math.round(x.s/tot*100)));
@@ -562,7 +563,7 @@ function conePoly(p,brg,half,d,n=18){const out=[[p.lat,p.lon]];for(let i=0;i<=n;
 function drawPred(){
  predL.clearLayers();if(!P.pred)return;
  const act=visible().filter(e=>e.status!=='ended'&&e.pts.length>1);
- for(const e of act){const pr=predict(e);if(!pr)continue;const t=T[e.type]||T.other,isSel=sel===e.id||act.length===1;
+ for(const e of act){if(e.kolo)continue;const pr=predict(e);if(!pr)continue;const t=T[e.type]||T.other,isSel=sel===e.id||act.length===1;
   [[1,.16],[.66,.13],[.33,.1]].forEach(([f,o])=>L.polygon(conePoly(pr.last,pr.brg,pr.half,pr.dist*f),{stroke:f===1,color:'#b78cff',weight:1,opacity:.55,dashArray:'3 6',
    fillColor:t.c,fillOpacity:o,className:'cone',interactive:false}).addTo(predL));
   {const c0=pr.toMe?{n:'до вас',eta:pr.toMe.eta}:pr.cands[0]&&pr.cands[0].p>=20?pr.cands[0]:null,of=e._off||{la:0,lo:0};
@@ -786,7 +787,7 @@ function motOf(e){if(!P.est||!e||e.status==='ended'||e.scatter||e.nopos||!e.pts|
  const pr=predict(e),c=PRED[e.type]||PRED.other,path=prev?splineLL(e.pts.slice(-3).map(p=>[p.lat+of.la,p.lon+of.lo])).slice(-11):null,seg=path?lenLL(path):0;
  const head=path&&seg>0.05?bearing(llp(path[path.length-2]),llp(path[path.length-1])):null,app=head!=null&&seg>0.3&&FIRM.includes(last.acc);
  return{path,seg,P:{lat:last.lat+of.la,lon:last.lon+of.lo},A:app?Math.min(APP,seg*.45):0,v:speedOf(e)||(pr?pr.v:c.typ),head,t0:last.t,
-  moving:head!=null&&stateOf(e).t==='рухається',lab:shortPl(last.label),pr,exp:e.exp||0}}
+  moving:head!=null&&!e.kolo&&stateOf(e).t==='рухається',lab:shortPl(last.label),pr,exp:e.exp||0}}
 function motPos(g,now){const s=g.v*Math.max(0,now-g.t0)/3600e3;
  if(g.A&&s<g.A){const q=alongLL(g.path,1-(g.A-s)/g.seg);return{p:q,passed:false,disp:s,b:q.b}}
  const ex=g.head==null?0:OVER*(1-Math.exp(-Math.max(0,s-g.A)/OVER));return{p:ex?dest(g.P,g.head,ex):g.P,passed:true,disp:g.A+ex}}
@@ -924,7 +925,7 @@ function card(e,i,isNew){
  const place=e.nopos?(e.lines&&e.lines.length?e.lines.join(' · '):'місце не вказано'):last.label;
  const st=ended?'<span class="st e">завершено</span>':e.nopos?'<span class="st q">без точки</span>':'<span class="st">триває</span>';
  const route=e.pts.length>1?'старт: '+esc(shortPl(e.pts[0].label)):'';
- const pp=pr&&pr.cands[0]?`<span class="pp">${I.pred}${dirOf(pr.brg,1)} → ${esc(pr.cands[0].n)} ${pr.cands[0].p}%</span>`:pr?`<span class="pp">${I.pred}курс ${dirOf(pr.brg,1)}</span>`:'';
+ const pp=pr&&pr.cands[0]?`<span class="pp">${I.pred}${dirOf(pr.brg,1)} → ${esc(pr.cands[0].n)} ${pr.cands[0].p}%</span>`:pr&&!e.kolo?`<span class="pp">${I.pred}курс ${dirOf(pr.brg,1)}</span>`:'';
  return `<button class="card${ended?' end':''}${isNew?' in':''}" style="--c:${t.c};animation-delay:${Math.min(i,8)*45}ms" data-id="${esc(e.id)}">
   <span class="badge${!ended&&Date.now()-e.t<180000?' live':''}">${svgT(t)}</span>
   <span class="cb"><span class="ct"><span>${t.n}${e.count>1?' ×'+e.count:''}</span>${st}${e.video?'<span class="vid">відео</span>':''}</span>
@@ -1014,7 +1015,8 @@ function openDetail(id,refresh){
   dur?['Тривалість',dur+' хв · '+e.pts.length+' '+plural(e.pts.length,'пункт','пункти','пунктів')]:['Джерел',String((e.srcs||[e.src]).length)]];
  let pbox='';
  if(P.pred&&!ended&&!e.nopos){
-  if(pr)pbox=`<div class="sec">Прогноз · ймовірно</div><div class="predbox"><div class="ph">${compass(pr.brg)}<div><b>Курс на ${dirOf(pr.brg)}</b><small>~${Math.round(pr.v)} км/год · горизонт ${pr.h} хв · розкид ±${Math.round(pr.half)}°</small></div></div>
+  if(e.kolo)pbox=`<div class="sec">Рух</div><div class="note" style="padding:4px 6px">Тут карта курсу не вгадує: дрон десь поруч із місцем, яке назвав канал.</div>${pr&&pr.toMe?`<div class="tome">${I.warn} Може летіти до вас · ~${fmtKm(pr.toMe.d)}, приблизно ${Math.max(1,Math.round(pr.toMe.eta))} хв</div>`:''}`;
+  else if(pr)pbox=`<div class="sec">Прогноз · ймовірно</div><div class="predbox"><div class="ph">${compass(pr.brg)}<div><b>Курс на ${dirOf(pr.brg)}</b><small>~${Math.round(pr.v)} км/год · горизонт ${pr.h} хв · розкид ±${Math.round(pr.half)}°</small></div></div>
    ${pr.cands.length?pr.cands.map((c,k)=>`<div class="cand"><span>${esc(c.n)}${c.hist?`<span class="hist">історія ×${c.hist}</span>`:''}</span><em class="num">${c.p}%</em><span class="tr"><i style="width:${c.p}%;animation-delay:${k*90}ms"></i></span><small>${fmtKm(c.d)} · ~${Math.max(1,Math.round(c.eta))} хв</small></div>`).join(''):'<div class="cand"><span style="color:var(--mu);font-weight:500">У конусі руху немає відомих населених пунктів</span></div>'}
    ${pr.toMe?`<div class="tome">${I.warn} Ви в конусі руху · ~${fmtKm(pr.toMe.d)}, приблизно ${Math.max(1,Math.round(pr.toMe.eta))} хв</div>`:''}
    <div class="note" style="padding:10px 0 0">Розрахунок за напрямком останніх точок. Дрон може змінити курс будь-якої миті — це не факт, а ймовірність.</div></div>`;
@@ -1043,7 +1045,7 @@ function openDetail(id,refresh){
  $('#det').scrollTop=0;go('det');drawMap(true);setTimeout(()=>{$('#det').scrollTop=0},520);
  if(last)setTimeout(()=>fit(e),reduce?0:250);
 }
-function fit(e){if(!e.pts.length)return;const pr=P.pred?predict(e):null,of=e._off||{la:0,lo:0},ll=e.pts.map(p=>[p.lat+of.la,p.lon+of.lo]);
+function fit(e){if(!e.pts.length)return;const pr=P.pred&&!e.kolo?predict(e):null,of=e._off||{la:0,lo:0},ll=e.pts.map(p=>[p.lat+of.la,p.lon+of.lo]);
  if(pr){const q=dest(pr.last,pr.brg,pr.dist);ll.push([q.lat,q.lon])}
  if(ll.length===1){focus(ll[0],14);return}
  const tp=document.querySelector('#chips').getBoundingClientRect().bottom,sv=sheetVisible(),pad=innerHeight-tp-sv>260?52:14;   // мало місця (піднята шторка) — менші відступи
