@@ -1,12 +1,20 @@
-# Бот каналу Нововоронцовки (живе в самому Telegram)
+# Бот каналу Нововоронцовки
 
 Дописи як у «Шо? Куди?»: нове місце — новий допис, старий стирається, кінець — зелений підсумок. Пишуть адміни каналу кнопками в розмові з ботом. З картою й закритим чатом бот не пов'язаний.
 
-Код і пам'ять бота лежать у Telegram (@BotFather → бот → Serverless), токен ніде вписувати не треба.
+Код бота один: `tgcloud/lib/bot.js`. Жити він може у двох місцях.
 
-1. @BotFather: створити бота, відкрити його, увімкнути **Serverless**.
-2. **Library** → модуль `bot` = `tgcloud/lib/bot.js`; **Handlers** → `message` і `callback_query` = однойменні файли з `tgcloud/handlers`. З комп'ютера те саме робить `npx tgcloud push`.
-3. Написати боту `/start`. Поки канал не вибрано, це проба: дописи бачить лише той, хто натискає.
-4. «Під'єднати канал» → вибрати канал → підтвердити. Відтоді дописи йдуть у канал.
+## Cloudflare (безкоштовний план)
+`node bot/cloudflare/build.js` складає один файл `cloudflare/worker.js` (його й вставляють; після зміни `bot.js` скласти знову).
+1. **Storage & Databases → D1**: створити базу, напр. `bot`. Таблицю бот зробить сам.
+2. **Workers & Pages → Create → Hello World**: створити, **Edit code**, вставити `worker.js`, **Deploy**.
+3. **Bindings → Add → D1 database**: Variable name `DB`, база `bot`.
+4. **Settings → Variables and Secrets → Add**: тип **Secret**, назва `BOT_TOKEN`, значення — токен з @BotFather. Вписує лише власник; у код, чат чи репозиторій токен не потрапляє.
+5. Відкрити адресу бота (`https://….workers.dev/`): вона сама з'єднає його з Telegram. Далі `/start` у боті.
 
-Перевірки: `node --test test/bot-u-telegram.test.js`.
+## Сам Telegram (коли відкриють Serverless)
+@BotFather → бот → **Serverless**; Library `bot` = `tgcloud/lib/bot.js`, Handlers `message` і `callback_query` = файли з `tgcloud/handlers`. Токен не потрібен.
+
+Поки канал не під'єднано, це проба: дописи бачить лише той, хто натискає. «Під'єднати канал» → вибрати → підтвердити.
+
+Перевірки: `node --test test/bot-u-telegram.test.js test/bot-na-cloudflare.test.js`.

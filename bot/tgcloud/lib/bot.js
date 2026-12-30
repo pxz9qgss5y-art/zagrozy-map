@@ -1,4 +1,4 @@
-// Бот каналу Нововоронцовки: дописи як у «Шо? Куди?». Працює в самому Telegram (BotFather → Serverless).
+// Бот каналу Нововоронцовки: дописи як у «Шо? Куди?». Той самий код працює і на Cloudflare (bot/cloudflare), і в самому Telegram (BotFather → Serverless).
 // Адміни каналу натискають кнопки в розмові з ботом. Нове місце: новий допис зверху, старий стирається. Кінець: зелений підсумок.
 // Поки канал не вибрано, це проба: дописи бачить лише той, хто натискає.
 import { api, kv, cache } from 'sdk';
@@ -13,8 +13,8 @@ const PLACES = [...MAIN, ...MORE], MIN = 60000, TWICE = 20000;
 const typeOf = k => TYPES.find(x => x[0] === k), esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'), why = e => String(e && (e.description || e.message) || e);
 
 // Київський час, навіть якщо платформа не знає часових поясів
-function hm(t) {
-  try { const s = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Kyiv', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(t); if (/^\d\d:\d\d$/.test(s)) return s; } catch { }
+let F, FI; function hm(t) {
+  try { if (FI !== Intl.DateTimeFormat) { FI = null; F = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Kyiv', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }); FI = Intl.DateTimeFormat; } const s = F.format(t); if (/^\d\d:\d\d$/.test(s)) return s; } catch { }
   const y = new Date(t).getUTCFullYear(), last = m => { const d = new Date(Date.UTC(y, m + 1, 0, 1)); return d.setUTCDate(d.getUTCDate() - d.getUTCDay()); };
   return new Date(t + (t >= last(2) && t < last(9) ? 3 : 2) * 60 * MIN).toISOString().slice(11, 16);
 }
