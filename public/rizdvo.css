@@ -69,7 +69,7 @@ html.rz{
 .rz #vLay .vh{background:var(--rz-dzvin) right 10px top 0/104px auto no-repeat}
 .rz #vSet .vh{background:var(--rz-didukh) right 14px bottom 2px/104px auto no-repeat}
 /* різдвяна ніч наприкінці довгих списків */
-.rz #lay::after,.rz #set::after{content:"З Різдвом!";display:block;box-sizing:border-box;height:204px;padding-top:12px;margin-top:14px;border-radius:18px;text-align:center;font:italic 700 25px/1.2 ui-serif,Georgia,"Times New Roman",serif;color:#f8dc93;background:var(--rz-nich) 58% bottom/auto 172px no-repeat,linear-gradient(#0a1530,#0f1d3f);pointer-events:none}
+.rz #lay::after,.rz #set::after{content:"З Новим роком!";display:block;box-sizing:border-box;height:204px;padding-top:12px;margin-top:14px;border-radius:18px;text-align:center;font:italic 700 25px/1.2 ui-serif,Georgia,"Times New Roman",serif;color:#f8dc93;background:var(--rz-nich) 58% bottom/auto 172px no-repeat,linear-gradient(#0a1530,#0f1d3f);pointer-events:none}
 .rz #lvl:not(.l1)~#sheet :is(#lay,#set)::after{color:transparent}
 /* ---- нижнє меню: ялинкова гірлянда й зірка за головною кнопкою ---- */
 .rz #tabbar::before,.rz #tabbar::after{content:"";position:absolute;left:0;right:0;top:-13px;height:26px;background:var(--rz-hirl) center top/196px 26px repeat-x;z-index:-1;pointer-events:none}
@@ -82,7 +82,7 @@ html.rz{
 /* ---- заставка ---- */
 .rz #splash{background:var(--rz-visyat) center top/max(100%,560px) auto no-repeat,var(--rz-vyfl) center calc(50% - 31vh)/clamp(96px,17vh,150px) auto no-repeat,var(--rz-nich) center bottom/max(100%,640px) auto no-repeat,radial-gradient(120% 80% at 50% 40%,#0e1a38 0,#060a16 70%)}
 /* ---- сніг: один шар, який рухає відеокарта ---- */
-@media(min-height:700px) and (orientation:portrait){.rz #splash::after{content:"З Різдвом!";position:absolute;left:0;right:0;bottom:max(262px,41vw);text-align:center;font:italic 700 31px/1.2 ui-serif,Georgia,"Times New Roman",serif;color:#f8dc93;text-shadow:0 0 22px rgba(255,220,147,.45);pointer-events:none}}
+@media(min-height:700px) and (orientation:portrait){.rz #splash::after{content:"З Новим роком!";position:absolute;left:0;right:0;bottom:max(262px,41vw);text-align:center;font:italic 700 31px/1.2 ui-serif,Georgia,"Times New Roman",serif;color:#f8dc93;text-shadow:0 0 22px rgba(255,220,147,.45);pointer-events:none}}
 .rz #splash::before,.rz .view:is(#vList,#vLay,#vSet)::before{content:"";position:absolute;inset:-180px 0 0;background:var(--rz-snih);pointer-events:none;animation:rzSnih 15s linear infinite}
 .rz .view:is(#vList,#vLay,#vSet)::before{z-index:-1;opacity:.3;display:none}.rz .view#vList::before{opacity:.22}
 .rz #lvl.l1~#sheet .view:is(#vList,#vLay,#vSet):not(.r):not(.l)::before{display:block}

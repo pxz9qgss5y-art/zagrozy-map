@@ -23,6 +23,11 @@ test('кожне правило діє лише з класом rz і нічог
   for (const [sel, body] of RULES) { for (const s of sel.split(/,(?![^(]*\))/)) assert.match(s.trim(), /^(html)?\.rz\b/, s);
     if (!/::(before|after)/.test(sel)) for (const d of body.split(';').map(x => x.split(':')[0].trim()).filter(Boolean)) if (!d.startsWith('--rz-')) assert.ok(/^background(-|$)/.test(d) || (d === 'position' && sel === '.rz #hud .cap'), sel + ' → ' + d); }
 });
+test('привітання новорічне скрізь: на заставці й наприкінці «Шарів» і «Налаштувань»', () => {
+  const said = RULES.filter(([, b]) => /content:"З /.test(b));
+  for (const id of ['#splash::after', '#lay::after', '#set::after']) assert.ok(said.some(([s, b]) => s.includes(id) && b.includes('content:"З Новим роком!"')), id);
+  assert.ok(!/З Різдвом/.test(CSS + H));
+});
 test('прикраси не ловлять дотиків', () => {
   for (const [sel, body] of RULES) if (/content:/.test(body)) assert.match(body, /pointer-events:none/, sel);
 });
