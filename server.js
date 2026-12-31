@@ -5,7 +5,7 @@
 // (раніше номер вписувався вручну й цілий день стояв .39, тож зміни не доходили до людей без ручного перезавантаження).
 // Той самий вміст — та сама версія: звичайний перезапуск сервера нічого не перезавантажує.
 const VERSION = (() => { const base = '2026-12-22'; try { const h = require('crypto').createHash('sha1'), fs0 = require('fs'), p0 = require('path');
-  const files = ['server.js', 'potik.js', 'perevirka.js', 'perevirka.json', 'course.js', 'time.js', 'alarms.js', 'ukryttia.js', 'ukryttia.csv', 'mistsia.js', 'mistsia.csv', 'prohannia.js', 'prohannia.json', 'peremyrya.js', 'peremyrya.json', 'porady.js', 'nytky.js', 'local.json', 'channels.json', 'far-cities.json', 'alarm-regions.json', 'kalendar.json', 'public/index.html', 'public/merezhi.js', 'public/vidguk.js', 'public/peremyrya.js', 'public/rizdvo.css', 'public/gl.html', 'public/alarm-geo.json']
+  const files = ['server.js', 'potik.js', 'perevirka.js', 'perevirka.json', 'course.js', 'time.js', 'alarms.js', 'ukryttia.js', 'ukryttia.csv', 'mistsia.js', 'mistsia.csv', 'prohannia.js', 'prohannia.json', 'public/vitannia.json', 'public/vitannia.js', 'peremyrya.js', 'peremyrya.json', 'porady.js', 'nytky.js', 'local.json', 'channels.json', 'far-cities.json', 'alarm-regions.json', 'kalendar.json', 'public/index.html', 'public/merezhi.js', 'public/vidguk.js', 'public/peremyrya.js', 'public/rizdvo.css', 'public/gl.html', 'public/alarm-geo.json']
     .concat((() => { try { return fs0.readdirSync(p0.join(__dirname, 'nets')).filter(f => /\.(js|json)$/.test(f)).sort().map(f => 'nets/' + f); } catch { return []; } })());
   files.push('zakryti.js', 'pechatka.json', 'onlain.js', 'adminka.js', 'adminka/redaktor.js', 'adminka/teplo.html', 'teplo.js', 'istoriia-teplo.json.gz', 'pravky.js', 'pravky-api.js', 'public/pravky.js');
   for (const f of files) { try { h.update(f + '\n'); h.update(fs0.readFileSync(p0.join(__dirname, f))); } catch { } }
@@ -13,7 +13,7 @@ const VERSION = (() => { const base = '2026-12-22'; try { const h = require('cry
 // Версія самої сторінки (лише її файли): відкриті карти порівнюють саме її й перезавантажуються лише тоді, коли змінилось те,
 // що бачать люди. Зміна лише сервера (мережі, розпізнавання) сторінку не перезавантажує — і не просить знову торкнутися екрана для звуку.
 const PAGE_VERSION = (() => { try { const h = require('crypto').createHash('sha1'), fs0 = require('fs'), p0 = require('path');
-  for (const f of ['public/index.html', 'public/merezhi.js', 'public/vidguk.js', 'public/peremyrya.js', 'public/pravky.js', 'public/rizdvo.css', 'public/gl.html', 'public/alarm-geo.json']) { try { h.update(f + '\n'); h.update(fs0.readFileSync(p0.join(__dirname, f))); } catch { } }
+  for (const f of ['public/index.html', 'public/merezhi.js', 'public/vidguk.js', 'public/vitannia.js', 'public/peremyrya.js', 'public/pravky.js', 'public/rizdvo.css', 'public/gl.html', 'public/alarm-geo.json']) { try { h.update(f + '\n'); h.update(fs0.readFileSync(p0.join(__dirname, f))); } catch { } }
   return 'стор.' + h.digest('hex').slice(0, 7); } catch { return VERSION; } })();
 const http = require('http'), fs = require('fs'), path = require('path');
 const DIR = __dirname, rd = f => JSON.parse(fs.readFileSync(path.join(DIR, f), 'utf8'));
@@ -2908,12 +2908,12 @@ function encryptPush(sub, payload) {          // RFC 8291 (aes128gcm)
   return Buffer.concat([head, asPub, ct]);
 }
 const pushStat = { sent: 0, fail: 0, err: '' };
-async function sendPush(id, msg) {   // msg.quiet — не загроза (прохання оцінити карту): звичайна терміновість
+async function sendPush(id, msg, ttl = 600) {   // msg.quiet — не загроза (прохання оцінити карту, привітання): звичайна терміновість; ttl — скільки секунд служба чекає на вимкнений телефон
   const s = SUBS[id]; if (!s || !VAPID) return false;
   if (s.k && s.k !== b64u(vapidPub()).slice(0, 16)) { delete SUBS[id]; subSave(); return false; }   // зроблена на старий ключ — сповіщення не дійдуть, прибираємо
   try {
     const r = await fetch(s.sub.endpoint, { method: 'POST', body: encryptPush(s.sub, JSON.stringify(msg)), signal: AbortSignal.timeout(15000),
-      headers: { 'content-encoding': 'aes128gcm', 'content-type': 'application/octet-stream', ttl: '600', urgency: msg.quiet ? 'normal' : 'high', authorization: vapidAuth(s.sub.endpoint) } });
+      headers: { 'content-encoding': 'aes128gcm', 'content-type': 'application/octet-stream', ttl: String(ttl), urgency: msg.quiet ? 'normal' : 'high', authorization: vapidAuth(s.sub.endpoint) } });
     if (r.status === 404 || r.status === 410) { delete SUBS[id]; subSave(); return false; }   // 403 не видаляємо: Apple/Windows так відповідають і на помилку підпису
     if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + (await r.text()).slice(0, 80));
     s.ok = Date.now();   // доставлено — справжня підписка, не витісняти
@@ -2982,7 +2982,7 @@ async function handlePush(req, res, p) {
   const out = o => { res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(o)); };
   try {
     if (p === '/api/push/key') return out({ key: VAPID ? b64u(vapidPub()) : null });
-    if (p === '/api/push/check') { const b0 = JSON.parse(await readRaw(req, 2e4) || '{}'); const ep = b0.sub && b0.sub.endpoint; const id0 = ep ? crypto.createHash('sha1').update(ep).digest('hex').slice(0, 16) : ''; return out({ known: !SUBS_READY || CACHE_STATE[SFILE] === 'unknown' ? null : !!SUBS[id0] }); }   // ще вантажаться — «невідомо», а не «застаріла»
+    if (p === '/api/push/check') { const b0 = JSON.parse(await readRaw(req, 2e4) || '{}'); const ep = b0.sub && b0.sub.endpoint; const id0 = ep ? crypto.createHash('sha1').update(ep).digest('hex').slice(0, 16) : ''; if (b0.vit === 'seen') VIT.seen(id0); return out({ known: !SUBS_READY || CACHE_STATE[SFILE] === 'unknown' ? null : !!SUBS[id0], ...(b0.vit ? { vit: VIT.got(id0) } : {}) }); }   // ще вантажаться — «невідомо», а не «застаріла»
     const b = JSON.parse(await readRaw(req, 1e5) || '{}');
     const id = b.sub && b.sub.endpoint ? crypto.createHash('sha1').update(b.sub.endpoint).digest('hex').slice(0, 16) : b.id;
     if (p === '/api/push/sub') {
@@ -3015,11 +3015,17 @@ async function handlePush(req, res, p) {
 const AFILE = path.join(DIR, 'prohannia-stan.json');
 const AIR_IDS = (() => { try { const p = require('./alarm-regions.json').p; return new Set(['9', '47', ...Object.keys(p).filter(k => p[k] === '47')]); } catch { return new Set(); } })();   // область, Нікопольський район і його громади
 let ASK = { view: () => null, tick: async () => 0, stat: () => ({ on: false, sent: 0 }) };
-const askConf = (() => { try { return require('./prohannia.json'); } catch { return {}; } })(), askMake = conf => { const PROH = require('./prohannia'); ASK = PROH.create({ conf, log, send: sendPush, subs: () => VAPID && SUBS_READY && CACHE_STATE[SFILE] !== 'unknown' ? SUBS : {},
+const askConf = (() => { try { return require('./prohannia.json'); } catch { return {}; } })(), askMake = conf => { ASK = prohMake(conf, AFILE); };
+function prohMake(conf, file) { const PROH = require('./prohannia'); return PROH.create({ conf, log, send: sendPush, subs: () => VAPID && SUBS_READY && CACHE_STATE[SFILE] !== 'unknown' ? SUBS : {},
   events: () => JSON.parse(evCache), healthy: () => evVer > 0 && health().ok, airAlert: () => PROH.airNow(ALM.view().list, AIR_IDS, Date.now()),
-  hour: t => +new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', hourCycle: 'h23' }).format(t), load: () => readCache(AFILE), save: o => writeCache(AFILE, o) }); };
+  hour: t => +new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', hourCycle: 'h23' }).format(t), load: () => readCache(file), save: o => writeCache(file, o) }); }
 try { askMake(askConf); } catch (e) { log('прохання оцінити карту: не запустилось —', e.message); }   // решта карти працює й без нього
 setInterval(() => ASK.tick().catch(e => log('прохання', e.message)), 60000);
+// Привітання всім (public/vitannia.json): сповіщення підписаним і вікно на карті (public/vitannia.js); кому вже пішло, пам'ятаємо окремо від прохання
+let VIT = { view: () => null, tick: async () => 0, stat: () => ({ on: false, sent: 0 }), got: () => null, seen() { } };
+try { VIT = prohMake({ name: 'привітання', ...rd('public/vitannia.json') }, path.join(DIR, 'vitannia-stan.json')); } catch (e) { log('привітання: не запустилось —', e.message); }
+const vitView = () => { const a = VIT.view(); return a && { id: a.id, until: a.until }; };   // самі слова сторінка бере з vitannia.json, коли відкриває вікно
+setInterval(() => VIT.tick().catch(e => log('привітання', e.message)), 60000);
 
 // ---------- Перемир'я: відлік і число порушень РФ (peremyrya.js; вмикається в peremyrya.json) ----------
 // Рахує з журналу дописів (HIST), який переживає перезапуск. На цілі, тривоги й сповіщення не впливає.
@@ -3634,7 +3640,7 @@ ${konHtml()}
 <p>Укриття громади (ukryttia.csv): ${UKRT.err || UKRT.bad.length ? '<span class="bad">' + esc(UKRT.stat()) + '</span>' : esc(UKRT.stat())}</p>
 <p>Відеоперехоплення: ${VKEY_VIDEO ? 'ключ є' : 'ключ VIDEO_KEY не додано'} · отримано точок ${vidStat.n}${vidStat.last ? ', остання о ' + new Date(vidStat.last).toLocaleTimeString('uk-UA', { timeZone: TZ }) : ''}${vidStat.err ? ' · <span class="bad">' + esc(vidStat.err) + '</span>' : ''}</p>
 <p>Пошук назв: ${VKEY ? 'Visicom — сьогодні запитів ' + vStat.n + ', знайдено всього ' + vStat.ok + (vStat.err ? ' · <span class="bad">помилка: ' + esc(vStat.err) + '</span>' : '') : 'Nominatim (ключ Visicom не додано)'}</p>${gzInfo.streets < 100 || !gzInfo.hroms ? '<p class="bad">База OSM неповна — <a href="osm">завантажити через телефон</a></p>' : ''}${CHANNELS.length ? st : '<p class="bad">У channels.json не вказано канал.</p>'}
-<p>Відгуки бета-тесту: отримано ${FEED.n}${FEED.queue.length ? ', <span class="bad">ще не доставлено в Telegram: ' + FEED.queue.length + '</span>' : ''} (приходять у «Збережені» з позначкою #відгук_карта) · прохання оцінити карту: ${ASK.stat().on ? 'увімкнено, сповіщень надіслано ' + ASK.stat().sent + (ASK.stat().wait ? ' (чекають: ціль поруч ' + ASK.stat().wait.near + ', тихі години ' + ASK.stat().wait.quiet + ', підписались пізніше ' + ASK.stat().wait.later + ')' : '') : 'вимкнено'}</p>
+<p>Відгуки бета-тесту: отримано ${FEED.n}${FEED.queue.length ? ', <span class="bad">ще не доставлено в Telegram: ' + FEED.queue.length + '</span>' : ''} (приходять у «Збережені» з позначкою #відгук_карта) · прохання оцінити карту: ${ASK.stat().on ? 'увімкнено, сповіщень надіслано ' + ASK.stat().sent + (ASK.stat().wait ? ' (чекають: ціль поруч ' + ASK.stat().wait.near + ', тихі години ' + ASK.stat().wait.quiet + ', підписались пізніше ' + ASK.stat().wait.later + ')' : '') : 'вимкнено'}${VIT.stat().live ? ' · привітання: надіслано ' + VIT.stat().sent + ', служби сповіщень прийняли ' + VIT.stat().ok + (VIT.stat().wait ? ' (чекають: ціль поруч ' + VIT.stat().wait.near + ', тихі години ' + VIT.stat().wait.quiet + ', підписались пізніше ' + VIT.stat().wait.later + ')' : '') : ''}</p>
 <p><a href="points">📋 Невідомі місця → Excel → мої координати</a> · <a href="api/unresolved">список (JSON)</a></p>
 ${list.map(([k, p]) => `<div class="p"><a${p.ch === ZCH ? '' : ` href="https://t.me/${esc(k)}"`} target="_blank">${p.ch === ZCH ? ZSRC : esc(k)} · ${new Date(p.t).toLocaleString('uk-UA', { timeZone: TZ })}</a> <small style="color:#8e8fa3">· правок побачено: ${p.edits || 0}, остання зміна о ${new Date(p.changed || p.t).toLocaleTimeString('uk-UA', { timeZone: TZ })}</small>
 ${p.dbg.map(([a, b]) => `<div class="l"><span>${esc(a)}</span><span class="${/НЕ ЗНАЙДЕНО/.test(b) ? 'bad' : ''}">${esc(b)}</span></div>`).join('')}</div>`).join('') || '<p>Поки що немає повідомлень.</p>'}`;
@@ -3741,7 +3747,7 @@ const HANDLE = (req, res) => {
   }
   if (p === '/api/status') {
     onlineSeen(u.searchParams, ipOf(req), String(req.headers['user-agent'] || '').slice(0, 300));
-    const stOf = online => ({ version: PAGE_VERSION, channels: CHANNELS, health: health(), online, ask: ASK.view(), peremyrya: peremAdj(PEREM ? PEREM.view() : null), pravky: PRV.ver }), onl = PRV.online ? onlineN() : null;
+    const stOf = online => ({ version: PAGE_VERSION, channels: CHANNELS, health: health(), online, ask: ASK.view(), vit: vitView(), peremyrya: peremAdj(PEREM ? PEREM.view() : null), pravky: PRV.ver }), onl = PRV.online ? onlineN() : null;
     if (!u.searchParams.has('k')) return big({ ...stOf(onl), server: VERSION, api: { ok: apiOK(), err: TG.err }, now: Date.now(), dod: ZAKR ? ZAKR.mini() : null, chStat, gz: gzInfo, geoQueue: gq.size });
     // відкрита сторінка питає раз на 15 с: e — відбиток того, що вона вже має; нічого нового — порожня відповідь
     const x = ONE('status', onl + '|' + PRV.ver + '|' + own, 1000, () => JSON.stringify(stOf(onl))), e = x.e || (x.e = crypto.createHash('sha1').update(x.body).digest('base64url').slice(0, 10));

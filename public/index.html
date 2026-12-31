@@ -656,6 +656,9 @@ a.lnk{color:#aab6ff;text-decoration:none}
 #lvl.l2~#chips .pidCh{background:rgba(28,33,66,.92);border-color:#5a67e6}#lvl.l3~#chips .pidCh{display:none}
 .pid{padding:12px 14px 14px}.pid p,.pidM p{margin:0 0 12px;font-size:14px;line-height:1.45;color:#cfd2e0}
 .pidGo{display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:8px 14px;border-radius:14px;background:#5a67e6;color:#fff;font-weight:750;font-size:15px;text-decoration:none}
+.vitM p{margin:0 0 12px;font-size:16px;line-height:1.5;color:#e6e9f5;white-space:pre-line}.vitM h3{font-size:21px;margin-bottom:10px}.vitM p+p{font-size:14.5px;color:#cfd2e0}
+.vitF{display:flex;flex-direction:column;gap:8px;margin-top:14px}.vitF .pidGo{border:0;font:inherit;font-weight:750;font-size:15px}.vitF .vitX{min-height:44px;border:0;border-radius:14px;background:rgba(255,255,255,.1);color:#e6e9f5;font:inherit;font-size:15px}
+#help.vitO{z-index:4600}#help.vitO .vitM p{font-size:20px}
 body.pvNoPid :is(.pidW,.pidCh){display:none!important}
 .pcard{position:relative;margin:2px 12px 8px;padding:11px 44px 11px 13px;border-radius:16px;background:rgba(125,92,255,.12);border:1px solid rgba(125,92,255,.35);font-size:13px;color:#cfd2e0;line-height:1.4}
 .pcard b{color:#fff}.pcard>b:first-child{display:block;font-size:14px;margin-bottom:2px}
@@ -1705,7 +1708,7 @@ function drawLevel(){
  $('#lvlI').innerHTML=lv===1?I.shield:lv===2?I.warn:I.alarm;$('#lvlT').textContent=title;$('#lvlD').textContent=txt;
  const b=$('#lvlB');b.style.display=goT?'':'none';b.textContent=goT==='__all'?'Увімкнути':'Показати';
  b.onclick=()=>{if(goT==='__all'){for(const e of hiddenAct()){P.on[e.type]=true;delete P.hidden[e.id]}save();if(hiddenAct().length){msgT('Решту загроз приховують фільтри (канали, громади, радіус…) — їх можна вимкнути тут');try{go('lay');drawLayers()}catch{}}document.querySelectorAll('.chip').forEach(c=>c.classList.toggle('off',P.on[c.dataset.k]===false));drawAll(true);pushSync()}else openDetail(goT)};
- if(lv===3&&!was.includes('l3')){if($('#helpB .pidM'))$('#help').classList.remove('show');const f=$('#flash');f.classList.add('on');setTimeout(()=>f.classList.remove('on'),900)}
+ if(lv===3&&!was.includes('l3')){if($('#helpB .pidM'))$('#help').classList.remove('show');try{vitHide()}catch{}const f=$('#flash');f.classList.add('on');setTimeout(()=>f.classList.remove('on'),900)}
 }
 
 // ===================== Шторка =====================
@@ -2190,7 +2193,7 @@ function alerts(src,live){src=src||data;
   const close=!!last&&((me&&(km(me,last)<=3||km(me,nearOf(last))<=3))||P.places.some(pl=>km(pl,last)<=(pl.r||3)||km(pl,nearOf(last))<=(pl.r||3)));
   if(!close&&!inPushH(e)&&!dangerOf(e))continue;   // не вибрана громада; те, що поруч або летить до людини, показуємо завжди
   if((isNew||(moved&&close))&&(!al||close&&!al.close))al={e,isNew,close}}
- if(al){const{e,isNew,close}=al;try{askHide()}catch{}if(close)closeFb();toast(e,(isNew?'Нова загроза':'Рух')+(live?' · наживо':''));if(P.sound)beep(close?3:1);if(P.vib)try{navigator.vibrate&&navigator.vibrate(close?[300,120,300,120,300]:[220,110,220])}catch{}}
+ if(al){const{e,isNew,close}=al;try{if(close)vitHide()}catch{}try{askHide()}catch{}if(close)closeFb();toast(e,(isNew?'Нова загроза':'Рух')+(live?' · наживо':''));if(P.sound)beep(close?3:1);if(P.vib)try{navigator.vibrate&&navigator.vibrate(close?[300,120,300,120,300]:[220,110,220])}catch{}}
  MUTH.clear();if(pushHKeys().length)for(const e of src)if(e.status!=='ended'&&!inPushH(e)&&!dangerOf(e))MUTH.add(e.id);
  seen=cur;
 }
@@ -2979,5 +2982,5 @@ loadAreas();loadPlaces();setInterval(loadPlaces,30*60000);
 chips();setSheet(lowS,false);startView();drawPlaces();setTimeout(pushSync,4000);
 connect();status();setInterval(()=>{if(!document.hidden||Date.now()-(status.at||0)>290000)status()},15000);setTimeout(pushCard,1500);document.addEventListener('visibilitychange',()=>{if(!document.hidden)pushCard()});setTimeout(()=>{if(!lastOk){hideSplash();banner('Сервер прокидається (до хвилини)…',true)}},6000);setInterval(()=>{drawAll();if(view==='det'&&sel)openDetail(sel,true)},30000);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
-</script><script src="merezhi.js" defer></script><script src="vidguk.js" defer></script><script src="peremyrya.js" defer></script><script src="pravky.js" defer></script><script>['#views','#sheet'].forEach(q=>{const el=document.querySelector(q);if(el)el.addEventListener('scroll',()=>{if(el.scrollLeft)el.scrollLeft=0},{passive:true})})</script>
+</script><script src="merezhi.js" defer></script><script src="vidguk.js" defer></script><script src="vitannia.js" defer></script><script src="peremyrya.js" defer></script><script src="pravky.js" defer></script><script>['#views','#sheet'].forEach(q=>{const el=document.querySelector(q);if(el)el.addEventListener('scroll',()=>{if(el.scrollLeft)el.scrollLeft=0},{passive:true})})</script>
 </body></html>
