@@ -3,7 +3,7 @@
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), path = require('path'), vm = require('vm');
 const { load } = require('./harness'), PR = require('../prohannia');
 const root = path.join(__dirname, '..'), MIN = 60000, V = JSON.parse(fs.readFileSync(path.join(root, 'public', 'vitannia.json'), 'utf8'));
-const T0 = Date.UTC(2026, 11, 31, 17, 10), CONF = { ...V, on: true, from: new Date(T0).toISOString() };   // 19:10 у Києві
+const T0 = Date.UTC(2026, 11, 31, 17, 10), CONF = { ...V, on: true, tryvoha: false, from: new Date(T0).toISOString() };   // 19:10 у Києві
 const HOME = { n: 'Дім', lat: 47.57, lon: 34.39, r: 3 }, NEAR = { lat: 47.60, lon: 34.41 }, FAR = { lat: 47.65, lon: 34.95 };
 const ev = (p, o = {}) => ({ id: 'e', type: 'fpv', status: 'active', t: T0, pts: p ? [{ ...p, label: 'т' }] : [], ...o });
 const kyiv = t => +new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Kyiv', hour: '2-digit', hourCycle: 'h23' }).format(t);
