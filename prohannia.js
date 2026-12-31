@@ -33,34 +33,49 @@ function create({ conf, events, subs, send, healthy, airAlert, hour, load, save,
   const live = now => c.on === true && !!c.id && now >= from && now < until;   // без дати from порівняння завжди хибне — прохання не почнеться
   // повторне надсилання: again — його час; усі, хто підписаний на ту мить, отримають сповіщення ще раз, а картка на сторінці лишається та сама
   const again = Date.parse(c.again), start = again > from ? again : from, round = String(c.id) + (again > from ? '@' + c.again : '');
+  // кілька надсилань того самого в призначений час (rounds у vitannia.json): кожне — одне на людину, свій початок і свій кінець; хто одне пропустив, отримає лише наступне.
+  // got — кому хоч раз дійшло, prev — чим закінчились попередні. Те, що пішло ще до появи надсилань, рахується за перше.
+  const rounds = (Array.isArray(c.rounds) ? c.rounds : []).map(r => ({ from: Date.parse(r.from), to: Date.parse(r.to), id: c.id + '@' + r.from }));
+  const turn = now => rounds.length ? rounds.find(r => now >= r.from && now < r.to) || null : { from: start, id: round };
+  const okIds = o => Object.fromEntries(Object.entries(o.done).filter(([, v]) => v === 1).map(([k]) => [k, 1]));
+  const adapt = (o, r) => {
+    if (o && rounds.length && o.id === String(c.id)) o = { ...o, id: rounds[0].id };
+    if (!o || !o.done || !(o.id === r.id || rounds.length && String(o.id).startsWith(c.id + '@'))) return { id: r.id, done: {} };
+    if (o.id === r.id) return o;
+    const ok = okIds(o), n = Object.values(o.done).filter(x => x !== 3).length;
+    return { id: r.id, done: {}, got: { ...o.got, ...ok }, prev: [...(o.prev || []), { at: o.id.slice(String(c.id).length + 1), n, ok: Object.keys(ok).length }] };
+  };
   let st = null, busy = false, wait = null;
   const hold = () => !healthy() || (c.tryvoha !== true && airAlert());
   const text = { title: c.title || TEXT.title, body: c.body || TEXT.body };   // свої слова власника — з prohannia.json або адмін-панелі
   const nOf = f => st ? Object.values(st.done).filter(f).length : 0;   // done: 1 — служба сповіщень прийняла, 2 — не прийняла, 3 — людина вже прочитала на самій карті
   return {
-    live, stat: (now = Date.now()) => ({ on: c.on === true, live: live(now), sent: nOf(x => x !== 3), ok: nOf(x => x === 1), wait }),   // wait — скільки людей ще чекає й чому, лише числа
-    got: id => st ? st.done[id] === 1 : null,
+    live, stat: (now = Date.now()) => ({ on: c.on === true, live: live(now), sent: nOf(x => x !== 3), ok: nOf(x => x === 1), wait, at: st && rounds.length ? Date.parse(st.id.slice(String(c.id).length + 1)) : 0, prev: st && st.prev || [], next: rounds.filter(r => r.from > now).map(r => r.from) }),   // wait — скільки людей ще чекає й чому, лише числа
+    got: id => st ? st.done[id] === 1 || !!(st.got && st.got[id]) : null,
     seen(id, now = Date.now()) { if (st && live(now) && subs()[id] && !st.done[id]) { st.done[id] = 3; return save(st); } },   // прочитала на карті — сповіщення вже зайве
     // те, що бачить сторінка: null — просити не час
-    view: (now = Date.now()) => live(now) && !hold() ? { id: String(c.id), until, push: c.push === true, ...text } : null,
+    view: (now = Date.now()) => live(now) && !hold() && !(c.viknoTryvoha === false && airAlert()) ? { id: String(c.id), until, push: c.push === true, ...text } : null,
     async tick(now = Date.now()) {
-      if (busy || !live(now) || now < start || c.push !== true || hold()) return 0;
-      const h = hour(now); if (h < 10 || (h >= 20 && now >= late)) return 0;
+      if (busy || !live(now) || c.push !== true) return 0;
+      const r = turn(now), past = r || rounds.filter(x => x.from <= now).pop(); if (!past || now < past.from) return 0;
+      if (!st) {   // пам'ять читаємо й між надсиланнями: сторінка питає, кому вже дійшло
+        busy = true; try { const o = await load(); if (o === undefined) return 0; st = adapt(o, past); } finally { busy = false; } }   // ще не знаємо, кому вже надсилали, — краще зачекати, ніж надіслати двічі
+      if (!r || hold()) return 0;
+      const h = hour(now); if (!rounds.length && (h < 10 || (h >= 20 && now >= late))) return 0;   // надсилання з призначеним часом мають свої межі
       busy = true; let n = 0;
       try {
-        if (!st) { const o = await load(); if (o === undefined) return 0;   // ще не знаємо, кому вже надсилали, — краще зачекати, ніж надіслати двічі
-          st = o && o.id === round && o.done ? o : { id: round, done: {} }; }
+        st = adapt(st, r);
         const w = { near: 0, quiet: 0, later: 0 }, todo = [];
         for (const [id, s] of Object.entries(subs())) {
           const p = s.prefs || {};
           if (st.done[id]) continue;
-          if ((s.at0 || 0) > start) { w.later++; continue; }
+          if ((s.at0 || 0) > r.from) { w.later++; continue; }
           if (inQuiet(p.quiet, h)) { w.quiet++; continue; }
           if (!free(events(), p.places, now)) { w.near++; continue; }
           todo.push([id, p]);
         }
         // спершу записуємо, кому зараз піде: якщо сервер перезапуститься посеред надсилання, ніхто не отримає вдруге
-        if (todo.length) await save({ id: round, done: { ...st.done, ...Object.fromEntries(todo.map(([id]) => [id, 1])) } });
+        if (todo.length) await save({ ...st, done: { ...st.done, ...Object.fromEntries(todo.map(([id]) => [id, 1])) } });
         for (const [id, p] of todo) {
           if (st.done[id]) continue;
           if (hold() || !free(events(), p.places, now)) { w.near++; continue; }   // перевіряємо перед кожним: поки надсилаємо, загроза могла з'явитися

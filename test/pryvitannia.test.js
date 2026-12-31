@@ -3,7 +3,7 @@
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), path = require('path'), vm = require('vm');
 const { load } = require('./harness'), PR = require('../prohannia');
 const root = path.join(__dirname, '..'), MIN = 60000, V = JSON.parse(fs.readFileSync(path.join(root, 'public', 'vitannia.json'), 'utf8'));
-const T0 = Date.UTC(2026, 11, 31, 17, 10), CONF = { ...V, on: true, tryvoha: false, from: new Date(T0).toISOString() };   // 19:10 у Києві
+const T0 = Date.UTC(2026, 11, 31, 17, 10), CONF = { ...V, on: true, tryvoha: false, rounds: undefined, lateTo: '2026-12-31T20:00:00Z', from: new Date(T0).toISOString() };   // 19:10 у Києві
 const HOME = { n: 'Дім', lat: 47.57, lon: 34.39, r: 3 }, NEAR = { lat: 47.60, lon: 34.41 }, FAR = { lat: 47.65, lon: 34.95 };
 const ev = (p, o = {}) => ({ id: 'e', type: 'fpv', status: 'active', t: T0, pts: p ? [{ ...p, label: 'т' }] : [], ...o });
 const kyiv = t => +new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Kyiv', hour: '2-digit', hourCycle: 'h23' }).format(t);
@@ -40,6 +40,29 @@ test('тривога з\'явилась посеред надсилання — 
   const subs = Object.fromEntries('abc'.split('').map(k => [k, { at0: 1, prefs: { places: [HOME] } }])), x = make({ subs }); x.d.onSend = () => { x.d.air = true; }; await x.A.tick(T0 + MIN); assert.strictEqual(x.sent.length, 1);
   assert.deepStrictEqual(x.saved.at(-1).done, { a: 1 }); x.d.onSend = null; x.d.air = false; await x.A.tick(T0 + 5 * MIN); assert.deepStrictEqual(x.sent.map(q => q[0]), ['a', 'b', 'c']);
 });
+// ---------- три надсилання: 19:20, 00:00 і 10:00 (слово власника 31.12, 19:14) ----------
+const R = { ...V, on: true }, K = (d, h, m = 0) => Date.UTC(2026, 11, 31 + d, h - 2, m), subsOf = (s, o = {}) => Object.fromEntries(s.split('').map(k => [k, { at0: 1, prefs: { places: [HOME], ...o[k] } }]));
+test('надсилання рівно о 19:20, 00:00 і 10:00 за Києвом, кожному раз за кожне, і під час тривоги; між ними тихо', async () => {
+  assert.deepStrictEqual(V.rounds.map(r => Date.parse(r.from)), [K(0, 19, 20), K(1, 0), K(1, 10)]); assert.strictEqual(V.tryvoha, true);
+  const x = make({ conf: R, subs: subsOf('ab'), air: true }), at = []; for (let t = K(0, 18); t < K(2, 12); t += 5 * MIN) { const n = x.sent.length; await x.A.tick(t); if (x.sent.length > n) at.push([new Date(t).toISOString(), x.sent.length - n]); }
+  assert.deepStrictEqual(at, [['2026-12-31T17:20:00.000Z', 2], ['2026-12-31T22:00:00.000Z', 2], ['2027-01-01T08:00:00.000Z', 2]]); assert.deepStrictEqual(x.A.stat(K(1, 11)).prev.map(p => [p.n, p.ok]), [[2, 2], [2, 2]]);
+  assert.strictEqual(new Set(x.sent.map(q => q[1].tag)).size, 1, 'нове стає на місце попереднього, а не поруч');
+});
+test('перезапуск: посеред надсилання, між надсиланнями й зі старим записом — ніхто не отримує вдруге', async () => {
+  const subs = subsOf('abc'), x = make({ conf: R, subs }); let mid; x.d.onSend = id => { if (id === 'a') mid = x.saved.at(-1); }; await x.A.tick(K(0, 19, 21));
+  for (const st of [mid, x.saved.at(-1), { id: V.id, done: { a: 1, b: 1, c: 1 } }]) {
+    const y = make({ conf: R, subs, st }); await y.A.tick(K(0, 19, 40)); await y.A.tick(K(0, 23)); assert.strictEqual(y.sent.length, 0); assert.strictEqual(y.A.got('a'), true); await y.A.tick(K(1, 0)); await y.A.tick(K(1, 0, 2)); assert.strictEqual(y.sent.length, 3);
+    const z = make({ conf: R, subs, st: y.saved.at(-1) }); await z.A.tick(K(1, 0, 10)); await z.A.tick(K(1, 9)); assert.strictEqual(z.sent.length, 0); assert.strictEqual(z.A.stat(K(1, 9)).prev.length, 1); await z.A.tick(K(1, 10)); assert.strictEqual(z.sent.length, 3); }
+  const m = make({ conf: R, subs, st: { id: V.id, done: { a: 1 } } }); await m.A.tick(K(0, 19, 30)); assert.deepStrictEqual(m.sent.map(q => q[0]), ['b', 'c'], 'решта першого надсилання доходить');
+  const u = make({ conf: R, subs }); u.d.st = undefined; await u.A.tick(K(1, 0)); assert.strictEqual(u.sent.length, 0); u.d.st = x.saved.at(-1); await u.A.tick(K(1, 0, 1)); assert.strictEqual(u.sent.length, 3);
+});
+test('ціль поруч — те саме надсилання пізніше; пропущене не додається до наступного; тихі години й мовчазні канали стримують', async () => {
+  const x = make({ conf: R, subs: subsOf('ab', { b: { places: [FAR] } }), evs: [ev(NEAR, { t: K(0, 19, 20) })] }); await x.A.tick(K(0, 19, 20)); assert.deepStrictEqual(x.sent.map(q => q[0]), ['b']); x.d.evs = []; await x.A.tick(K(0, 19, 50)); assert.deepStrictEqual(x.sent.map(q => q[0]), ['b', 'a']);
+  const y = make({ conf: R, subs: subsOf('a'), evs: [ev(NEAR)] }); for (let t = K(0, 19, 20); t < K(1, 0); t += 10 * MIN) await y.A.tick(t); y.d.evs = []; await y.A.tick(K(0, 22, 30)); assert.strictEqual(y.sent.length, 0); await y.A.tick(K(1, 0)); await y.A.tick(K(1, 0, 5)); assert.strictEqual(y.sent.length, 1);
+  const q = make({ conf: R, subs: subsOf('a', { a: { quiet: { on: true, from: 23, to: 7 } } }) }); await q.A.tick(K(0, 19, 20)); for (let t = K(1, 0); t < K(1, 2); t += 10 * MIN) await q.A.tick(t); assert.strictEqual(q.sent.length, 1); await q.A.tick(K(1, 10)); assert.strictEqual(q.sent.length, 2);
+  const h = make({ conf: R, ok: false }); await h.A.tick(K(0, 19, 20)); assert.strictEqual(h.sent.length, 0); h.d.ok = true; await h.A.tick(K(0, 19, 25)); assert.strictEqual(h.sent.length, 1);
+});
+test('вікно на карті тривогу перечікує, а сповіщення — ні', () => { const x = make({ conf: R, air: true }); assert.strictEqual(x.A.view(K(0, 19, 30)), null); x.d.air = false; assert.ok(x.A.view(K(0, 19, 30))); });
 test('сервер: сповіщення про загрозу живе 10 хв і термінове, як було; привітання — без терміновості; версія знає файли привітання', () => {
   const s = fs.readFileSync(path.join(root, 'server.js'), 'utf8'); assert.match(s, /async function sendPush\(id, msg, ttl = 600\)/); assert.match(s, /ttl: String\(ttl\), urgency: msg\.quiet \? 'normal' : 'high'/);
   const ver = s.slice(s.indexOf('const VERSION'), s.indexOf('const PAGE_VERSION')), page = s.slice(s.indexOf('const PAGE_VERSION'), s.indexOf("const http = require('http')")); assert.ok(ver.includes("'public/vitannia.json'") && ver.includes("'public/vitannia.js'") && page.includes("'public/vitannia.js'"));
