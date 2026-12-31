@@ -41,7 +41,7 @@ test('тривога з\'явилась посеред надсилання — 
   assert.deepStrictEqual(x.saved.at(-1).done, { a: 1 }); x.d.onSend = null; x.d.air = false; await x.A.tick(T0 + 5 * MIN); assert.deepStrictEqual(x.sent.map(q => q[0]), ['a', 'b', 'c']);
 });
 // ---------- три надсилання: 19:20, 00:00 і 10:00 (слово власника 31.12, 19:14) ----------
-const R = { ...V, on: true }, K = (d, h, m = 0) => Date.UTC(2026, 11, 31 + d, h - 2, m), subsOf = (s, o = {}) => Object.fromEntries(s.split('').map(k => [k, { at0: 1, prefs: { places: [HOME], ...o[k] } }]));
+const R = { ...V, on: true, rounds: [{ ...V.rounds[0], to: '2026-12-31T20:00:00Z' }, ...V.rounds.slice(1)] }, K = (d, h, m = 0) => Date.UTC(2026, 11, 31 + d, h - 2, m), subsOf = (s, o = {}) => Object.fromEntries(s.split('').map(k => [k, { at0: 1, prefs: { places: [HOME], ...o[k] } }]));
 test('надсилання рівно о 19:20, 00:00 і 10:00 за Києвом, кожному раз за кожне, і під час тривоги; між ними тихо', async () => {
   assert.deepStrictEqual(V.rounds.map(r => Date.parse(r.from)), [K(0, 19, 20), K(1, 0), K(1, 10)]); assert.strictEqual(V.tryvoha, true);
   const x = make({ conf: R, subs: subsOf('ab'), air: true }), at = []; for (let t = K(0, 18); t < K(2, 12); t += 5 * MIN) { const n = x.sent.length; await x.A.tick(t); if (x.sent.length > n) at.push([new Date(t).toISOString(), x.sent.length - n]); }
