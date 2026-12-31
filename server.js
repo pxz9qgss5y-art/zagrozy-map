@@ -3023,12 +3023,14 @@ setInterval(() => ASK.tick().catch(e => log('прохання', e.message)), 600
 
 // ---------- Перемир'я: відлік і число порушень РФ (peremyrya.js; вмикається в peremyrya.json) ----------
 // Рахує з журналу дописів (HIST), який переживає перезапуск. На цілі, тривоги й сповіщення не впливає.
-const PMFILE = path.join(DIR, 'peremyrya-stan.json');
 const peremT0 = Date.now(), peremHist = () => CACHE_STATE[HFILE] === 'ok', peremGo = () => peremHist() || Date.now() - peremT0 > 3 * 60000;   // Telegram із журналом довго не відповідає — рахуємо, що бачимо, але з «≥»
 let PEREM = null, peremSync = 0, peremArch = null, peremSaved = { n: -1, at: 0 };
-const peremConf = (() => { try { return require('./peremyrya.json'); } catch { return {}; } })(), peremMake = conf => { const PM = require('./peremyrya'); PEREM = PM.create({ conf, rowTime: (hm, t) => itemTime(t, +hm.slice(0, 2), +hm.slice(3, 5)),
+const peremConf = (() => { try { return require('./peremyrya.json'); } catch { return {}; } })(), PMFILE = path.join(DIR, path.basename(String(peremConf.stan || 'peremyrya-stan.json')));   // у кожного перемир'я свій файл підсумку: різдвяний лишається, як був
+// Допис, який канал прибрав ще до того, як увімкнули відлік, позначено в журналі як del: для лічильника це те саме, що gone
+const peremGone = h => h.del && !h.gone ? { t: h.t, text: h.text, gone: h.del } : h;
+const peremMake = conf => { const PM = require('./peremyrya'); PEREM = PM.create({ conf, rowTime: (hm, t) => itemTime(t, +hm.slice(0, 2), +hm.slice(3, 5)),
   fresh: () => peremSync > 0 && peremHist() && !health().bad.includes(PEREM.channel),   // канал уже прочитано після запуску. Не evVer: коли цілей немає, він лишається 0, і спокійна карта показувала б «≥ 0»
-  posts: () => peremGo() && peremSync ? Object.entries(HIST).filter(([k]) => k.startsWith(PEREM.channel + '/') && !prNotViol(k)).map(([k, h]) => [+k.split('/')[1], h]) : null }); };
+  posts: () => peremGo() && peremSync ? Object.entries(HIST).filter(([k]) => k.startsWith(PEREM.channel + '/') && !prNotViol(k)).map(([k, h]) => [+k.split('/')[1], peremGone(h)]) : null }); };
 try { peremMake(peremConf); }   // поки журнал чи канал не прочитано — числа немає, а не «0»
 catch (e) { log('перемир\'я: не запустилось —', e.message); }
 // Які дописи каналу стоять, а які він уже видалив (оновлюючи ціль, канал видаляє попередній допис). ids — усі, що стоять між lo і hi
@@ -3045,9 +3047,9 @@ setInterval(() => { try { const now = Date.now(); if (!PEREM || !PEREM.live(now)
 // ---------- Теплова карта за будь-який період (teplo.js): бачить адмін, а людям — лише перемир'я і лише якщо він це ввімкнув ----------
 const TPFILE = path.join(DIR, 'teplo-dali.json'); let TEPLO = null;
 try { TEPLO = require('./teplo').create({ dir: DIR, log, save: o => writeCache(TPFILE, o), rowTime: (hm, t) => itemTime(t, +hm.slice(0, 2), +hm.slice(3, 5)),
-  posts: () => peremHist() ? Object.entries(HIST).filter(([k]) => k.startsWith(peremConf.channel + '/')).map(([k, h]) => [+k.split('/')[1], h.del && !h.gone ? { t: h.t, text: h.text, gone: h.del } : h]) : null,
+  posts: () => peremHist() ? Object.entries(HIST).filter(([k]) => k.startsWith(peremConf.channel + '/')).map(([k, h]) => [+k.split('/')[1], peremGone(h)]) : null,
   off: () => PR ? Object.entries(PR.s.pmx).filter(([k]) => k.startsWith(peremConf.channel + '/')).map(([k, at]) => [+k.split('/')[1], at]) : [],
-  truce: () => { const v = k => PRAPI && PRAPI.val(k); return { from: v('perem.from') || Date.parse(peremConf.from), to: v('perem.to') || Date.parse(peremConf.to), on: v('teplo.on') === true || v('teplo.vsim') === true }; } });
+  truce: () => { const v = k => PRAPI && PRAPI.val(k); return { from: v('perem.from') || Date.parse(peremConf.from), to: v('perem.to') || Date.parse(peremConf.to), on: v('teplo.on') === true || v('teplo.vsim') === true, n: peremConf.nazva, bulo: peremConf.bulo }; } });
   CACHE_GET[TPFILE] = () => TEPLO.rec(); CACHE_MERGE[TPFILE] = o => TEPLO.load(o || {});
   readCache(TPFILE, 120000).then(o => { if (o !== undefined) TEPLO.load(o || {}); }).catch(e => log('теплова карта:', e.message));
   setInterval(() => { try { TEPLO.tick(); } catch (e) { log('теплова карта:', e.message); } }, 10 * 60000);

@@ -9,8 +9,12 @@ const T = load(undefined, { exports: ['itemTime', 'PEREM', 'peremSeen', 'HIST', 
 const rowTime = (hm, t) => T.itemTime(t, +hm.slice(0, 2), +hm.slice(3, 5));
 const cnt = (P, now) => PM.count(P.map(([id, t, text, gone]) => [id, { t, text, gone }]), { from: A, to: Z, now, rowTime });
 
-test('налаштування: початок і кінець — слова власника, 23:00 за Києвом; кінець сам вимикає відлік', () => {
-  const c = JSON.parse(fs.readFileSync(path.join(root, 'peremyrya.json'), 'utf8')); assert.strictEqual(Date.parse(c.from), A); assert.strictEqual(Date.parse(c.to), Z); assert.strictEqual(Z - A, 48 * HOUR);
+const NOW_CONF = JSON.parse(fs.readFileSync(path.join(root, 'peremyrya.json'), 'utf8')), A2 = Date.parse(NOW_CONF.from), Z2 = Date.parse(NOW_CONF.to);   // теперішнє перемир'я; решта тестів — на різдвяних дописах
+test('налаштування: початок і кінець — слова власника, 30.12 23:01 – 1.01 23:01 за Києвом; кінець сам вимикає відлік; різдвяне лишилось', () => {
+  assert.strictEqual(new Date(A2).toISOString(), '2026-12-30T21:01:00.000Z'); assert.strictEqual(new Date(Z2).toISOString(), '2027-01-01T21:01:00.000Z'); assert.strictEqual(NOW_CONF.on, true); assert.strictEqual(NOW_CONF.channel, 'ShoKudaNik');
+  assert.deepStrictEqual(NOW_CONF.bulo.map(b => [Date.parse(b.from), Date.parse(b.to)]), [[A, Z]]); assert.ok(NOW_CONF.stan && NOW_CONF.stan !== 'peremyrya-stan.json', 'підсумок Різдва не затираємо');
+  const n = PM.create({ conf: NOW_CONF, posts: () => [], fresh: () => true, rowTime }); assert.strictEqual(n.view(A2 - 1), null); assert.strictEqual(n.view(A2).to, Z2); assert.ok(n.view(Z2 + 11 * HOUR)); assert.strictEqual(n.view(Z2 + 12 * HOUR), null);
+  const c = { ...NOW_CONF, from: CONF.from, to: CONF.to }; assert.strictEqual(Z - A, 48 * HOUR);
   const mk = o => PM.create({ conf: { ...c, ...o }, posts: () => [], fresh: () => true, rowTime });
   const p = mk(); assert.strictEqual(p.view(A - 1), null); assert.strictEqual(p.view(A).n, 0); assert.ok(p.view(Z + HOUR), 'підсумок ще видно'); assert.strictEqual(p.view(Z + 12 * HOUR), null, 'далі рядка немає');
   assert.strictEqual(mk({ on: false }).view(A + HOUR), null); assert.strictEqual(mk({ from: '' }).view(A + HOUR), null, 'без дат нічого не показуємо');
@@ -55,8 +59,20 @@ test('сервер: видалені дописи помічає лише в м�
   T.peremSeen('ShoKudaNik', new Set([1, 2, 3]), 0, 4); assert.ok(!T.HIST['ShoKudaNik/2'].gone, 'допис знову видно');
   for (const k of Object.keys(T.HIST)) delete T.HIST[k];
 });
+test('новорічне: ціль, що стартувала о 22:55 і впала о 23:01, — ні; старт о 23:01 — так; через опівніч і Новий рік час правильний', () => {
+  const k = (d, hm) => Date.parse(d + 'T' + hm + ':00+02:00'), c = (P, now) => PM.count(P.map(([id, t, text, gone]) => [id, { t, text, gone }]), { from: A2, to: Z2, now, rowTime }), D = '2026-12-30', E = '2026-12-31', J = '2027-01-01', now = k(E, '08:00');
+  const P = [[1, k(D, '23:01') + 44e3, '🟢 Загроза FPV\n◻️ 23:01 Впав з детонацією\n◻️ 22:58 Соковий завод\n◻️ 22:55 Марганецька МТГ'], [2, k(D, '23:01') + 46e3, '🔴 Загроза FPV\n🔺 23:01 Марганецька МТГ'],
+    [3, k(D, '23:14'), '🟢 Загроза FPV\n◻️ 23:14 Сигнал зник\n◻️ 23:07 с. Добра Надія\n◻️ 23:01 Марганецька МТГ'], [4, k(E, '00:39'), '🟢 Загроза FPV\n◻️ 00:39 Впав\n◻️ 00:27 с. Стрюківка\n◻️ 00:22 Мирівська СТГ'], [5, k(E, '05:00'), '🟢 Небо чисте']];
+  assert.deepStrictEqual(c(P, now).list.map(x => [x.id, x.t]), [[3, k(D, '23:01')], [4, k(E, '00:22')]]);
+  const f = (id, d, a, b, d2 = d) => [id, k(d2, b), `🟢 Загроза FPV\n◻️ ${b} Впав\n◻️ ${a} Нікополь`]; assert.deepStrictEqual(c([f(6, E, '23:58', '00:04', J), f(7, J, '23:00', '23:05'), f(8, J, '23:01', '23:06')], k(J, '23:30')).list.map(x => [x.id, x.t]), [[6, k(E, '23:58')], [7, k(J, '23:00')]]);
+});
+test('допис, який канал прибрав до увімкнення відліку (del), не рахується: загрозу скасовано', () => {
+  const now = Date.now(); if (!T.PEREM.live(now) || now < A2 + HOUR) return; const t = now - 20 * MIN, hm = new Date(t).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Kyiv' }), text = '🔴 Загроза FPV\n🔺 ' + hm + ' Нікополь';
+  T.CACHE_STATE[T.HFILE] = 'ok'; T.HIST['ShoKudaNik/11'] = { t, text, del: now - 10 * MIN }; T.HIST['ShoKudaNik/12'] = { t, text: text.replace('Нікополь', 'с. Покровське') }; T.peremSeen('ShoKudaNik', new Set([13, 14]), 13, 14);
+  const r = T.PEREM.full(now + 30000); assert.deepStrictEqual(r.list.map(x => x.id), [12]); for (const k of Object.keys(T.HIST)) delete T.HIST[k];
+});
 test('сервер віддає відлік у /api/status і список у /api/peremyrya', () => {
-  const get = url => { let b; T.HANDLE({ url, method: 'GET', headers: {}, socket: {} }, { writeHead() { }, end(x) { b = x; } }); return JSON.parse(b); }; const s = get('/api/status'); assert.ok('peremyrya' in s); if (T.PEREM.live(Date.now())) { assert.strictEqual(s.peremyrya.to, Z); assert.ok(Array.isArray(get('/api/peremyrya').list)); }
+  const get = url => { let b; T.HANDLE({ url, method: 'GET', headers: {}, socket: {} }, { writeHead() { }, end(x) { b = x; } }); return JSON.parse(b); }; const s = get('/api/status'); assert.ok('peremyrya' in s); if (T.PEREM.live(Date.now())) { assert.strictEqual(s.peremyrya.to, Z2); assert.ok(Array.isArray(get('/api/peremyrya').list)); }
 });
 
 // ---------- сторінка ----------

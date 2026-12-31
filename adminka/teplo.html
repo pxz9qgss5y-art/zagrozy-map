@@ -43,7 +43,10 @@ $('x').onclick = e => { try { const r = new URL(document.referrer); if (r.origin
 
 // ---------- дані: ціль = [допис, хвилина, тип, [місце, хвилин від старту, …]] ----------
 const PL = Object.values(D.places).map(q => ({ la: q[0], lo: q[1], g: !!q[2] })), IX = new Map(Object.keys(D.places).map((k, i) => [+k, i]));   // g — лише громада: точного місця канал не назвав
-let ALL = [], A = D.truce[0], Z = D.truce[1], T = Z, L = [], HT = [], HP = [], C = null, ptr = 0, TOP = 1, truce = true;
+let ALL = [], A = D.truce[0], Z = D.truce[1], T = Z, L = [], HT = [], HP = [], C = null, ptr = 0, TOP = 1, truce = null;
+// перемир'я [назва, початок, кінець]: теперішнє перше, далі минулі. Поки триває — період до цієї хвилини, а не до кінця: порожнє «завтра» виглядало б як тиша
+const NOW = Math.floor(D.now / MIN) * MIN, TR = D.truces || [['Перемир’я', D.truce[0], D.truce[1]]], upNow = q => Math.max(q[1] + 10 * MIN, Math.min(q[2], NOW)), trOf = (a, z) => TR.find(q => q[1] === a && upNow(q) === z) || null;
+Z = T = upNow(TR[0]); truce = TR[0];
 const setAll = l => { const M = new Map(); for (const x of l) if (!off.has(x[0])) M.set(x[0], x); ALL = [...M.values()].sort((a, b) => a[1] - b[1]); };
 const SPREAD = 1.9, mass = p => p.g ? 1 / (SPREAD * SPREAD) : 1;   // пляма громади ширша й тому блідіша: «десь тут»
 function period(a, z) {
@@ -119,12 +122,13 @@ function strip() {   // стовпчики — скільки цілей поч�
   const every = Math.ceil(tk.length / (span > 75 * DAY ? 6 : 5)); tk.filter((_, i) => i % every === 0).forEach(([t, n]) => { const x = (t - A) / span; if (x > .95) return; const d = document.createElement('div'); d.className = 'd'; d.style.left = x * 100 + '%'; if (x < .07) d.style.transform = 'none'; d.textContent = n; S.append(d); });
   const g = L.filter(x => x[3].length && !IX.has(x[3][0]) || !x[3].length).length, hr = L.filter(x => IX.has(x[3][0]) && PL[IX.get(x[3][0])].g).length;
   $('n').textContent = (L.length ? `Світліше там, де цілей було більше. Місце названо для ${num(L.length - g - hr)}, лише громаду для ${num(hr)} (широкі бліді плями)${g ? `, ${num(g)} без точки на карті` : ''}. ` : 'За цей час цілей не було. ') + 'Торкніться карти, щоб прибрати смужку.';
-  const y = yr(A) !== yr(Z) || yr(Z) !== yr(D.now); $('p').textContent = (truce ? 'Перемир’я' : `${dsh(A)}${y ? ' ' + yr(A) : ''}, ${hm(A)} – ${dsh(Z)}${y ? ' ' + yr(Z) : ''}, ${hm(Z)}`) + ' ▾'; $('p').setAttribute('aria-label', 'Змінити період'); document.title = truce ? 'Теплова карта перемир’я' : 'Теплова карта';
+  const y = yr(A) !== yr(Z) || yr(Z) !== yr(D.now); $('p').textContent = (truce ? truce[0] : `${dsh(A)}${y ? ' ' + yr(A) : ''}, ${hm(A)} – ${dsh(Z)}${y ? ' ' + yr(Z) : ''}, ${hm(Z)}`) + ' ▾'; $('p').setAttribute('aria-label', 'Змінити період'); document.title = truce ? 'Теплова карта: ' + truce[0].replace(/^./, c => c.toLowerCase()) : 'Теплова карта';
 }
+const span = (a, z) => mon(a) === mon(z) ? `${day(a).split(' ')[0]}–${day(z)}` : `${day(a)} – ${day(z)}`;
 const word = n => truce ? plural(n, 'порушення', 'порушення', 'порушень') : plural(n, 'ціль', 'цілі', 'цілей');
 function draw() {
   const p = (T - A) / (Z - A), n = count(T); $('k').style.left = p * 100 + '%'; $('cr').setAttribute('width', p * N);
-  $('c').textContent = T >= Z ? truce ? 'Усе перемир’я' : 'Увесь період' : Z - A > 75 * DAY ? day(T) : `${day(T)}, ${hm(T)}`; $('q').textContent = T >= Z ? `${num(L.length)} ${word(L.length)}${truce ? ', 23–25 грудня' : ''}` : `${num(n)} із ${num(L.length)}`;
+  $('c').textContent = T >= Z ? truce ? truce[2] > Z ? `Перемир’я, до ${hm(Z)}` : 'Усе перемир’я' : 'Увесь період' : Z - A > 75 * DAY ? day(T) : `${day(T)}, ${hm(T)}`; $('q').textContent = T >= Z ? `${num(L.length)} ${word(L.length)}${truce ? ', ' + span(truce[1], truce[2]) : ''}` : `${num(n)} із ${num(L.length)}`;
   S.setAttribute('aria-valuemin', 0); S.setAttribute('aria-valuemax', Math.round((Z - A) / MIN)); S.setAttribute('aria-valuenow', Math.round((T - A) / MIN)); S.setAttribute('aria-valuetext', `${day(T)}, ${hm(T)}: ${n}`);
   if (!M || !ok || !M.getSource('h')) return; upTo(T);
   const a = A + '|' + Z + '|' + ptr; if (a !== sigH) { sigH = a; M.getSource('h').setData(heatAt(T)); }
@@ -150,7 +154,7 @@ addEventListener('keydown', e => { if (e.key === 'Escape') { document.body.class
 const kyiv = t => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(t).map(x => [x.type, x.value])); return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`; };
 const fromK = s => { const g = Date.parse(s + ':00Z'); if (!isFinite(g)) return NaN; let t = g; for (let i = 0; i < 2; i++) t = g - (Date.parse(kyiv(t) + ':00Z') - Math.floor(t / MIN) * MIN); return t; };   // час за Києвом → мс
 const shut = () => $('o').classList.remove('on');
-function show(a, z) { stop(); truce = a === D.truce[0] && z === D.truce[1]; period(a, z); sigH = sigF = ''; T = Z; strip(); draw(); level(); shut(); if (M && ok) M.fitBounds(box(), { padding: pad(), maxZoom: 13, duration: calm ? 0 : 600 }); }
+function show(a, z) { stop(); truce = trOf(a, z); period(a, z); sigH = sigF = ''; T = Z; strip(); draw(); level(); shut(); if (M && ok) M.fitBounds(box(), { padding: pad(), maxZoom: 13, duration: calm ? 0 : 600 }); }
 let hist = 0;   // 0 — ще не брали, 1 — беремо, 2 — є
 async function history_() {
   if (hist) return hist === 2; hist = 1; try { const r = await fetch(D.home + '/teplo-istoriia?v=' + D.hist, { credentials: 'same-origin' }); if (r.status === 401) { location.reload(); return false; } if (!r.ok) throw 0; const h = await r.json(); D.from = h.from; setAll(h.list.concat(D.list)); hist = 2; return true; } catch { hist = 0; return false; }
@@ -158,10 +162,10 @@ async function history_() {
 if (!D.pub) {
   const p = $('p'), G = $('o').querySelector('.g'), f1 = $('f1'), f2 = $('f2'), er = $('er'), now = Math.floor(D.now / MIN) * MIN; p.hidden = false;
   const go = async (a, z) => { er.textContent = ''; if (!await history_()) { er.textContent = 'Історію не завантажено. Перевірте зв’язок і спробуйте ще раз.'; return; } if (!isFinite(a) || !isFinite(z)) { er.textContent = 'Вкажіть обидві дати.'; return; } if (a < D.from) a = D.from; if (z > now) z = now; if (!(z - a >= 10 * MIN)) { er.textContent = 'Початок має бути раніше за кінець, а історія починається 1 січня 2026.'; return; } show(a, z); };
-  for (const [n, a, z] of [['Перемир’я', D.truce[0], D.truce[1]], ['Остання доба', now - DAY, now], ['7 днів', now - 7 * DAY, now], ['30 днів', now - 30 * DAY, now], ['Дві доби до перемир’я', D.truce[0] - 2 * DAY, D.truce[0]], ['Увесь час', 0, now]]) { const b = document.createElement('button'); b.type = 'button'; b.textContent = n; b.onclick = () => go(a, z); G.append(b); }
+  for (const [n, a, z] of [...TR.map(q => [q[0], q[1], upNow(q)]), ['Остання доба', now - DAY, now], ['7 днів', now - 7 * DAY, now], ['30 днів', now - 30 * DAY, now], ['Дві доби до перемир’я', D.truce[0] - 2 * DAY, D.truce[0]], ['Увесь час', 0, now]]) { const b = document.createElement('button'); b.type = 'button'; b.textContent = n; b.onclick = () => go(a, z); G.append(b); }
   p.onclick = () => { stop(); f1.value = kyiv(A); f2.value = kyiv(Z); f1.min = f2.min = '2026-01-01T00:00'; f1.max = f2.max = kyiv(now); er.textContent = ''; $('o').classList.add('on'); history_(); };
   $('oc').onclick = shut; $('o').onclick = e => { if (e.target === $('o')) shut(); }; $('o').querySelector('form').onsubmit = e => { e.preventDefault(); go(fromK(f1.value), fromK(f2.value)); };
 }
-setAll(D.list); period(A, Z); btn(); strip(); draw(); if (!D.pub) history_().then(ok_ => { if (ok_) show(D.truce[0], D.truce[1]); else fail('Історію не завантажено. Перевірте зв’язок і відкрийте сторінку ще раз.'); });
+setAll(D.list); period(A, Z); btn(); strip(); draw(); if (!D.pub) history_().then(ok_ => { if (ok_) show(TR[0][1], upNow(TR[0])); else fail('Історію не завантажено. Перевірте зв’язок і відкрийте сторінку ще раз.'); });
 cdn(['https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js', 'https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js'], '/*SRI*/', start, () => fail('Карта не завантажилась. Перевірте зв’язок і відкрийте сторінку ще раз.'));
 </script></body></html>

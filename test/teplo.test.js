@@ -1,7 +1,7 @@
 'use strict';
 // Теплова карта: історія збігається з лічильником перемир'я, нові цілі дописуються, адмін бачить усе, а люди — лише перемир'я і лише з його дозволу.
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), path = require('path'), vm = require('vm'), zlib = require('zlib'), { EventEmitter } = require('events');
-const ROOT = path.join(__dirname, '..'), TP = require('../teplo'), C = require('../peremyrya.json'), FROM = Date.parse(C.from), TO = Date.parse(C.to), MIN = 60000, HOUR = 3600e3;
+const ROOT = path.join(__dirname, '..'), TP = require('../teplo'), C = require('../peremyrya.json'), RIZ = C.bulo[0], FROM = Date.parse(RIZ.from), TO = Date.parse(RIZ.to), MIN = 60000, HOUR = 3600e3;
 const H = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(ROOT, 'istoriia-teplo.json.gz')))), m = t => Math.round((t - TP.T0) / MIN), IN = H.list.filter(x => x[1] >= m(FROM) && x[1] < m(TO));
 const T = TP.table(fs.readFileSync(path.join(ROOT, 'mistsia.csv'), 'utf8')), reg = x => x[3].length > 0 && T.P[x[3][0]].reg;
 // час рядка — найближчий такий час не пізніше за допис (Київ, +2)
@@ -61,6 +61,17 @@ test('часова смужка: на початку порожньо, у кін
   const all = IN.reduce((s, x) => s + x[3].length / 2, 0); assert.strictEqual(sum(TO), all); assert.ok(sum(FROM + 40 * HOUR) < all); assert.strictEqual(sum(TO), all, 'назад і вперед — те саме'); assert.strictEqual(P.freshAt(TO).features.length, 0, 'готова карта без спалахів');
   assert.match(els.q.textContent, /^80 порушень/); assert.match(els.n.textContent, /Місце названо для 66, лише громаду для 13 .*, 1 без точки/); P.set(Date.parse('2026-12-24T12:00+02:00')); assert.match(els.c.textContent, /24 грудня, 12:00/); assert.strictEqual(els.q.textContent, '2 із 80');
   const a = Date.parse('2026-03-01T00:00+02:00'), b = Date.parse('2026-04-01T00:00+03:00'), n = H.list.filter(x => x[1] >= m(a) && x[1] < m(b)).length; P.show(a, b); assert.ok(n > 3000); assert.strictEqual(P.count(b), n); assert.match(els.p.textContent, /1 бер.*00:00 – 1 квіт.*00:00/); assert.match(els.q.textContent, /ціл/); P.set(b + 9e9); assert.strictEqual(P.T(), b);
+});
+test('два перемир’я: новорічне триває — показуємо до цієї хвилини; різдвяне лишилось своїм періодом із 80', () => {
+  const NF = Date.parse(C.from), NT = Date.parse(C.to), t0 = NF + 9 * HOUR, tr = () => ({ from: NF, to: NT, on: true, n: C.nazva, bulo: C.bulo }), X = make({ truce: tr }); X.t = t0; X.M.load(null); X.posts = [[900011, fpv(NF - 5 * MIN, 'с. Мусіївка')], [900012, fpv(NF, 'с. Мусіївка')], [900013, fpv(NF + HOUR, 'Стара частина')]]; X.M.tick();
+  const pub = X.M.open(); assert.deepStrictEqual(pub.list.map(x => x[0]), [900012, 900013]); assert.strictEqual(pub.truces.length, 1, 'людям — лише теперішнє'); const adm = X.M.admin(); assert.deepStrictEqual(adm.truces, [['Новорічне перемир’я', NF, NT], ['Різдвяне перемир’я', FROM, TO]]);
+  const src = fs.readFileSync(path.join(ROOT, 'adminka', 'teplo.html'), 'utf8').match(/<script>\n'use strict';([\s\S]*?)<\/script>/)[1], names = [];
+  const open = D => { const el = () => { const e = { style: {}, classList: { add() { }, remove() { }, toggle() { } }, setAttribute(k, v) { e[k] = v; }, append(b) { if (b && b.textContent) names.push(b.textContent); }, addEventListener() { }, querySelector: () => el(), querySelectorAll: () => [] }; return e; }, els = {};
+    const document = { getElementById: i => els[i] = els[i] || Object.assign(el(), i === 'data' ? { textContent: JSON.stringify(D) } : {}), createElement: el, head: { append() { } }, addEventListener() { }, querySelectorAll: () => [], body: el() }, ctx = { document, matchMedia: () => ({ matches: false }), addEventListener() { }, cancelAnimationFrame() { }, requestAnimationFrame: () => 1, Intl, console, fetch: () => new Promise(() => { }) };
+    ctx.window = ctx; vm.createContext(ctx); return { els, document, P: vm.runInContext(src + ';({ show, setAll, L: () => L, T: () => T })', ctx) }; };
+  const Y = open({ ...adm, home: '/x' }); assert.strictEqual(Y.P.T(), t0); assert.match(Y.els.p.textContent, /^Новорічне перемир’я/); assert.strictEqual(Y.els.c.textContent, 'Перемир’я, до 08:01'); assert.strictEqual(Y.els.q.textContent, '2 порушення, 30 грудня – 1 січня'); assert.deepStrictEqual(names.filter(x => /^(Новор|Різдв)/.test(x)), ['Новорічне перемир’я', 'Різдвяне перемир’я']);
+  Y.P.setAll(H.list.concat(adm.list)); Y.P.show(FROM, TO); assert.strictEqual(Y.els.q.textContent, '80 порушень, 23–25 грудня'); assert.match(Y.els.p.textContent, /^Різдвяне перемир’я/); assert.strictEqual(Y.els.c.textContent, 'Усе перемир’я'); assert.strictEqual(Y.document.title, 'Теплова карта: різдвяне перемир’я');
+  X.t = NT + HOUR; const E = open({ ...X.M.admin(), home: '/x' }); assert.strictEqual(E.P.T(), NT, 'після кінця — рівно до 23:01'); assert.strictEqual(E.els.c.textContent, 'Усе перемир’я');
 });
 // людям замість меню (public/pravky.js): лише коли ввімкнено, тихо і є зв'язок
 test('замість меню — лише поки тихо: загроза, втрата зв’язку й ручний рівень одразу повертають карту', () => {

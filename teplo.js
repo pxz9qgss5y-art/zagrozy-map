@@ -40,7 +40,7 @@ const collect = (T, posts, { from, to, now, rowTime }) => { const M = new Map(po
 // оновити хвіст: у вікні [win, …] нове замінює старе, але запис, чийого допису в журналі вже немає, лишається
 function merge(old, fresh, win, has) { const w = Math.round((win - T0) / MIN), M = new Map(); for (const x of old) if (x[1] < w || !has(x[0])) M.set(x[0], x); for (const x of fresh) M.set(x[0], x); return [...M.values()].sort((a, b) => a[1] - b[1] || a[0] - b[0]); }
 
-// posts() — журнал дописів каналу за останні 72 год або null, поки не прочитано; truce() — { from, to, on }; off() — [[номер допису, коли позначено], …], які власник сказав не рахувати
+// posts() — журнал дописів каналу за останні 72 год або null, поки не прочитано; truce() — { from, to, on, n — назва, bulo — минулі перемир'я }; off() — [[номер допису, коли позначено], …], які власник сказав не рахувати
 function create({ dir, posts, rowTime, truce, off = () => [], save = () => { }, now = Date.now, log = () => { } }) {
   const T = table(fs.readFileSync(path.join(dir, 'mistsia.csv'), 'utf8')), gz = fs.readFileSync(path.join(dir, 'istoriia-teplo.json.gz')), v = crypto.createHash('sha1').update(gz).digest('hex').slice(0, 10);
   const parse = () => JSON.parse(zlib.gunzipSync(gz)), end = (h => h.to)(parse());   // саму історію в пам'яті не тримаємо: сторінка бере готовий стиснутий файл
@@ -56,11 +56,13 @@ function create({ dir, posts, rowTime, truce, off = () => [], save = () => { }, 
   const rec = () => ({ v: 1, list: TAIL, off: [...OFF] });
   const load = o => { if (o && Array.isArray(o.list)) TAIL = merge(o.list.filter(x => Array.isArray(x) && x.length === 4 && x[1] >= mark(end)), TAIL, 0, () => false); if (o && Array.isArray(o.off)) for (const [id, at] of o.off) if (!OFF.has(id)) OFF.set(id, at); ready = true; };
   const pts = ids => Object.fromEntries(Object.values(T.P).filter(r => !ids || ids.has(r.i)).map(r => [r.i, r.reg ? [r.la, r.lo, 1] : [r.la, r.lo]]));
-  const admin = () => { try { tick(); } catch (e) { log('теплова карта:', e.message); } const q = truce(); return { T0, places: pts(), list: TAIL, off: offs(), now: now(), truce: [q.from, q.to], hist: v }; };
+  // перемир'я, які сторінка показує окремими періодами: теперішнє перше, далі минулі
+  const truces = q => [[q.n || 'Перемир’я', q.from, q.to], ...(Array.isArray(q.bulo) ? q.bulo : []).map(b => [b.nazva || 'Перемир’я', Date.parse(b.from), Date.parse(b.to)]).filter(b => b[1] < b[2] && !(b[1] === q.from && b[2] === q.to))];
+  const admin = () => { try { tick(); } catch (e) { log('теплова карта:', e.message); } const q = truce(); return { T0, places: pts(), list: TAIL, off: offs(), now: now(), truce: [q.from, q.to], truces: truces(q), hist: v }; };
   function open() {   // лише перемир'я: те, чим власник вирішив поділитися
     const q = truce(); if (!q.on) return null; const no = new Set(offs()), k = [q.from, q.to, [...no].join(), tailSig()].join('|'); if (memo.k === k) return memo.d;
     const a = mark(q.from), b = mark(q.to), M = new Map(); for (const x of parse().list.concat(TAIL)) if (x[1] >= a && x[1] < b && !no.has(x[0])) M.set(x[0], x);
-    const list = [...M.values()], used = new Set(list.flatMap(x => x[3].filter((_, i) => i % 2 === 0))); memo = { k, d: { T0, places: pts(used), list, off: [], now: now(), truce: [q.from, q.to], pub: 1 } }; return memo.d;
+    const list = [...M.values()], used = new Set(list.flatMap(x => x[3].filter((_, i) => i % 2 === 0))); memo = { k, d: { T0, places: pts(used), list, off: [], now: now(), truce: [q.from, q.to], truces: truces(q).slice(0, 1), pub: 1 } }; return memo.d;
   }
   const page = (d, sri) => fs.readFileSync(path.join(dir, 'adminka', 'teplo.html'), 'utf8').replace('/*SRI*/', () => sri).replace('/*DATA*/', () => JSON.stringify(d).replace(/</g, '\\u003c'));
   return { tick, load, rec, admin, open, page, gz, v, table: T };
