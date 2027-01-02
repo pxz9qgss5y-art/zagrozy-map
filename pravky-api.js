@@ -83,7 +83,7 @@ module.exports = function (S) {
   function places({ q, n = 40, ed }) {
     const nq = norm(q || ''), out = [], M = PR.s.mis, take = o => { if (!nq || norm([o.s, o.t, o.l].filter(Boolean).join(' ')).includes(nq)) out.push(o); };
     for (const r of S.misBase()) { const k = 'r' + r.id, e = M[k], b = rowOf(r); if (ed && !e) continue; take({ key: k, src: 'tab', ...(e && !e.del ? { ...b, ...e, l: e.l || labelNow(k) || b.l } : b), ...(e ? { ed: e.del ? 2 : 1, was: b } : {}) }); }
-    for (const [k, v] of Object.entries(M)) if (k[0] === 'a') take({ key: k, src: v.al ? 'alias' : 'my', ed: 1, ...v, l: v.l || labelNow(k) || v.s });
+    for (const [k, v] of Object.entries(M)) if (k[0] === 'a' && !(S.MIS().hid && S.MIS().hid.has(k))) take({ key: k, src: v.al ? 'alias' : 'my', ed: 1, ...v, l: v.l || labelNow(k) || v.s });
     const extra = [];
     if (!ed && (nq || !q)) { const U = S.USER(); for (const [raw, v] of Object.entries(U.points)) take({ key: 'p:' + raw, src: 'user', s: raw.split('|')[0].trim(), l: raw.replace(' | ', ', '), lat: v[0], lon: v[1], ...(PR.s.usr['p:' + raw] ? { ed: 2 } : {}) });
       for (const [raw, v] of Object.entries(S.loc.points || {})) if (Array.isArray(v)) take({ key: '', src: 'loc', s: raw.split('|')[0].trim(), l: raw.replace(' | ', ', '), lat: +v[0], lon: +v[1] });

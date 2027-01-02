@@ -32,7 +32,18 @@ const vill = s => /^(с|сел|смт)\. /.test(s);
 // тож за короткою назвою їх не шукаємо: такі місця знає лише джерело, яке пише саме про це село
 const innerOf = p => p[0] === 'Суміжні громади' && p.length > 2 && p.slice(1, -1).reverse().find(vill) || '';
 // ту саму частину села називають і російською: «Садибовка», «больница»
-const ALSO = [[/івка$/i, 'овка'], [/^лікарня$/i, 'больница'], [/^посьолок$/i, 'посёлок'], [/^пташник$/i, 'птичник'], [/^задвір$/i, 'задвор']];
+const ALSO = [[/івка$/i, 'овка'], [/^лікарня$/i, 'больница'], [/^посьолок$/i, 'посёлок'], [/^пташник$/i, 'птичник'], [/^задвір$/i, 'задвор'],
+  [/^вишки$/i, 'вышки'], [/^колхозний двір$/i, 'колхозный двор'], [/^колхозний двір$/i, 'колгоспний двір'], [/^колхозний двір$/i, 'колгоспний двор'], [/^пікарня$/i, 'пекарня'], [/^будинок культури$/i, 'дом культуры'], [/^білі камні$/i, 'белые камни'], [/^білі камні$/i, 'білі камені'],
+  [/^базарна площа$/i, 'базарная площадь'], [/^газосховище$/i, 'газохранилище'], [/^кільце$/i, 'кольцо'], [/^мостова$/i, 'мостовая'], [/^нова пошта$/i, 'новая почта'], [/^нове кладовище$/i, 'новое кладбище'], [/^підстанція$/i, 'подстанция'],
+  [/^хлібзавод$/i, 'хлебзавод'], [/^щаслива$/i, 'счастливая'], [/^траса$/i, 'трасса'], [/^голлівуд$/i, 'голівуд'], [/^промислова$/i, 'промышленная'], [/^магазин літвінов$/i, 'літвінов'], [/^магазин літвінов$/i, 'литвинов'],
+  [/^б\.\s*хмельницького$/i, 'хмельницького'], [/^к\.\s*чернишенко$/i, 'чернишенко'], [/^перше травня$/i, 'першого травня'], [/^перше травня$/i, '1 травня'], [/^перше травня$/i, '1 го травня'], [/^перше травня$/i, '1 мая'],
+  [/^школа 2$/i, '2 школа'], [/^школа 2$/i, 'друга школа'], [/^школа 2$/i, '2 га школа'], [/^в бік мар'янське$/i, "в бік Мар'янського"], [/^в бік мар'янське$/i, "в сторону Мар'янського"], [/^в бік мар'янське$/i, "в напрямку Мар'янського"], [/^в бік мар'янське$/i, "напрямок Мар'янське"]];
+// Назви-звичайні слова: відмінки — так, але не «в основному», «ідеально», «щасливо», «міська» (після norm вона пишеться так само, як «миска»).
+// Дивимось на справжній текст допису, до norm
+const WORD = { 'основа': /(?<!\p{L})основ(?:а|и|і|у|ою|ы|е|ой)(?!\p{L})/iu, 'миска': /(?<!\p{L})ми(?:ск(?:а|и|у|ою|е|ой)|сці)(?!\p{L})/iu, 'ідеал': /(?<!\p{L})[іи]деал(?:у|і|а|ом|е)?(?!\p{L})/iu,
+  'щаслива': /(?<!\p{L})(?:щаслив(?:а|ої|ій|у|ою)|счастлив(?:ая|ой|ую))(?!\p{L})(?!\s+(?:дорог|ноч|ніч|подорож))/iu, 'гривня': /(?<!\d\s*)(?<!\p{L})гривн(?:я|і|ю|ею|е|ей)(?!\p{L})/iu, 'тапа': /(?<!\p{L})тап(?:а|и|і|у|ою|е|ой)(?!\p{L})/iu,
+  'арка': /(?<!\p{L})ар(?:к(?:а|и|у|ою|е|ой)|ці)(?!\p{L})/iu, 'кільце': /(?<!\p{L})(?:кільц(?:е|я|і|ю|ем)|кольц(?:о|а|е|у|ом))(?!\p{L})/iu, 'школа': /(?<!\p{L})школ(?:а|и|і|у|ою|ы|е|ой)(?!\p{L})/iu, 'центр': /(?<!\p{L})центр(?:у|і|а|ом|е)?(?!\p{L})/iu };
+const plainly = (s, text) => { const re = WORD[String(s).toLowerCase()]; return !re || re.test(text); };
 const spell = s => [s, ...ALSO.filter(([re]) => re.test(s)).map(([re, b]) => s.replace(re, b))];
 const bare = s => s.replace(/^(с|сел|смт)\. /, '').replace(/\s*\([^)]*\)/g, '').trim();
 // підпис на карті: «Вищетарасівка», «ЦОФ, Марганець», «Насосна, Новопавлівка» (коли в місті дві однакові назви — з районом)
@@ -44,6 +55,7 @@ function labelOf(r) {
   const own = innerOf(p) ? bare(innerOf(p)) : p[0] === 'Нікополь' ? 'Нікополь' : TOWNS.includes(p[1]) ? p[1] : p.length > 2 && vill(p[1]) ? bare(p[1]) : /^Марганецька/.test(p[0]) ? 'Марганець' : s === 'Панські кручі' ? 'Капулівка' : '';
   return own ? s + ', ' + own : s;
 }
+const FILE_ID = 910, FILE_AT = Date.UTC(2027, 0, 2, 15, 8);   // рядки 910 і далі — з файлу власника від 02.01.2027, 17:08
 // ed — правки власника з адмін-панелі (pravky.js): { 'r<ID>': { del } або { s, t, lat, lon, l }, 'a…': додане місце }. Таблиця лишається як була, правка лягає поверх рядка
 function read(text, ed = {}) {
   const [h, ...rows] = parseCsv(text), k = (h || []).map(x => tidy(x).toLowerCase()), at = n => k.indexOf(n);
@@ -68,13 +80,18 @@ function read(text, ed = {}) {
     if (STRICT.has(short)) r.strict = true; if (innerOf(r.path)) r.inner = true;
     list.push(r);
   }
+  // Частину села власник міг уже додати в панелі («Вишки, Нововоронцовка»), а 02.01.2027 надіслав файл із точками всіх. Одна назва — одне місце: діє те, що новіше
+  const made = k => parseInt(String(k).slice(1, 9), 36) || 0, hid = new Set(), low = r => r.label.toLowerCase();
+  const tab = new Map(list.filter(r => r.inner && typeof r.id === 'number' && !r.own).map(r => [low(r), r])), cut = new Set();
+  for (const r of list) if (typeof r.id === 'string') { const t = tab.get(low(r)); if (!t) continue; if (made(r.id) < FILE_AT && t.id >= FILE_ID) { cut.add(r); hid.add(r.id); } else cut.add(t); }
+  if (cut.size) { const L = list.filter(r => !cut.has(r)); list.length = 0; list.push(...L); }
   const by = new Map(); for (const r of list) { const a = by.get(r.label); if (a) a.push(r); else by.set(r.label, [r]); }
   for (const a of by.values()) if (a.length > 1 && !a[0].vill) for (const r of a) if (!r.lab) r.label = r.label.split(', ')[0] + ', ' + (r.path.length > 2 ? r.path[r.path.length - 2] : r.label.split(', ').pop());   // дві «Насосні» в Нікополі
-  return { list, bad, regions };
+  return { list, bad, regions, hid };
 }
 // norm — та сама нормалізація, що в розпізнаванні (server.js)
 function create(text, norm, ed = {}) {
-  const { list, bad, regions } = read(text, ed), ix = new Map(), add = (k, r) => { if (!k) return; const a = ix.get(k); if (!a) ix.set(k, [r]); else if (!a.includes(r)) a.push(r); };
+  const { list, bad, regions, hid } = read(text, ed), ix = new Map(), add = (k, r) => { if (!k) return; const a = ix.get(k); if (!a) ix.set(k, [r]); else if (!a.includes(r)) a.push(r); };
   for (const r of list) { r.name = r.label; r.nreg = norm(r.reg); r.key = norm(r.short); add(norm(r.title), r); if (r.inner) add(norm(r.label), r); else add(r.key, r); }
   const full = new Set(ix.keys());
   for (const r of list) {   // без уточнення в дужках: «Молодіжна (прив. сектор)» — «Молодіжна»; «с. Грушівка» без дужок розбирає parsePost (Іллінка чи Грушівка)
@@ -95,8 +112,8 @@ function create(text, norm, ed = {}) {
   // для мережі курсу: [підпис, колишній підпис, широта, довгота]; однойменні села не пересуваємо — за назвою їх не розрізнити
   const course = () => [...labels.values()].map(r => [r.label, OLD[r.id] || (r.was && r.was !== r.label ? r.was.toLowerCase() : null), r.lat, r.lon]);
   const reg = new Map(Object.entries(regions || {}).map(([k, v]) => [norm(k), v]));
-  return { list, bad, find, one, has: k => ix.has(k), labels, course, region: name => reg.get(norm(name)) || null, regions: () => regions || {},
+  return { list, bad, hid, find, one, has: k => ix.has(k), labels, course, region: name => reg.get(norm(name)) || null, regions: () => regions || {},
     // місця цієї громади з таблиці (уся громада: «Марганецька МТГ», «Нікополь», «Червоногр. СТГ») — щоб знати, де її берег
     members: name => { const n = norm(name); return list.filter(r => norm(r.reg) === n || norm(r.hrom) === n); } };
 }
-module.exports = { create, read, spell };
+module.exports = { create, read, spell, plainly };

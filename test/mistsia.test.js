@@ -61,8 +61,16 @@ test('рядок таблиці з помилкою не йде на карту,
   assert.deepStrictEqual(r.list.map(x => x.label), ['В, Нікополь']); assert.strictEqual(r.bad.length, 2);
 });
 test('частини Нововоронцовки: точка є, але «Центр» чи «Лікарня» звичайного каналу туди не потрапляє', () => {
-  const L = T.MIS.list.filter(r => r.inner), v = T.MIS.list.find(r => r.label === 'Нововоронцовка'); assert.strictEqual(L.length, 10);
-  for (const r of L) { assert.ok(r.label.endsWith(', Нововоронцовка'), r.label); assert.ok(km(r, v) < 2.2, r.label + ' далеко від селища'); assert.ok(!(T.MIS.find(r.short, '', null) || []).some(x => x.r.inner), r.short); assert.strictEqual(T.MIS.find(r.label, '', null)[0].r, r);
+  const L = T.MIS.list.filter(r => r.inner), v = T.MIS.list.find(r => r.label === 'Нововоронцовка'); assert.strictEqual(L.length, 59); const os = T.MIS.list.find(r => r.label === 'Осокорівка');
+  for (const r of L) { const o = r.label.endsWith(', Осокорівка'); assert.ok(o || r.label.endsWith(', Нововоронцовка'), r.label); assert.ok(km(r, o ? os : v) < 4, r.label + ' далеко від свого села'); assert.ok(!(T.MIS.find(r.short, '', null) || []).some(x => x.r.inner), r.short); assert.strictEqual(T.MIS.find(r.label, '', null)[0].r, r);
     const p = last(parse(['16:41 ' + r.short, '16:40 Нікополь'])); assert.ok(!p || km(p, v) > 10, r.short); }
   assert.strictEqual(last(parse(['16:41 Лікарня', '16:40 Покровська СТГ'])).label, 'Лікарня, Покровське'); assert.strictEqual(T.MIS.one(T.MIS.find('Лікарня', '', null)[0].r.key).label, 'Лікарня, Покровське');
+});
+test('файл власника від 02.01.2027: місце, додане раніше в панелі, не двоїться з таблицею; додане пізніше — сильніше за неї', () => {
+  const key = t => 'a' + t.toString(36) + '9', csv = fs.readFileSync(path.join(__dirname, '..', 'mistsia.csv'), 'utf8'), t = 'Суміжні громади, Бериславський район, сел. Нововоронцовка, Вишки';
+  const old = key(Date.UTC(2026, 11, 30, 7)), nov = key(Date.UTC(2027, 0, 5)), P = { lat: 47.49693, lon: 33.915818 }, of = r => r.list.filter(x => /^Вишки, /.test(x.label));
+  let r = M.read(csv, { [old]: { s: 'Вишки', t, ...P } }), a = of(r); assert.strictEqual(a.length, 1); assert.strictEqual(a[0].label, 'Вишки, Нововоронцовка'); assert.strictEqual(a[0].lat, 47.496596); assert.ok(r.hid.has(old));
+  r = M.read(csv, { [old]: { s: 'Вишки', l: 'Вишки, Нововоронцовка', ...P } }); assert.strictEqual(of(r).length, 1, 'і коли в панелі записано лише підпис');
+  r = M.read(csv, { [nov]: { s: 'Вишки', t, ...P } }); a = of(r); assert.strictEqual(a.length, 1); assert.strictEqual(a[0].lat, P.lat); assert.ok(!r.hid.size);
+  r = M.read(csv, { r910: { s: 'Вишки', t, ...P } }); a = of(r); assert.strictEqual(a.length, 1); assert.strictEqual(a[0].lat, P.lat, 'правка рядка таблиці діє');
 });

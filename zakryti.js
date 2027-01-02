@@ -11,7 +11,7 @@
 //
 // Як пишуть у таких чатах: загроза починається наліпкою без тексту («FPV» і назва села намальовані на ній), далі йдуть дуже
 // короткі дописи без часу («кружляє над хатами», «біля школи», «відбій»). Тож розбір має пам'ять: наліпка відкриває ціль, наступні дописи її уточнюють.
-const crypto = require('crypto'), { spell } = require('./mistsia');
+const crypto = require('crypto'), { spell, plainly } = require('./mistsia');
 const CH = 'mis', SRC = 'місцеве джерело';   // код джерела коротший за будь-яку назву каналу Telegram, тож посилання з нього скласти не можна
 const MIN = 60000, HOUR = 60 * MIN, DAY = 24 * HOUR, KEEP = 2 * DAY, FRESH = 3 * HOUR;
 const err = m => Object.assign(new Error(m), { user: true });
@@ -30,7 +30,7 @@ const MORE = /(?:^| )(?:ще|еще) (?:один|одна|одне|1)(?= |$)/, T
 const FARW = /(?:^| )(?:на|в бик|у бик|в сторону|у сторону|курс\S*|напрям\S*)(?: (?!(?:з|из|зи|вид|од|от)(?: |$))\S+){1,3}$/;
 const DIR = /(?:^| )(?:на|в бик|у бик|в сторону|у сторону|курс\S*|курс\S* на|напрям\S*|напрям\S* на|прямуе на|прямуе до|идут на|иде на|летит на|летить на)$/;
 // «на вокзалі», «на Садибівці» — це вже там, а «на вокзал», «на Садибівку» — летить туди. w — слово з допису, k — назва в таблиці (обидва після norm)
-const THERE = (w, k) => /(?:ци|ий|ии)$/.test(w) || /[бвгджзклмнпрстфхцчшщ]$/.test(k) && /[уи]$/.test(w);
+const THERE = (w, k) => /(?:ци|ий|ии|ах|ях)$|ому /.test(w) || /[аяе]$/.test(k) && /и$/.test(w) || /(?:ова|ева|енка|ого)$/.test(k) && w.endsWith(k) || /[бвгджзклмнпрстфхцчшщ]$/.test(k) && /[уи]$/.test(w);
 const OBL = [[/днипропетровщин|днепропетровщин|днипропетровськ\S* област/, 'Дніпропетровщини'], [/херсонщин/, 'Херсонщини'], [/миколаивщин/, 'Миколаївщини'], [/кировоградщин/, 'Кіровоградщини'], [/запоризк\S* област|запорижжя/, 'м. Запоріжжя'], [/крив\S* р[ио][гз]/, 'м. Кривий Ріг']];
 // слова, які нічого не кажуть про місце: решта короткого допису під час загрози — ймовірна назва, якої карта не знає
 const NOISE = /^(?:усим?|вси|всим|всем|все|укрит\S*|укрыт\S*|сховищ\S*|над|пид|биля|бил|через|до|на|в|у|з|из|зи|вид|од|по|за|та|и|й|а|але|не|ни|ще|еще|вже|уже|знов\S*|опять|снова|там|тут|десь|где|де|тепер|зараз|сейчас|будинк\S*|будивл\S*|домами|хатами|без|фикс\S*|прилад\S*|пишит\S*|якщо|если|бачите|чуете|чути|слышно|чуемо|видно|крил\S*|реактивн\S*|звичайн\S*|цифров\S*|оптик\S*|село|сели|села|селу|селом|селищ\S*|меж\S*|вийш\S*|виход\S*|вилет\S*|залет\S*|залит\S*|зайш\S*|заход\S*|иде|идут|йде|летит\S*|лети\S*|летять|летае|литае|кружля\S*|кружит\S*|висит\S*|низьк\S*|висок\S*|увага|внимание|обережн\S*|осторожн\S*|небезпе\S*|загроз\S*|угроз\S*|пройд\S*|пройш\S*|зайд\S*|перебув\S*|наш\S*|напрям\S*|напрямок|бик|сторон\S*|повз|мимо|русл\S*|один|одна|два|три|обидв\S*|транзит\S*|чекаем\S*|ждем|тихо|дрон\S*|дякую|дякуемо|добр\S*|ранок|ранку|ноч\S*|нич|доба|для|нас|нам|нами|вас|вам|це|вин|вона|вони|його|ее|их|також|тоже|можлив\S*|мабуть|швидко|будьте|уважн\S*|ховай\S*|ховаемось|сховай\S*|был|було|е|есть|нема|немае|нет|плюс|так|да|ок|мисц\S*|вулиц\S*|улиц\S*|район\S*|люди|люде)$/;
@@ -57,19 +57,23 @@ const top = (m, n = 1e9) => Object.entries(m).sort((a, b) => b[1] - a[1] || (a[0
 function places(D) {
   const { norm, km } = D, sett = r => r.vill || r.acc === 'місто', cache = new Map();
   const home = D.homes.map(h => D.rows.find(r => sett(r) && norm(bare(r.short)) === norm(bare(h)))).filter(Boolean);
+  const homes = home.slice().sort((a, b) => /^(?:м|смт|сел)\. /.test(b.short) - /^(?:м|смт|сел)\. /.test(a.short));   // «Центр» без назви села — у селищі, а не в сусідньому селі
   const far = r => home.length ? Math.min(...home.map(h => km(h, r))) : 0, S = new Map();
   for (const r of D.rows) if (sett(r) && far(r) <= 45) { const k = norm(bare(r.short)), o = S.get(k); if (!home.length && o) { o.two = 1; continue; } if (!o || far(r) < far(o.r)) S.set(k, { r, k, re: D.makeRe(bare(r.short), 4) }); }
   const V = [...S.values()].filter(x => x.re && !x.two), AB = new Map(home.map(r => [abbr(r.short), r]).filter(x => x[0].length > 1));
   // чиє це місце: у таблиці село названо в повній назві рядка; немає його там — вирішує відстань
   const own = r => { const x = (r.path || []).slice(0, -1).reverse().find(q => /^(?:с|сел|смт)\. /.test(q)); return x ? norm(bare(x)) : ''; }, of = (v, r) => { const o = own(r); return o ? o === norm(bare(v.short)) && km(v, r) < 20 : km(v, r) <= 6; };
-  const inner = v => { if (!v) return []; let a = cache.get(v); if (!a) cache.set(v, a = D.rows.filter(r => !sett(r) && of(v, r)).flatMap(r => spell(bare(r.short)).map(w => ({ r, re: D.makeRe(w, 3) }))).filter(x => x.re)); return a; };
+  const inner = v => { if (!v) return []; let a = cache.get(v); if (!a) cache.set(v, a = D.rows.filter(r => !sett(r) && of(v, r)).flatMap(r => spell(bare(r.short)).map(w => ({ r, w: norm(w), re: D.makeRe(w, 3) }))).filter(x => x.re).sort((x, y) => y.w.split(' ').length - x.w.split(' ').length)); return a; };   // довші назви — першими: «школа 2», а не «школа»
   // усі місця допису за порядком; v — село, про яке зараз ідеться
   function find(text, v) {
     const n = norm(text), out = [], put = (r, i, len) => { if (!out.some(o => i < o.i + o.len && o.i < i + len)) out.push({ r, i, len }); };
-    const run = L => { for (const { r, re } of L) { if (re.lit && !n.includes(re.lit)) continue; const m = re.exec(n); if (m) put(r, m.index + (m[0][0] === ' ' ? 1 : 0), m[0].trim().length); } };
+    const run = L => { for (const { r, re } of L) { if (re.lit && !n.includes(re.lit)) continue; const m = re.exec(n); if (m && plainly(bare(r.short), text)) put(r, m.index + (m[0][0] === ' ' ? 1 : 0), m[0].trim().length); } };
+    // спершу — місця цього села, названі буква в букву: «Хмельницького» в Нововоронцовці — вулиця, а не село Хмельницьке, а «в бік Мар'янського» — місце з точкою
+    // власника, а не напрямок
+    const nu = ' ' + n.replace(/(^| )у (?=бик |сторону |напрямку )/g, '$1в ') + ' '; for (const x of inner(v)) { const i = nu.indexOf(' ' + x.w + ' '); if (i >= 0 && plainly(bare(x.r.short), text)) put(x.r, i, x.w.length); }
     run(V); for (const m of String(text).matchAll(/(?<!\p{L})\p{Lu}{2,3}(?!\p{L})/gu)) { const r = AB.get(m[0]); if (r) put(r, n.indexOf(norm(m[0])), m[0].length); }
     for (const m of n.matchAll(/(\S{5,}?)(?:ск|цк)\S{1,3} громад/g)) { const x = V.filter(q => q.k.startsWith(m[1].slice(0, Math.max(5, m[1].length - 2)))); if (x.length) put(x.sort((a, b) => far(a.r) - far(b.r))[0].r, m.index, m[0].length); }
-    for (const x of v ? [v] : home) run(inner(x)); return out.sort((a, b) => a.i - b.i).map(o => { const pre = n.slice(0, o.i).trim(), z = n.slice(o.i) + ' ', w = z.slice(0, z.indexOf(' ', o.len)); return { r: o.r, dir: DIR.test(pre) && !/(?:^| )до$/.test(pre) && !(/(?:^| )на$/.test(pre) && THERE(w, norm(bare(o.r.short)))) }; });
+    for (const x of v ? [v] : homes) run(inner(x)); return out.sort((a, b) => a.i - b.i).map(o => { const pre = n.slice(0, o.i).trim(), z = n.slice(o.i) + ' ', w = z.slice(0, z.indexOf(' ', o.len)); return { r: o.r, dir: DIR.test(pre) && !/(?:^| )до$/.test(pre) && !(/(?:^| )на$/.test(pre) && THERE(w, norm(bare(o.r.short)))) }; });
   }
   const villOf = r => { if (!r) return null; if (sett(r)) return r; const o = own(r); if (o) return home.find(h => norm(bare(h.short)) === o) || null; let b = null; for (const h of home) if (!b || km(h, r) < km(b, r)) b = h; return b && km(b, r) <= 6 ? b : null; };
   return { find, home, villOf, one: name => { const x = V.find(q => q.k === norm(bare(name))); return x ? x.r : null; }, villages: () => V.map(x => x.r) };
@@ -118,7 +122,7 @@ function threats(L, D, P, mean) {
       for (const x of g) stop(x, m.t, why); continue;
     }
     let x = up && !up.end && m.t - up.last <= waitOf(up.ty) && kin(up) ? up : ty && ty !== 'uav' && lastOf(m.t, q => q.ty === ty) || lastOf(m.t, kin);   // «крило», коли в чаті є і Молнія, і FPV, — про Молнію
-    const more = MORE.test(n), hit = P.find(text, x ? x.v : again ? (T.filter(q => q.end && m.t - q.end.t <= 10 * MIN).pop() || {}).v : null), here = hit.filter(h => !h.dir), way = OBL.find(([re]) => { const q = re.exec(n); if (!q) return false; const z = n.slice(0, q.index).trim(); return DIR.test(z) || big(x ? x.ty : ty) && FARW.test(z); });
+    const more = MORE.test(n), hit = P.find(text, x ? x.v : again ? (T.filter(q => q.end && m.t - q.end.t <= 10 * MIN).pop() || {}).v : null).map(h => big(x ? x.ty : ty) && /^В бік /.test(h.r.short) && P.one(h.r.short.slice(6)) ? { r: P.one(h.r.short.slice(6)), dir: true } : h)   /* шахед «в бік Мар'янського» пролітає далі: для нього це напрямок, а не місце */, here = hit.filter(h => !h.dir), way = OBL.find(([re]) => { const q = re.exec(n); if (!q) return false; const z = n.slice(0, q.index).trim(); return DIR.test(z) || big(x ? x.ty : ty) && FARW.test(z); });
     if (more && x && (x.typed || m.t - x.t > 3 * MIN)) x = open(m, ty && ty !== 'uav' ? ty : x.ty, 'text');
     // «ще один», «ще кружляє», а попередню ціль щойно знято: це нова загроза такого самого типу, і мовчати про неї не можна
     if (!x && !ty && again) { const y = T.filter(q => q.end && q.end.why === 'gone' && q.ty !== 'arty' && q.ty !== 'hz' && m.t - q.end.t <= 10 * MIN).pop(); if (y && (hit.length || AGAIN.test(n) || n.split(' ').length <= 3)) { x = open(m, y.ty, 'text'); x.v = y.v; const l = y.pts[y.pts.length - 1]; if (l && !hit.length) at(x, y.v || l.r, m.t); } }
