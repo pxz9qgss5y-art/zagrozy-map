@@ -6,8 +6,9 @@ const api = new Proxy({}, {
   get: (_, m) => (p = {}) => { const w = REQ.getStore(), r = tg(m, p); if (m !== 'deleteMessages' || !w) return r; w.later(r.catch(() => 0)); return Promise.resolve(true); }   // прибирання розмови людину не затримує
 });
 async function tg(m, p) {
+  const files = Object.values(p).some(v => v instanceof File), body = () => { if (!files) return JSON.stringify(p); const f = new FormData(); for (const [k, v] of Object.entries(p)) f.append(k, v instanceof File ? v : typeof v === 'object' ? JSON.stringify(v) : String(v)); return f; };   // файл іде формою, решта як звичайно
   for (let i = 0; ; i++) {
-    let r, j; try { r = await fetch(`https://api.telegram.org/bot${E.BOT_TOKEN}/${m}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(p), signal: AbortSignal.timeout(15000) }); j = await r.json(); }
+    let r, j; try { r = await fetch(`https://api.telegram.org/bot${E.BOT_TOKEN}/${m}`, { method: 'POST', headers: files ? {} : { 'content-type': 'application/json' }, body: body(), signal: AbortSignal.timeout(15000) }); j = await r.json(); }
     catch { throw new Error('немає зв\'язку з Telegram'); }   // власний текст: у справжньому могла б бути адреса з токеном
     if (j.ok) return j.result;
     const w = j.parameters && j.parameters.retry_after; if (w && w <= 5 && !i) { await new Promise(f => setTimeout(f, w * 1000)); continue; }   // Telegram просить зачекати

@@ -7,8 +7,9 @@ const api = new Proxy({}, {
   get: (_, m) => (p = {}) => { const w = REQ.getStore(), r = tg(m, p); if (m !== 'deleteMessages' || !w) return r; w.later(r.catch(() => 0)); return Promise.resolve(true); }   // прибирання розмови людину не затримує
 });
 async function tg(m, p) {
+  const files = Object.values(p).some(v => v instanceof File), body = () => { if (!files) return JSON.stringify(p); const f = new FormData(); for (const [k, v] of Object.entries(p)) f.append(k, v instanceof File ? v : typeof v === 'object' ? JSON.stringify(v) : String(v)); return f; };   // файл іде формою, решта як звичайно
   for (let i = 0; ; i++) {
-    let r, j; try { r = await fetch(`https://api.telegram.org/bot${E.BOT_TOKEN}/${m}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(p), signal: AbortSignal.timeout(15000) }); j = await r.json(); }
+    let r, j; try { r = await fetch(`https://api.telegram.org/bot${E.BOT_TOKEN}/${m}`, { method: 'POST', headers: files ? {} : { 'content-type': 'application/json' }, body: body(), signal: AbortSignal.timeout(15000) }); j = await r.json(); }
     catch { throw new Error('немає зв\'язку з Telegram'); }   // власний текст: у справжньому могла б бути адреса з токеном
     if (j.ok) return j.result;
     const w = j.parameters && j.parameters.retry_after; if (w && w <= 5 && !i) { await new Promise(f => setTimeout(f, w * 1000)); continue; }   // Telegram просить зачекати
@@ -132,7 +133,7 @@ const okName = s => s.length <= 40 && /^[\p{L}\d«"№]/u.test(s) && !/https?:|t
 
 // ---------- Кнопки на клавіатурі ----------
 const B = { menu: '🏠 Меню', other: '🏘 Інше село', end: '🟢 Кінець', more: '➕ Ще загроза', undo: '⬅️ Крок назад', back: '↩️ Ще летить', again: '🔁 Надіслати ще раз', offAll: '🟢 Відбій усіх', clear: '🟢 Небо чисте', yes: '✅ Так', no: '↩️ Назад',
-  set: '⚙️ Налаштування', lists: '🗺 Місця та орієнтири', where: '📢 Куди писати', who: '👥 Доступ', addM: '➕ Місця', addO: '➕ Орієнтири', addN: '➕ Села', del: '➖ Прибрати зі списку', addV: '➕ Додати село', delV: '➖ Прибрати село', pickC: '📢 Вибрати канал', pickG: '💬 Вибрати групу', unlink: '✂️ ', inv: '➕ Запросити людину', give: '👑 Передати бота' };
+  set: '⚙️ Налаштування', lists: '🗺 Місця та орієнтири', where: '📢 Куди писати', who: '👥 Доступ', addM: '➕ Місця', addO: '➕ Орієнтири', addN: '➕ Села', del: '➖ Прибрати зі списку', addV: '➕ Додати село', delV: '➖ Прибрати село', xls: '📄 Таблиця Excel', pickC: '📢 Вибрати канал', pickG: '💬 Вибрати групу', unlink: '✂️ ', inv: '➕ Запросити людину', give: '👑 Передати бота' };
 const LM = '🔹 ', TRASH = '🗑 ', rows = (a, n) => a.reduce((r, x, i) => (i % n ? r[r.length - 1].push(x) : r.push([x]), r), []), wide = a => a.some(x => x.length > 14) ? 2 : 3, tLabel = x => x[2] + ' ' + x[1], active = t => !t.e && t.L.length;
 const vills = C => [...rows(C.V.slice(0, 4), 2), ...rows(C.V.slice(4), 3)], ask = (text, q, S = {}) => ({ text, S: { ...S, q }, k: [[B.yes, B.no]] });
 async function menu(c, ch, note) {
@@ -154,12 +155,34 @@ async function card(c, ch, i, v, { note, bad } = {}) {
 
 // ---------- Налаштування ----------
 const settings = (own, note) => ({ S: {}, text: [note, 'Налаштування. Що змінити?'].filter(Boolean).join('\n\n'), k: [[B.lists], [B.where], ...(own ? [[B.who]] : []), [B.menu]] });
-const listsHome = (C, note) => ({ S: { q: 'L' }, ph: 'Виберіть село', text: [note, 'Списки якого села змінити?'].filter(Boolean).join('\n\n'), k: [...vills(C), [AREA[1]], [B.addV, B.delV], [B.set, B.menu]] });
+const listsHome = (C, note) => ({ S: { q: 'L' }, ph: 'Виберіть село', text: [note, 'Списки якого села змінити?'].filter(Boolean).join('\n\n'), k: [...vills(C), [AREA[1]], [B.addV, B.delV], [B.xls], [B.set, B.menu]] });
 const listsOf = (C, v, note) => { const l = of(C, v), s = a => a.length ? a.join(', ') : 'ще немає'; return { S: { q: 'L', v }, text: [note, v, ...(v === AREA[1] ? [`Села: ${s(l.m)}`] : [`Місця: ${s(l.m)}`, `Орієнтири: ${s(l.o)}`])].filter(Boolean).join('\n\n'), k: [v === AREA[1] ? [B.addN] : [B.addM, B.addO], ...(all(C, v).length ? [[B.del]] : []), [B.lists, B.menu]] }; };
 async function access(uid, note) { const P = await people(); return { S: { q: 'P' }, text: [note, 'Ботом керують:', [`👑 ${P.o.n} (власник)`, ...P.a.map((u, i) => `${i + 1}. ${u.n}`)].join('\n'), 'Запрошені можуть писати дописи, вести списки й під\'єднувати канали та групи. Доступ даєте й забираєте лише ви.'].filter(Boolean).join('\n\n'), k: [[B.inv], ...P.a.map((u, i) => [`🚫 ${i + 1}. ${u.n}`]), ...(P.a.length ? [[B.give]] : []), [B.set, B.menu]] }; }
 async function invite(uid) {   // одноразове посилання: хто першим його відкриє, той і отримає доступ
   const code = [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join(''); await kv.set('zapr:' + code, 1, { ttl: DAY }); const me = await call('getMe', {});
   await call('sendMessage', { chat_id: uid, text: `Запрошення керувати ботом. Діє одну добу й лише для однієї людини, тож надішліть його тільки їй:\n\nhttps://t.me/${me.username}?start=${code}`, link_preview_options: { is_disabled: true } }); return access(uid, 'Посилання вище. Коли людина його відкриє, я вам напишу.');
+}
+
+// ---------- Таблиця Excel з усіма списками: село в заголовку, під ним місця й орієнтири; села за абеткою, суміжні громади в кінці ----------
+const ABC = "абвгґдеєжзиіїйклмнопрстуфхцчшщьюя", order = s => [...bare(s).replace(/'/g, '')].map(c => { const i = ABC.indexOf(c); return String.fromCharCode(i < 0 ? c.charCodeAt(0) < 128 ? c.charCodeAt(0) : 900 : 200 + i); }).join('');
+const CRC = []; function crc(b) { if (!CRC.length) for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ c >>> 1 : c >>> 1; CRC[n] = c >>> 0; } let c = ~0; for (const x of b) c = CRC[(c ^ x) & 255] ^ c >>> 8; return ~c >>> 0; }
+function zip(files) {   // без стискання: таблиця мала, а процесорного часу обмаль
+  const te = new TextEncoder(), P = [], D = []; let at = 0, cd = 0; const rec = (sig, w) => { const b = new Uint8Array(4 + w.reduce((a, [n]) => a + n, 0)), v = new DataView(b.buffer); v.setUint32(0, sig, true); let i = 4; for (const [n, x] of w) { n === 2 ? v.setUint16(i, x, true) : v.setUint32(i, x, true); i += n; } return b; };
+  for (const [n, t] of files) { const name = te.encode(n), b = te.encode(t), com = [[2, 20], [2, 0x800], [2, 0], [2, 0], [2, 0x21], [4, crc(b)], [4, b.length], [4, b.length], [2, name.length], [2, 0]], h = rec(0x04034b50, com), c = rec(0x02014b50, [[2, 20], ...com, [2, 0], [2, 0], [2, 0], [4, 0], [4, at]]); P.push(h, name, b); D.push(c, name); at += h.length + name.length + b.length; cd += c.length + name.length; }
+  const all = [...P, ...D, rec(0x06054b50, [[2, 0], [2, 0], [2, files.length], [2, files.length], [4, cd], [4, at], [2, 0]])], out = new Uint8Array(all.reduce((a, b) => a + b.length, 0)); let i = 0; for (const b of all) { out.set(b, i); i += b.length; } return out;
+}
+function xlsx(C) {
+  const R = [], M = [], cell = (col, t, st) => t === undefined ? `<c r="${col}${R.length + 1}" s="${st}"/>` : `<c r="${col}${R.length + 1}" s="${st}" t="inlineStr"><is><t xml:space="preserve">${esc(t)}</t></is></c>`, row = (a, b, st, ht) => R.push(`<row r="${R.length + 1}"${ht ? ` ht="${ht}" customHeight="1"` : ''}>${cell('A', a, st)}${cell('B', b, st)}</row>`);
+  const block = (v, a, b) => { const l = of(C, v); if (R.length) R.push(`<row r="${R.length + 1}"/>`); row(v, undefined, 1, 24); M.push(`<mergeCell ref="A${R.length}:B${R.length}"/>`); row(a, b, 2); for (let i = 0; i < Math.max(1, l.m.length, l.o.length); i++) row(l.m[i] ?? (i ? undefined : 'ще немає'), l.o[i] ?? (i || !b ? undefined : 'ще немає'), 3); };
+  for (const v of [...C.V].sort((a, b) => order(a) < order(b) ? -1 : 1)) block(v, 'Місця', 'Орієнтири'); block(AREA[1], 'Села');
+  const X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n', O = 'http://schemas.openxmlformats.org/', S = O + 'spreadsheetml/2006/main', T = O + 'officeDocument/2006/relationships', K = O + 'package/2006/', A = 'application/vnd.openxmlformats-officedocument.spreadsheetml.', edge = ['left', 'right', 'top', 'bottom'].map(e => `<${e} style="thin"><color rgb="FFBFBFBF"/></${e}>`).join(''), fill = c => `<fill><patternFill patternType="solid"><fgColor rgb="${c}"/></patternFill></fill>`;
+  return zip([
+    ['[Content_Types].xml', `${X}<Types xmlns="${K}content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${A}sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="${A}worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="${A}styles+xml"/></Types>`],
+    ['_rels/.rels', `${X}<Relationships xmlns="${K}relationships"><Relationship Id="rId1" Type="${T}/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+    ['xl/workbook.xml', `${X}<workbook xmlns="${S}" xmlns:r="${T}"><sheets><sheet name="Місця та орієнтири" sheetId="1" r:id="rId1"/></sheets></workbook>`],
+    ['xl/_rels/workbook.xml.rels', `${X}<Relationships xmlns="${K}relationships"><Relationship Id="rId1" Type="${T}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${T}/styles" Target="styles.xml"/></Relationships>`],
+    ['xl/styles.xml', `${X}<styleSheet xmlns="${S}"><fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="14"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${fill('FF1F4E78')}${fill('FFDDEBF7')}</fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border>${edge}<diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf><xf numFmtId="0" fontId="2" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`],
+    ['xl/worksheets/sheet1.xml', `${X}<worksheet xmlns="${S}"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><cols><col min="1" max="2" width="36" customWidth="1"/></cols><sheetData>${R.join('')}</sheetData><mergeCells count="${M.length}">${M.join('')}</mergeCells><pageSetup paperSize="9" fitToHeight="0"/></worksheet>`]]);
 }
 
 // ---------- Канал або група ----------
@@ -204,6 +227,7 @@ async function act(uid, own, ch, c, S, x, raw, keep) {
 
   // налаштування
   async function addTo(v, w, names) { let n = 0; const s = await setConf(s => { const l = s.L[v] ||= { m: [], o: [] }; n = 0; for (const a of names) if (!l.m.includes(a) && !l.o.includes(a) && l[w].length < 60) { l[w].push(a); n++; } return n > 0; }); return { s, n }; }
+  if (x === B.xls) { const d = new Date(Date.now() + 2 * 60 * MIN).toISOString().slice(0, 10).split('-').reverse().join('.'); let note = 'Таблиця вище: усі села, місця й орієнтири.'; try { await api.sendDocument({ chat_id: uid, document: new File([xlsx(C)], `Місця та орієнтири ${d}.xlsx`, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }) }); } catch (e) { console.error('таблиця', why(e)); note = '⚠️ Таблиця не надіслалась. Спробуйте ще раз.'; } return listsHome(C, note); }
   if (x === B.lists) return listsHome(C); if (x === B.where) return whereTo(ch);
   const un = ch && /^✂️ (\d+)\. /u.exec(x); if (un) { const q = ch[un[1] - 1]; return q && x.endsWith(q.title.slice(0, 40)) ? ask(`Від'єднати «${q.title}»? Старі дописи там лишаться.${ch.length < 2 ? ' Це останній, тож бот повернеться до проби.' : ''}`, 'KN', { w: q.id }) : whereTo(ch); }
   if (own && x === B.who) return access(uid); if (own && x === B.inv) return invite(uid);
