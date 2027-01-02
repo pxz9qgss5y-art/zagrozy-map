@@ -1294,10 +1294,12 @@ function parsePost(post, postT, text) {
       // «в напрямку м. Кривий Ріг», «напрямок - м. Запоріжжя» — велике місто за межами району, а не схожа назва поруч (29.12, 22:31: карта прочитала
       // Кривий Ріг як «Цех №2 Криворізької ТЕС» у Зеленодольську: підпис був хибний, а без слова «транзит» туди летів би й значок)
       const g = ch === ZCH && ZAKR && ZAKR.at(tgtTxt) || (farHead(tgtTxt) ? null : LT.locs[0]);   // закритий чат: назва — підпис рядка таблиці
-      cur.toward = { label: (g && inRegion(g) ? g.label : tgtTxt.replace(/^м\.?\s*/i, '')) || 'невідомо', ...(g && inRegion(g) ? { lat: g.lat, lon: g.lon } : {}), transit: /^транзит/.test(nb) || !(g && inRegion(g)), t: at };
-      { const fc = farCity(tgtTxt); if (fc && cur.toward.transit) cur.toward.far = fc; else if (cur.toward.transit) { const ob = farObl(tgtTxt); if (ob) cur.toward.obl = ob; } }   // «транзит у бік Запоріжжя» — до межі міста; «… Херсонщини» — у бік області   // «транзит у бік Запоріжжя» — значок летить до межі міста
+      const tw = { label: (g && inRegion(g) ? g.label : tgtTxt.replace(/^м\.?\s*/i, '')) || 'невідомо', ...(g && inRegion(g) ? { lat: g.lat, lon: g.lon } : {}), transit: /^транзит/.test(nb) || !(g && inRegion(g)), t: at };
+      // напрямків у нитці може бути кілька: діє найновіший, а рядки йдуть від нового до старого (2.01, №87: «13:59 Транзит на Дніпро» нижче мав ще «13:50 Транзит на Кривий Ріг», і карта лишала старий)
+      if (!cur.toward || tw.t > cur.toward.t) cur.toward = tw;
+      { const fc = farCity(tgtTxt); if (fc && tw.transit) tw.far = fc; else if (tw.transit) { const ob = farObl(tgtTxt); if (ob) tw.obl = ob; } }   // «транзит у бік Запоріжжя» — до межі міста; «… Херсонщини» — у бік області   // «транзит у бік Запоріжжя» — значок летить до межі міста
       cur.lastT = Math.max(cur.lastT || 0, at);
-      dbg.push([raw, 'напрямок руху → ' + cur.toward.label + (cur.toward.transit ? ' (транзит, за межі району)' : '') + ' — не позиція']);
+      dbg.push([raw, 'напрямок руху → ' + tw.label + (tw.transit ? ' (транзит, за межі району)' : '') + ' — не позиція']);
       continue;
     }
     if (!cur || cur.skip) newTrack(ty || cfg.defaultType || 'other', st0 || 'active');
@@ -1336,10 +1338,10 @@ function parsePost(post, postT, text) {
     dropOutliers(tr, dbg, unres);
     // «Марганець» після «Грушівський кар'єр, Марганець» — повтор того самого міста, прибираємо; але сусіднє місто на шляху (Червоногригорівка після Марганця) — ні
     // Останній рядок лишаємо завжди: позначка 🔺 (cur) зникає, коли ціль завершилась чи канал дописав «транзит», і ціль стрибала назад на старт
-    // (25.12, №62: «22:19 Марганецька МТГ, 22:21 Червоногр. СТГ, 22:26 Впав в акваторії» — сплеск за 12,6 км). Місто з таблиці — точне місце, а не повтор громади
-    // (для шахедів — як було: перелік сіл у них склеюється за хвилинами). Назва громади місця не повторює: «09:46 Томаківська СТГ, 09:46 сел. Томаківка» —
+    // (25.12, №62: «22:19 Марганецька МТГ, 22:21 Червоногр. СТГ, 22:26 Впав в акваторії» — сплеск за 12,6 км). Місто з таблиці — точне місце, а не повтор громади,
+    // і для FPV, і для шахеда. Назва громади місця не повторює: «09:46 Томаківська СТГ, 09:46 сел. Томаківка» —
     // Томаківка тут перше місце маршруту (30.12: з трьох транзитів на Дніпро вона випадала)
-    tr.pts = tr.pts.filter((p, i, a) => i === 0 || i === a.length - 1 || p.cur || p.tb && !(VMAX[tr.type] > 200) || !['місто', 'громада'].includes(p.acc) ||
+    tr.pts = tr.pts.filter((p, i, a) => i === 0 || i === a.length - 1 || p.cur || p.tb || !['місто', 'громада'].includes(p.acc) ||
       !tr.pts.slice(0, i).some(q => km(q, p) < 10 && !(p.tb && q.acc === 'громада') && (p.acc === 'громада' || norm(q.label).includes(norm(mainName(p.label)).slice(0, 6)))));
     startOverWater(tr);
     }
@@ -1349,8 +1351,11 @@ function parsePost(post, postT, text) {
     while (tr.pts.length > 1 && tr.pts[0].acc === 'громада') tr.pts.shift();
     // «Нікополь», «Покровська СТГ» посеред маршруту — це підказка, де шукати, а не місце дрона: центр міста дає зиґзаґ
     // але місто, через яке ціль справді пролітає (Покров між Приміським і Шолоховим), лишаємо — це важлива точка маршруту
+    // Місто, яке в таблиці власника є місцем (Марганець, Покров, Томаківка, Апостолове, Зеленодольськ), — точка маршруту завжди, хоч би ціль там і розвернулась:
+    // поки воно останнє, карта його показує, тож із наступним рядком воно не має зникати (2.01, шахед №87: «Гранітне, Апостолове, Зеленодольськ, Рудник» —
+    // щойно канал дописав Рудник, обидва міста пропали, і слід став прямою Гранітне → Рудник). «Нікополь» у таблиці — рядок громади, він і далі підказка
     tr.pts = tr.pts.filter((p, i, a) => i === 0 || i === a.length - 1 || !['місто', 'громада'].includes(p.acc) ||
-      (p.acc === 'місто' && (km(a[i - 1], p) + km(p, a[i + 1]) <= km(a[i - 1], a[i + 1]) * 1.25 + 2 || VMAX[tr.type] > 200 && p.tb && a[i - 1].label === a[i + 1].label)));   // шахед злітав туди й назад («Томаківка, Марганець, Томаківка», 27.12)
+      (p.acc === 'місто' && (p.tb || km(a[i - 1], p) + km(p, a[i + 1]) <= km(a[i - 1], a[i + 1]) * 1.25 + 2)));
     // одне й те саме місце двічі поспіль — одна точка
     tr.pts = tr.pts.filter((p, i, a) => i === 0 || p.label !== a[i - 1].label);
     }
@@ -3235,7 +3240,7 @@ function eventsMerge(list = [...posts.values()], now = Date.now(), TH = channelT
     let ps = o.pts.slice();
     while (ps.length > 1 && ps[0].acc === 'громада') ps.shift();
     ps = ps.filter((p, i, a) => i === 0 || i === a.length - 1 || !['місто', 'громада'].includes(p.acc) ||
-      (p.acc === 'місто' && (km(a[i - 1], p) + km(p, a[i + 1]) <= km(a[i - 1], a[i + 1]) * 1.25 + 2 || VMAX[o.type] > 200 && !p.aim && a[i - 1].label === a[i + 1].label)));   // місто на шляху (чи де ціль розвернулась) лишаємо
+      (p.acc === 'місто' && (!p.aim || km(a[i - 1], p) + km(p, a[i + 1]) <= km(a[i - 1], a[i + 1]) * 1.25 + 2)));   // місто-місце лишаємо завжди, місто-громаду (aim: «Нікополь») — лише коли воно на шляху
     ps = ps.filter((p, i, a) => i === 0 || p.label !== a[i - 1].label);
     if (ps.length > 1 && ps[0].acc === 'водосховище') {
       const fr = ps.find((p, i) => i > 0 && !['громада', 'місто', 'центр', 'водосховище'].includes(p.acc));
@@ -3287,7 +3292,8 @@ function orderSameMinute(pts) {
       for (let k = j; k < out.length; k++) if (fine(out[k])) { b = out[k]; break; }
       let h = null; if (a && b && km(a, b) > 1) h = brg(a, b); else if (a) { let a0 = null; for (let k = out.indexOf(a) - 1; k >= 0; k--) if (fine(out[k]) && km(out[k], a) > 1) { a0 = out[k]; break; } if (a0) h = brg(a0, a); }
       if (h != null) { const R = Math.PI / 180, ux = Math.sin(h * R), uy = Math.cos(h * R), o = a || out[i], pr = q => (q.lon - o.lon) * Math.cos(o.lat * R) * ux + (q.lat - o.lat) * uy;
-        const run = out.slice(i, j).sort((p, q) => pr(p) - pr(q)); for (let k = 0; k < run.length; k++) out[i + k] = run[k]; } }
+        const at = []; for (let k = i; k < j; k++) if (out[k].acc !== 'місто') at.push(k);   // місто лишається на своєму рядку каналу (2.01, №87: «13:39 Гірницьке, 13:39 Покров» — порядок відомий із двох дописів)
+        const run = at.map(k => out[k]).sort((p, q) => pr(p) - pr(q)); at.forEach((k, n) => { out[k] = run[n]; }); } }
     i = j; }
   return out;
 }
