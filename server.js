@@ -1211,7 +1211,7 @@ function parsePost(post, postT, text) {
   // Дві різні «Грушівки»: «Грушівка (Іллінка)» — Іллінка біля Марганця; «Грушівка (Ленінське)» — село Грушівської громади біля Покрова.
   // Без дужок: якщо допис про Марганець — Іллінка, інакше — село Грушівка.
   const marg = /марганец|марганц/i.test(norm(text));
-  const lines = text.split('\n').map(s => s.trim()).filter(Boolean)
+  const rawLines = text.split('\n').map(s => s.trim()).filter(Boolean), lines = rawLines
     // уточнення в дужках сильніше за згадку Марганця в іншому рядку: «с. Грушівка (Ленінське)» у дописі, що почався з Марганця, — не Іллінка
     .map(l => /грушівк\S*\s*\(\s*іллінк/i.test(l) ? l.replace(/грушівк\S*\s*\(\s*іллінк\S*\s*\)/i, 'Іллінка') : /грушівк\S*\s*\(\s*ленінськ/i.test(l) ? l.replace(/грушівк\S*\s*\(\s*ленінськ\S*\s*\)/i, 'Грушівка')
       : l.replace(/(^|[\s.])грушівк(а|у|и|і|ою)(?=[\s,.;:!?)]|$)/i, (m, pre) => pre + (marg ? 'Іллінка' : 'Грушівка')));
@@ -1313,7 +1313,7 @@ function parsePost(post, postT, text) {
     if (L.locs.length && !inRegion(L.locs[0])) { const alt = L.locs.find(inRegion);
       if (alt) L.locs = [alt, ...L.locs.filter(x => x !== alt)];
       else { dbg.push([raw, 'поза районом — відкинуто: ' + L.locs[0].label]); QC.push({ name: body, town: twn(li), li, status: 'під питанням', guess: 'знайдено поза районом: ' + L.locs[0].label, sample: raw }); L.locs = []; continue; } }
-    if (L.locs.length) { addPt(cur, { ...L.locs[0], raw: body, nm: norm(mainName(body)).slice(0, 40) }, at, /🔺|▲|📍|➡|🔻/u.test(raw)); lineLoc[li] = L.locs[0]; dbg.push([raw, '→ ' + L.locs[0].label + ' (' + L.locs[0].acc + ')']);
+    if (L.locs.length) { addPt(cur, { ...L.locs[0], raw: body, nm: norm(mainName(body)).slice(0, 40), ...(VMAX[cur.type] > 200 ? { rk: rowKey(rawLines[li]) } : {}) }, at, /🔺|▲|📍|➡|🔻/u.test(raw)); lineLoc[li] = L.locs[0]; dbg.push([raw, '→ ' + L.locs[0].label + ' (' + L.locs[0].acc + ')']);
       if (L.locs[0].src || /^пошук/.test(L.locs[0].acc)) QC.push({ name: body, town: twn(li), li, status: 'під питанням', guess: L.locs[0].label + ' (' + (L.locs[0].src || L.locs[0].acc) + ')', sample: raw }); }
     else if (tm) { pending = pending || L.pending; unres.push(body); if (!L.pending) QC.push({ name: body, town: twn(li), li, status: 'не знайдено', sample: raw }); (cur.unres = cur.unres || []).push(body); dbg.push([raw, L.pending ? 'шукаю в OpenStreetMap…' : 'НЕ ЗНАЙДЕНО']); }
     else dbg.push([raw, '—']);
@@ -1460,6 +1460,7 @@ function histDel(ch, ids, lo, hi, now = Date.now()) {
 // Канал на кожну загрозу веде «нитку»: щоразу новий допис зі всім списком (🔺 нове місце, ◻️ попередні). Одна нитка = одна загроза.
 // Рахуємо нитки одного каналу (того, де їх найбільше — ShoKudaNik і warningNK дзеркальні), щоб не множити ту саму ціль.
 const thLine = l => l.replace(/^[^0-9A-Za-zА-Яа-яЄєІіЇїҐґ]*/, '').replace(/\s+/g, ' ').trim().toLowerCase();
+const rowKey = l => { const q = thLine(String(l).replace(/^\s*(🔺|◻️)\s*/u, '')); return /^\d:/.test(q) ? '0' + q : q; };   // рядок допису так, як його бачать нитки: «16:25 с. добра надія»
 const thType = h => { if (POTEN.test(norm(h.text || '')) && String(h.text).length < 200) return null;   // попередження — не загроза, у підсумки дня не йде
   const r = (h.route || []).find(x => x.type); if (r) return r.type === 'mavic' ? 'fpv' : r.type;
   const hd = (h.text || '').split('\n')[0]; return /fpv|фпв/i.test(hd) ? 'fpv' : /шахед|бпла|мопед/i.test(hd) ? 'drone' : /артобстр|обстріл/i.test(hd) ? 'arty' : /ракет/i.test(hd) ? 'missile' : /каб/i.test(hd) ? 'kab' : null; };
@@ -1563,7 +1564,8 @@ function threatChains() {
     if (m) for (const pp of lone) postMap.set(pp, m);
   }
   // денна нумерація: по порядку початку нитки (за київським часом)
-  const dayN = {}; for (const c of P.slice().sort((a, b) => a.t0 - b.t0)) { const d = kyivDay(c.t0); c.num = dayN[d] = (dayN[d] || 0) + 1; c.end = [...c.last].some(x => thEndL(x) || (END.test(norm(x)) && !CONT.test(norm(x)))); if (c.end) c.endK = endKindOf([...c.last].filter(x => thEndL(x) || END.test(norm(x))).join(' ')); }
+  // 2.01 друга половина шахеда №115 встигла побути на карті як №116. Тепер це одна ціль, а номер 116 того дня лишається зайнятим, щоб №117 і далі не зсунулись
+  const dayN = {}; for (const c of P.slice().sort((a, b) => a.t0 - b.t0)) { const d = kyivDay(c.t0); c.num = dayN[d] = (dayN[d] || 0) + 1; if (c.posts.includes('ShoKudaNik/225093')) dayN[d]++; c.end = [...c.last].some(x => thEndL(x) || (END.test(norm(x)) && !CONT.test(norm(x)))); if (c.end) c.endK = endKindOf([...c.last].filter(x => thEndL(x) || END.test(norm(x))).join(' ')); }
   thMemo = { k, v: { list: P, postMap, prim, twin } }; return thMemo.v;
 }
 function thDaystat() {   // календар — із ниток (за дні, які покриває журнал дописів)
@@ -3155,7 +3157,8 @@ function eventsMerge(list = [...posts.values()], now = Date.now(), TH = channelT
   // після появи нового — канал залишив обидва, тобто це дві FPV (23.12: дві FPV з Марганецької МТГ о 15:25 і 15:30; 20–23.12 — ще 16 пар
   // з однаковим стартом, що закінчились по-різному). Зайва ціль на хвилину краща за загублену.
   const GRACE = 90000, fresh = (...xs) => now - Math.max(...xs.map(x => x._seen || 0)) < GRACE;
-  const ev = ev0.filter(a => { if (a.nopos) return true; const b = ev0.find(b => b.src === a.src && b !== a && !b.nopos && pid(b) > pid(a) && sameKind(a.type, b.type) && !endedBefore(a, b) && fresh(a, b) && (thr(a.id) && thr(b.id) ? thr(a.id) === thr(b.id) : covered(a, b))); if (b) { uni(a.id, b.id); return false; } return true; });
+  // Забутий допис основного каналу (nytky.js, left) — та сама нитка, тож його не показуємо, хоч він і стоїть далі
+  const ev = ev0.filter(a => { if (a.nopos) return true; const b = ev0.find(b => b.src === a.src && b !== a && !b.nopos && pid(b) > pid(a) && sameKind(a.type, b.type) && !endedBefore(a, b) && (thr(a.id) && thr(b.id) ? thr(a.id) === thr(b.id) && (fresh(a, b) || a.src === TH.main && subOf(a.id) === subOf(b.id)) : fresh(a, b) && covered(a, b))); if (b) { uni(a.id, b.id); return false; } return true; });
   const byRoot = new Map(); for (const t of ev0) { const r = fnd(t.id); if (!byRoot.has(r)) byRoot.set(r, []); byRoot.get(r).push(t.id); }
   const lineage = ids => [...new Set(ids.flatMap(x => byRoot.get(fnd(x)) || [x]))];
   const first = x => x.pts.length ? x.pts[0].t : x.t;
@@ -3282,20 +3285,40 @@ const DLT = POT.create(), APPS = POT.app({ hrom: hromApp });
 // не можна малювати однією лінією — показуємо точки окремо, без лінії і без прогнозу.
 function brg(a, b) { const R = Math.PI / 180, y = Math.sin((b.lon - a.lon) * R) * Math.cos(b.lat * R),
   x = Math.cos(a.lat * R) * Math.sin(b.lat * R) - Math.sin(a.lat * R) * Math.cos(b.lat * R) * Math.cos((b.lon - a.lon) * R); return (Math.atan2(y, x) / R + 360) % 360; }
+// Коли рядок шахеда вперше з'явився в каналі: час найранішого допису з ним. Рядок має лише хвилину, а канал дописує місця по одному, новим дописом, тож
+// справжній порядок двох місць однієї хвилини видно з того, у якому дописі кожне з'явилось
+let rowsSeen = null, rowsSeenV = -1;
+function rowSeen(p) {
+  if (!p || !p.rk) return null;
+  if (!rowsSeen || rowsSeenV !== hVer) { rowsSeen = new Map(); rowsSeenV = hVer;
+    for (const h of Object.values(HIST)) { const r = rowsOf(h); if (r.type !== 'drone') continue; for (const q of r.core) { const l = rowsSeen.get(q); if (l) l.push(h.t); else rowsSeen.set(q, [h.t]); } } }
+  let f = null; for (const t of rowsSeen.get(p.rk) || []) if (t > p.t - 3 * 60000 && t < p.t + 6 * 3600e3 && (f == null || t < f)) f = t;   // той самий рядок учора — не про нього
+  return f;
+}
 // Канал часто пише кілька сіл з однаковим часом, і порядок рядків не збігається зі шляхом (№144, 22.12: Грушівка, Новосеменівка, Мар'янське
 // о 23:49 — летів на захід). Такі точки впорядковуємо вздовж курсу: від попередньої точки до наступної після них, а якщо наступної немає —
 // за напрямком двох попередніх. Інакше чіткий політ малювався зигзагом і ставав «переліком місць».
-function orderSameMinute(pts) {
+// Але так робимо лише з місцями, які з'явились одним дописом: коли дописи різні, порядок відомий, і переставляти його не можна. До 2.01 переставляли
+// завжди, і значок стояв на старому місці: «16:25 Новокиївка, 16:25 Добра Надія, 16:25 Грушівка» ставали в порядку Грушівка, Добра Надія, Новокиївка (№115;
+// за десять днів так було з 12 шахедами із 133). Місце з 🔺 — те, де ціль зараз, — завжди останнє
+function orderSameMinute(pts, seen = rowSeen) {
   const out = pts.slice(), fine = q => q && !['громада', 'місто', 'водосховище'].includes(q.acc);
   for (let i = 0; i < out.length;) { let j = i + 1; while (j < out.length && Math.abs(out[j].t - out[i].t) < 30000) j++;
-    if (j - i >= 2) { let a = null, b = null; for (let k = i - 1; k >= 0; k--) if (fine(out[k])) { a = out[k]; break; }
-      for (let k = j; k < out.length; k++) if (fine(out[k])) { b = out[k]; break; }
-      let h = null; if (a && b && km(a, b) > 1) h = brg(a, b); else if (a) { let a0 = null; for (let k = out.indexOf(a) - 1; k >= 0; k--) if (fine(out[k]) && km(out[k], a) > 1) { a0 = out[k]; break; } if (a0) h = brg(a0, a); }
-      if (h != null) { const R = Math.PI / 180, ux = Math.sin(h * R), uy = Math.cos(h * R), o = a || out[i], pr = q => (q.lon - o.lon) * Math.cos(o.lat * R) * ux + (q.lat - o.lat) * uy;
-        const at = []; for (let k = i; k < j; k++) if (out[k].acc !== 'місто') at.push(k);   // місто лишається на своєму рядку каналу (2.01, №87: «13:39 Гірницьке, 13:39 Покров» — порядок відомий із двох дописів)
-        const run = at.map(k => out[k]).sort((p, q) => pr(p) - pr(q)); at.forEach((k, n) => { out[k] = run[n]; }); } }
+    if (j - i >= 2) { const F = []; for (let k = i; k < j; k++) { F[k] = seen(out[k]); if (F[k] != null) out[k] = { ...out[k], f: F[k] }; }
+      for (let i0 = i; i0 < j;) { let j0 = i0 + 1; while (j0 < j && (F[j0] === F[i0] || F[j0] == null || F[i0] == null)) j0++;
+        const top = F[i0] != null && F[i0] === F[j0 - 1] ? 1 : 0;   // верхній рядок того допису був теперішнім місцем, тож серед своїх він останній
+        if (j0 - i0 - top >= 2) sortRun(out, i0, j0 - top, fine); i0 = j0; } }
     i = j; }
   return out;
+}
+// місця однієї хвилини з одного допису (out[i]…out[j-1]) — уздовж курсу
+function sortRun(out, i, j, fine) {
+  let a = null, b = null; for (let k = i - 1; k >= 0; k--) if (fine(out[k])) { a = out[k]; break; }
+  for (let k = j; k < out.length; k++) if (fine(out[k])) { b = out[k]; break; }
+  let h = null; if (a && b && km(a, b) > 1) h = brg(a, b); else if (a) { let a0 = null; for (let k = out.indexOf(a) - 1; k >= 0; k--) if (fine(out[k]) && km(out[k], a) > 1) { a0 = out[k]; break; } if (a0) h = brg(a0, a); }
+  if (h == null) return; const R = Math.PI / 180, ux = Math.sin(h * R), uy = Math.cos(h * R), o = a || out[i], pr = q => (q.lon - o.lon) * Math.cos(o.lat * R) * ux + (q.lat - o.lat) * uy;
+  const at = []; for (let k = i; k < j; k++) if (out[k].acc !== 'місто' && !(out[k].cur && k === out.length - 1)) at.push(k);   // місто лишається на своєму рядку каналу (2.01, №87)
+  const run = at.map(k => out[k]).sort((p, q) => pr(p) - pr(q)); at.forEach((k, n) => { out[k] = run[n].f ? { ...run[n], f: 0 } : run[n]; });   // ці переставлено здогадом: f лишається лише там, де порядок відомий
 }
 // Шахед, у якого «розвороти» є лише через кілька сіл з однаковим часом: якщо кожну таку групу взяти як одну зону, маршрут іде без
 // розворотів, жодне село не повторюється і між зонами не швидше ~450 км/год (час у дописах — до хвилини) — це політ, а не перелік.
@@ -3320,7 +3343,8 @@ function loops(pts) {
   if (min < 3) return false;
   for (let i = 1; i < p.length; i++) { const d = km(p[i - 1], p[i]); if (d < 4) continue; legs++;
     if (d / ((Math.max(0, p[i].t - p[i - 1].t) + 60000) / 3600e3) > 900) bad++;
-    const b = brg(p[i - 1], p[i]); if (pb != null && Math.abs(((b - pb + 540) % 360) - 180) > 130 && Math.abs(p[i].t - p[pi].t) < 30000) return false; pb = b; pi = i - 1; }
+    const b = brg(p[i - 1], p[i]), kn = p[i].f && p[i - 1].f && p[pi].f;   // порядок місць відомий із дописів (orderSameMinute) — це справжній розворот
+    if (pb != null && Math.abs(((b - pb + 540) % 360) - 180) > 130 && Math.abs(p[i].t - p[pi].t) < 30000 && !kn) return false; pb = b; pi = i - 1; }
   return bad < 2 || bad * 4 < legs;
 }
 // чи це перелік місць, а не маршрут: тоді на карті лише точки, без лінії й курсу
@@ -3365,6 +3389,7 @@ function refreshEvents() {
     if (mine(e)) continue;
     if (e.type === 'drone' && !e.video) e.pts = orderSameMinute(e.pts);   // кілька сіл в одну хвилину — у порядку польоту, а не як у дописі
     if (!e.video && isList(e)) e.scatter = true;
+    if (e.pts && e.pts.some(p => p.rk || p.f)) e.pts = e.pts.map(({ rk, f, ...p }) => p);   // службове: на сторінку не йде
   }
   try { learnFrom(evs.filter(e => !mine(e))); } catch (e) { log('навчання', e.message); }
   for (const e of evs) if (e.status !== 'ended' && e.pts.length) { const nx = nextFrom(e.pts[e.pts.length - 1].nm); if (nx.length) e.next = nx; }

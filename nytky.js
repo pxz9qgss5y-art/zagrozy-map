@@ -13,6 +13,10 @@ function goesOn(a, b) {   // рядки «23:17 іллінка»: a ⊂ b, а в
     const n = x.slice(6), t = mins(x); let ok = false; for (const y of b) if (!a.has(y) && (y.slice(6) === n && Math.abs((mins(y) - t + 2160) % 1440 - 720) <= 2 || y.slice(0, 5) === x.slice(0, 5) && a.size > 2)) { ok = true; break; } if (!ok) return false; }
   return a.size > 0;
 }
+// Допис стоїть, але новіший повторив усі його рядки хвилина в хвилину, і рядків чимало — це забутий допис, а не друга ціль: двоє не пролітають ті самі
+// три місця в ті самі хвилини (2.01, 16:25, №115: канал не прибрав допис із шести рядків, і один шахед став двома, №115 і №116; перший висів над Доброю
+// Надією ще 24 хв). За десять днів із 948 таких дописів про шахедів і FPV стояв далі лише цей. FPV часто летять хвилею з однаковим початком, тож для них — п'ять рядків
+const left = (a, b) => a.core.size >= (a.type === 'drone' ? 3 : 5) && within(a.core, b.core);
 // L: [{ id, t, type, core:Set, n (скільки рядків із місцями: те саме місце в ту саму хвилину буває двічі), ended, del (коли помічено, що канал його прибрав), stands }] одного каналу → Map(id → id попереднього)
 function link(L, now, opt = {}) {
   const S = L.slice().sort((a, b) => a.id - b.id), prev = new Map(), used = new Set();
@@ -23,7 +27,7 @@ function link(L, now, opt = {}) {
       if (a.ended && (a.core.size < 2 || !grow)) continue;   // завершена ціль: наступна FPV часто летить тими самими місцями
       let ev = 0; const d = opt.blind ? 0 : a.del || 0;
       if (d) { if (d - b.t > LATE) continue; ev = d >= b.t - 5000 ? 2 : b.t - d < MIN ? 1 : -1; }
-      else if (!opt.blind && a.stands && now - Math.max(b.t, b.seen || 0) > STAND) continue;   // стоїть і далі — це інша ціль
+      else if (!opt.blind && a.stands && now - Math.max(b.t, b.seen || 0) > STAND && !left(a, b)) continue;   // стоїть і далі — це інша ціль
       if (same && !(ev === 2 && d - b.t < STAND)) continue;
       const s = [within(a.core, b.core) ? 1 : 0, a.ended ? 0 : 1, ev, a.core.size, opt.newest ? a.id : -a.id]; let k = 0; if (best) while (k < s.length && s[k] === bs[k]) k++;
       if (!best || k < s.length && s[k] > bs[k]) { best = a; bs = s; } }
